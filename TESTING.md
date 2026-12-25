@@ -16,8 +16,12 @@ Compila con `./compilar.sh linux`, abre `build/linux/x64/release/bundle/buzon` y
 
 Hazlo tú: ninguna prueba automática se conecta a EducaMadrid. Usa mensajes sin datos del alumnado.
 
-- [ ] Se puede entrar y se ven Entrada y Enviados.
-- [ ] **E2 y E3.** Un mensaje con formato, un boletín y uno con un `.txt` adjunto muestran el texto correcto.
-- [ ] **E6.** Responder a un mensaje propio: en la web y en Thunderbird aparece en la misma conversación. El `Message-ID` recibido y el de la copia de Enviados coinciden, y no hay copias duplicadas.
-- [ ] **E7.** Un mensaje abierto en Buzón aparece leído en la web, y «Marcar como no leído» también se refleja allí.
-- [ ] **E8.** Con la contraseña mal escrita, el aviso habla de la contraseña. Sin red, habla de la conexión.
+Primera prueba del autor con su cuenta: 25-12-2026, Linux.
+
+- [x] Se puede entrar y se ven Entrada y Enviados.
+- [ ] **E2 y E3.** Un mensaje con formato, un boletín y uno con un `.txt` adjunto muestran el texto correcto. Pendiente: el autor solo tiene boletines en la papelera, que Buzón aún no abre.
+- [x] **E4.** Los remitentes de fuera llevan «Externo».
+- [x] **E6.** Enviarse un mensaje y responderlo: los dos salen en la misma conversación y la copia aparece una sola vez en Enviados.
+- [ ] **E6.** El `Message-ID` del mensaje recibido y el de la copia de Enviados coinciden (en Thunderbird, Ctrl+U en cada uno).
+- [x] **E7.** Un mensaje abierto en Buzón aparece leído en la web, y «Marcar como no leído» también se refleja allí.
+- [x] **E8.** Con la contraseña mal escrita, el aviso habla de la contraseña. Sin red, habla de la conexión.
