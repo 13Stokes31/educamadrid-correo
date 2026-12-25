@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/main.dart';
@@ -14,6 +16,7 @@ class _Fake extends Account {
   Folder inbox = inboxFolder;
   bool denied = false;
   int logins = 0;
+  Completer<void>? wait;
   void _login() {
     logins++;
     if (denied) throw 'El servidor $deniedText.';
@@ -29,6 +32,7 @@ class _Fake extends Account {
   Future<void> refresh(Folder f) async {
     asked.add(f.path);
     _login();
+    await wait?.future;
     if (f == _trash) throw 'Fallo de prueba';
     mail[f.path] = [
       Note(1, 1, f, true, 'En ${f.path}', DateTime.now(), const [
@@ -112,5 +116,22 @@ void main() {
     await t.tap(find.byTooltip('Actualizar'));
     await t.pumpAndSettle();
     expect(a.logins, 1);
+  });
+  testWidgets('La barra de carga no mueve la pantalla', (t) async {
+    _size(t, 1250);
+    final a = _Fake();
+    await a.refresh(inboxFolder);
+    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpAndSettle();
+    final before = t.getTopLeft(find.text('En INBOX'));
+    a.wait = Completer();
+    await t.tap(find.widgetWithText(ListTile, 'Entrada'));
+    await t.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(t.getTopLeft(find.text('En INBOX')), before);
+    a.wait!.complete();
+    await t.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(t.getTopLeft(find.text('En INBOX')), before);
   });
 }

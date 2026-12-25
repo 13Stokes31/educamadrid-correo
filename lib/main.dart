@@ -994,8 +994,13 @@ class _Home extends State<Home> {
       body: SafeArea(
         child: Column(
           children: [
-            if ((loading[current?.path] ?? false) || importing)
-              const LinearProgressIndicator(),
+            // Con sitio propio, para que la pantalla no baje cuando aparece.
+            SizedBox(
+              height: 4,
+              child: (loading[current?.path] ?? false) || importing
+                  ? const LinearProgressIndicator()
+                  : null,
+            ),
             if (errors[current?.path] case final error?)
               Padding(
                 padding: const EdgeInsets.all(10),
