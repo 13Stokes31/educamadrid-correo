@@ -45,6 +45,8 @@ class Account {
   Account(this.user, this._password) : demo = false;
   Account.sample() : user = 'demo', _password = '', demo = true;
   String get email => demo ? 'docente@example.org' : '$user@educa.madrid.org';
+  // Orienta, pero no demuestra que un remitente interno sea auténtico.
+  bool isExternal(Person p) => p.domain != email.split('@').last;
   static Future<void>? _ready;
   static Future<void> start() => _ready ??= RustLib.init(
     externalLibrary: ExternalLibrary.open(
@@ -118,6 +120,7 @@ class Account {
       String body,
       int minutes, {
       bool sent = false,
+      String domain = 'example.org',
     }) {
       (sent ? outbox : inbox).add(
         Note(
@@ -127,7 +130,7 @@ class Account {
           sent || i > 2,
           subject,
           DateTime.now().subtract(Duration(minutes: minutes)),
-          [Person(name, '$alias@example.org', sent ? 'Enviados' : 'Remitente')],
+          [Person(name, '$alias@$domain', sent ? 'Enviados' : 'Remitente')],
           body,
         ),
       );
@@ -164,6 +167,15 @@ class Account {
       'Aula de informática disponible',
       'La segunda aula vuelve a estar disponible a partir del lunes.',
       1480,
+    );
+    example(
+      6,
+      'Jefatura <jefatura@example.org>',
+      'malo',
+      'Confirma tu contraseña',
+      'Ejemplo de suplantación: el nombre dice ser Jefatura, pero la dirección real es otra.',
+      1600,
+      domain: 'example.net',
     );
     example(
       5,

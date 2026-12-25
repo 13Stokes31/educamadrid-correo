@@ -46,6 +46,8 @@ Cada hallazgo indica su base:
 
 ### E4. Facilita la suplantación de remitentes
 
+- **Estado:** corregido. Prueba: `test/sender_test.dart`. «Externo» compara con el dominio de la propia cuenta, así que `madrid.org` también es externo.
+
 - **Dónde:** `lib/service.dart:28`, `sender`, que usa solo el nombre.
 - **Base:** reproducido en Rust: la dirección falsa llega intacta dentro del nombre. La lista se ha comprobado leyendo.
 - **Ejemplo:** `"Jefatura <jefatura@educa.madrid.org>" <malo@example.net>` aparece en la lista como si fuera Jefatura.

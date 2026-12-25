@@ -23,6 +23,20 @@ void toast(BuildContext context, String msg) {
     ..showSnackBar(SnackBar(content: Text(msg)));
 }
 
+class ExternalTag extends StatelessWidget {
+  const ExternalTag({super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.symmetric(horizontal: 6),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      border: Border.all(color: ink),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: const Text('Externo', style: TextStyle(fontSize: 12, color: ink)),
+  );
+}
+
 class Buzon extends StatelessWidget {
   const Buzon({super.key});
   @override
@@ -517,6 +531,8 @@ class _Home extends State<Home> {
                               ),
                             ),
                           ),
+                          if (!n.sent && n.people.any(a.isExternal))
+                            const ExternalTag(),
                           Text(
                             n.shortDate,
                             style: const TextStyle(
@@ -571,7 +587,15 @@ class _Home extends State<Home> {
       ),
       const SizedBox(height: 20),
       for (final p in n.people)
-        SelectableText(p.name.isEmpty ? p.email : '${p.name}  ·  ${p.email}'),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SelectableText(
+              p.label == p.email ? p.email : '${p.name}  ·  ${p.email}',
+            ),
+            if (!n.sent && a.isExternal(p)) const ExternalTag(),
+          ],
+        ),
       const Divider(height: 36),
       FutureBuilder<String>(
         key: ObjectKey(future),

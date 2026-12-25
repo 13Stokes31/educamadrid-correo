@@ -3,7 +3,13 @@ import 'dart:convert';
 class Person {
   final String name, email, origin;
   const Person(this.name, this.email, this.origin);
-  String get label => name.isEmpty ? email : name;
+  // El nombre lo elige quien escribe. Si contiene otra dirección, se enseña la real.
+  String get label {
+    final rest = name.toLowerCase().replaceAll(email.toLowerCase(), '');
+    return name.isEmpty || rest.contains(RegExp('[@＠﹫]')) ? email : name;
+  }
+
+  String get domain => email.split('@').last.toLowerCase();
   Map<String, String> toJson() => {'name': name, 'email': email};
   factory Person.from(Map data, String source) => Person(
     (data['name'] as String).trim(),
