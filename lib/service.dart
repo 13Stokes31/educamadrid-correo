@@ -254,7 +254,7 @@ class Account {
   void setSeen(Note n, bool seen) {
     _changes++;
     n.seen = seen;
-    for (final m in notes(n.folder).where(n.same)) {
+    for (final m in (mail[n.folder.path] ?? const <Note>[]).where(n.same)) {
       m.seen = seen;
     }
   }

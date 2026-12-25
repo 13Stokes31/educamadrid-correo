@@ -374,6 +374,9 @@ class _Home extends State<Home> {
     }
   }
 
+  // Por ruta: el servidor puede llamar a Entrada de otra forma.
+  bool showing(Folder? f) => f?.path == current?.path;
+
   Future<void> load(Folder? f, {bool quiet = false}) async {
     if (f == null) return;
     final running = loading.containsKey(f.path);
@@ -410,16 +413,19 @@ class _Home extends State<Home> {
     try {
       await a.loadFolders();
     } catch (e) {
-      if (mounted) toast(context, 'Carpetas · ${failure(e)}');
+      final error = failure(e);
+      denied = error.contains(deniedText);
+      if (mounted) toast(context, 'Carpetas · $error');
     }
-    if (!mounted) return;
+    if (!mounted || denied) return;
     setState(() {});
     if (current?.kind != FolderKind.sent) await load(a.sentFolder);
   }
 
   Future<void> refresh() async {
     await load(current);
-    if (mounted) await loadRest();
+    // Con la contraseña rechazada, seguir probando podría bloquear la cuenta.
+    if (mounted && !denied) await loadRest();
   }
 
   Future<void> readExport() async {
@@ -582,7 +588,7 @@ class _Home extends State<Home> {
     setState(() {});
     if (error != null) {
       toast(context, error);
-    } else if (!a.demo && current == to) {
+    } else if (!a.demo && showing(to)) {
       load(current, quiet: true);
     }
   }
@@ -642,7 +648,7 @@ class _Home extends State<Home> {
           children: [
             for (final f in a.folders)
               ListTile(
-                selected: f == current,
+                selected: showing(f),
                 leading: Icon(icons[f.kind]),
                 title: Text(f.label),
                 onTap: () => Navigator.pop(ctx, f),
@@ -656,7 +662,7 @@ class _Home extends State<Home> {
 
   Widget sideTile(IconData icon, String label, Folder? f) => ListTile(
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    selected: f == current,
+    selected: showing(f),
     selectedColor: const Color(0xff9aeee0),
     textColor: Colors.white,
     iconColor: Colors.white,

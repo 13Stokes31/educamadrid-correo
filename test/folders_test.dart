@@ -11,12 +11,24 @@ const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
 class _Fake extends Account {
   _Fake() : super('ficticio', '');
   final asked = <String>[];
+  Folder inbox = inboxFolder;
+  bool denied = false;
+  int logins = 0;
+  void _login() {
+    logins++;
+    if (denied) throw 'El servidor $deniedText.';
+  }
+
   @override
-  Future<void> loadFolders() async =>
-      folders = const [inboxFolder, _sent, _trash];
+  Future<void> loadFolders() async {
+    _login();
+    folders = [inbox, _sent, _trash];
+  }
+
   @override
   Future<void> refresh(Folder f) async {
     asked.add(f.path);
+    _login();
     if (f == _trash) throw 'Fallo de prueba';
     mail[f.path] = [
       Note(1, 1, f, true, 'En ${f.path}', DateTime.now(), const [
@@ -70,5 +82,35 @@ void main() {
     expect(find.textContaining('Fallo de prueba'), findsNothing);
     expect(find.text('En INBOX'), findsOneWidget);
     expect(a.asked, ['INBOX', 'Sent', 'Trash', 'INBOX']);
+  });
+  testWidgets('Entrada sigue marcada con el nombre que da el servidor', (
+    t,
+  ) async {
+    _size(t, 1250);
+    final a = _Fake()
+      ..inbox = const Folder(
+        path: 'INBOX',
+        name: 'INBOX',
+        kind: FolderKind.inbox,
+      );
+    await a.refresh(inboxFolder);
+    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpAndSettle();
+    final tile = t.widget<ListTile>(find.widgetWithText(ListTile, 'Entrada'));
+    expect(tile.selected, isTrue);
+  });
+  testWidgets('Actualizar prueba una sola vez una contraseña rechazada', (
+    t,
+  ) async {
+    _size(t, 1250);
+    final a = _Fake();
+    await a.refresh(inboxFolder);
+    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpAndSettle();
+    a.logins = 0;
+    a.denied = true;
+    await t.tap(find.byTooltip('Actualizar'));
+    await t.pumpAndSettle();
+    expect(a.logins, 1);
   });
 }
