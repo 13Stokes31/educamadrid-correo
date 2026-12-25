@@ -85,7 +85,7 @@ La decisión del usuario se guardaría en el servidor con palabras clave de IMAP
 
 ## Cambios sobre las capturas
 
-Aplicados el 25-12-2026, a falta del visto bueno del autor:
+Aplicados el 25-12-2026, con el visto bueno del autor:
 
 - La franja está solo en el mensaje abierto y en la entrada, no en la lista.
 - En Linux, se respeta el modo claro u oscuro del sistema. La versión de ordenador se dibujó con ideas de Windows, y Linux es la prioridad.
