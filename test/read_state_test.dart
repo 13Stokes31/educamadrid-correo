@@ -24,10 +24,13 @@ void main() {
       expect(unread(), 1);
       await t.tap(find.text('Reunión de coordinación').first);
       await t.pumpAndSettle();
-      await t.tap(find.text('Marcar como no leído'));
+      final undo = width < 760
+          ? find.byTooltip('Marcar como no leído')
+          : find.text('Marcar como no leído');
+      await t.tap(undo);
       await t.pumpAndSettle();
       // Vuelve a la lista: si siguiera abierto, parecería leído.
-      expect(find.text('Marcar como no leído'), findsNothing);
+      expect(undo, findsNothing);
       expect(unread(), 2);
     });
   }

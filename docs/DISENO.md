@@ -83,12 +83,16 @@ Al responder, el correo sale de «Por responder».
 
 La decisión del usuario se guardaría en el servidor con palabras clave de IMAP, si la carpeta las admite. Hay que comprobarlo en EducaMadrid. Si no las admite, se guarda en local y se avisa de que no se comparte entre dispositivos.
 
-## Cambios propuestos sobre las capturas, sin decidir
+## Cambios sobre las capturas
 
-- Quitar la franja de la lista y dejarla solo en el mensaje abierto.
-- En Linux, respetar el modo claro u oscuro del sistema y las costumbres de KDE. La versión de ordenador se dibujó con ideas de Windows, y Linux es la prioridad.
-- Empezar por la vista de fecha hasta que las reglas de los grupos sean fiables.
-- Mostrar la dirección real y la etiqueta «Externo», que no aparecen en las capturas.
+Aplicados el 25-12-2026, a falta del visto bueno del autor:
+
+- La franja está solo en el mensaje abierto y en la entrada, no en la lista.
+- En Linux, se respeta el modo claro u oscuro del sistema. La versión de ordenador se dibujó con ideas de Windows, y Linux es la prioridad.
+- La lista va por fecha hasta que las reglas de los grupos sean fiables.
+- Se muestran la dirección real y la etiqueta «Externo», que no aparecen en las capturas.
+- El lateral es más estrecho que en las capturas (188 px), por petición del autor.
+- «Responder» abre el redactor; escribir en la propia barra queda para más adelante.
 
 ## Accesibilidad
 

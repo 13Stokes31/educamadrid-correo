@@ -91,16 +91,30 @@ class Note {
       : outgoing
       ? 'Sin destinatario'
       : 'Sin dirección';
-  String get shortDate {
-    final today = DateTime.now();
-    String pad(int n) => n.toString().padLeft(2, '0');
-    if (today.year == date.year &&
-        today.month == date.month &&
-        today.day == date.day) {
-      return '${pad(date.hour)}:${pad(date.minute)}';
-    }
-    return '${pad(date.day)}/${pad(date.month)}';
-  }
+  static String _pad(int n) => n.toString().padLeft(2, '0');
+  String get _time => '${_pad(date.hour)}:${_pad(date.minute)}';
+  // Días de calendario desde el mensaje. En UTC, para que el cambio de hora no cuente.
+  int daysAgo(DateTime now) => DateTime.utc(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
+  String group(DateTime now) => switch (daysAgo(now)) {
+    <= 0 => 'Hoy',
+    1 => 'Ayer',
+    < 7 => 'Últimos 7 días',
+    _ => 'Anteriores',
+  };
+  String get shortDate => switch (daysAgo(DateTime.now())) {
+    0 => _time,
+    1 => 'Ayer',
+    _ => '${_pad(date.day)}/${_pad(date.month)}',
+  };
+  String get longDate => switch (daysAgo(DateTime.now())) {
+    0 => 'hoy a las $_time',
+    1 => 'ayer a las $_time',
+    _ => '${_pad(date.day)}/${_pad(date.month)}/${date.year} a las $_time',
+  };
 }
 
 class Account {

@@ -13,6 +13,7 @@ Compila con `./compilar.sh linux`, abre `build/linux/x64/release/bundle/buzon` y
 - [ ] **Carpetas.** Se abren Archivo, Cursos y Papelera. En estrecho, desde **Carpetas**.
 - [ ] **Adjuntos.** En «Recogida de material», **Abrir** enseña `Material.txt` en el editor del sistema y **Guardar** lo deja donde elijas. Al guardarlo otra vez en el mismo sitio, pregunta antes de reemplazar.
 - [ ] **Mover.** **Archivar** quita el mensaje de Entrada y **Deshacer** lo devuelve. Sin deshacer, a los seis segundos está en Archivo.
+- [ ] **Diseño.** Se parece a las capturas de `docs/diseno/`, en claro y en oscuro (cambia el tema de Plasma). El menú del sello, arriba a la derecha, abre **Autocompletado** y **Cerrar sesión**.
 - [ ] Todo lo anterior con la ventana estrecha, como en un móvil.
 
 ## Con una cuenta de pruebas autorizada

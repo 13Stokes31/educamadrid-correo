@@ -117,21 +117,38 @@ class AttachmentList extends StatelessWidget {
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
       for (final a in files)
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            const Icon(Icons.attach_file, size: 18),
-            Text('${a.name}  ·  ${a.size}'),
-            if (a.canOpen)
-              TextButton(onPressed: () => _open(a), child: const Text('Abrir')),
-            // En Android no hay diálogo para elegir dónde guardar.
-            if (!a.damaged && !Platform.isAndroid)
-              TextButton(
-                onPressed: () => _save(context, a),
-                child: const Text('Guardar'),
+        Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              const Icon(Icons.attach_file, size: 18),
+              Text(
+                '${a.name}  ·  ${a.size}',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSecondaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-          ],
+              if (a.canOpen)
+                TextButton(
+                  onPressed: () => _open(a),
+                  child: const Text('Abrir'),
+                ),
+              // En Android no hay diálogo para elegir dónde guardar.
+              if (!a.damaged && !Platform.isAndroid)
+                TextButton(
+                  onPressed: () => _save(context, a),
+                  child: const Text('Guardar'),
+                ),
+            ],
+          ),
         ),
     ],
   );

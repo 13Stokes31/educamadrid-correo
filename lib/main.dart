@@ -9,12 +9,11 @@ import 'package:file_selector/file_selector.dart';
 import 'attachments.dart';
 import 'contacts.dart';
 import 'service.dart';
+import 'stamp.dart';
+import 'theme.dart';
 
 void main() => runApp(const Buzon());
 
-const ink = Color(0xff162e48),
-    accent = Color(0xff006b65),
-    frost = Color(0xffedf5f5);
 const icons = {
   FolderKind.inbox: Icons.inbox_outlined,
   FolderKind.sent: Icons.send_outlined,
@@ -27,10 +26,24 @@ const icons = {
 String failure(Object e) => e is String
     ? e
     : 'No se pudo completar la operación. Revisa la conexión y la instalación.';
-void toast(BuildContext context, String msg) {
+void toast(
+  BuildContext context,
+  String msg, {
+  SnackBarAction? action,
+  Duration duration = const Duration(seconds: 4),
+}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(msg)));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        action: action,
+        duration: duration,
+        behavior: SnackBarBehavior.floating,
+        // En pantallas anchas, sin tapar el botón de responder.
+        width: MediaQuery.sizeOf(context).width < 760 ? null : 420,
+      ),
+    );
 }
 
 class ExternalTag extends StatelessWidget {
@@ -40,10 +53,10 @@ class ExternalTag extends StatelessWidget {
     margin: const EdgeInsets.symmetric(horizontal: 6),
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
     decoration: BoxDecoration(
-      border: Border.all(color: ink),
+      border: Border.all(color: Theme.of(context).colorScheme.outline),
       borderRadius: BorderRadius.circular(6),
     ),
-    child: const Text('Externo', style: TextStyle(fontSize: 12, color: ink)),
+    child: const Text('Externo', style: TextStyle(fontSize: 12)),
   );
 }
 
@@ -53,29 +66,8 @@ class Buzon extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'Buzón',
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: accent,
-        primary: accent,
-        surface: Colors.white,
-      ),
-      scaffoldBackgroundColor: Colors.white,
-      dividerColor: const Color(0xffe1e9ed),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: const Color(0xfff1f5f7),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide.none,
-        ),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
-        foregroundColor: ink,
-        scrolledUnderElevation: 0,
-      ),
-    ),
+    theme: airmail(Brightness.light),
+    darkTheme: airmail(Brightness.dark),
     home: const Login(),
   );
 }
@@ -136,93 +128,91 @@ class _Login extends State<Login> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: frost,
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(18),
           child: Container(
             width: 430,
-            padding: const EdgeInsets.all(28),
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(26),
+              color: Theme.of(context).colorScheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.mark_email_unread_rounded,
-                      color: accent,
-                      size: 34,
-                    ),
-                    SizedBox(width: 12),
-                    Text(
-                      'Buzón',
-                      style: TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w800,
-                        color: ink,
+                const Stripe(),
+                Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Brand(size: 28),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Cliente independiente para EducaMadrid',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Cliente independiente para EducaMadrid',
-                  style: TextStyle(color: Colors.blueGrey),
-                ),
-                const SizedBox(height: 30),
-                TextField(
-                  controller: user,
-                  enabled: !busy,
-                  autocorrect: false,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Usuario o correo',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: pass,
-                  enabled: !busy,
-                  obscureText: !show,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onSubmitted: (_) => enter(false),
-                  decoration: InputDecoration(
-                    labelText: 'Contraseña',
-                    suffixIcon: IconButton(
-                      tooltip: 'Mostrar u ocultar',
-                      icon: Icon(
-                        show ? Icons.visibility_off : Icons.visibility,
+                      const SizedBox(height: 30),
+                      TextField(
+                        controller: user,
+                        enabled: !busy,
+                        autocorrect: false,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Usuario o correo',
+                        ),
                       ),
-                      onPressed: () => setState(() => show = !show),
-                    ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: pass,
+                        enabled: !busy,
+                        obscureText: !show,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        onSubmitted: (_) => enter(false),
+                        decoration: InputDecoration(
+                          labelText: 'Contraseña',
+                          suffixIcon: IconButton(
+                            tooltip: 'Mostrar u ocultar',
+                            icon: Icon(
+                              show ? Icons.visibility_off : Icons.visibility,
+                            ),
+                            onPressed: () => setState(() => show = !show),
+                          ),
+                        ),
+                      ),
+                      if (error.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            error,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        onPressed: busy ? null : () => enter(false),
+                        child: Text(busy ? 'Conectando…' : 'Iniciar sesión'),
+                      ),
+                      TextButton(
+                        onPressed: busy ? null : () => enter(true),
+                        child: const Text('Probar con datos ficticios'),
+                      ),
+                      Text(
+                        'La contraseña solo se usa durante la sesión. La demo funciona sin conexión.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                if (error.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      error,
-                      style: const TextStyle(color: Colors.red),
-                    ),
-                  ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: busy ? null : () => enter(false),
-                  child: Text(busy ? 'Conectando…' : 'Iniciar sesión'),
-                ),
-                TextButton(
-                  onPressed: busy ? null : () => enter(true),
-                  child: const Text('Probar con datos ficticios'),
-                ),
-                const Text(
-                  'La contraseña solo se usa durante la sesión. La demo funciona sin conexión.',
-                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                 ),
               ],
             ),
@@ -241,6 +231,8 @@ class Home extends StatefulWidget {
 }
 
 class _Home extends State<Home> {
+  // Ancho del lateral.
+  static const side = 188.0;
   Account get a => widget.a;
   // Carpeta a la vista. Sin carpeta se ven los contactos.
   Folder? current = inboxFolder;
@@ -351,7 +343,6 @@ class _Home extends State<Home> {
                 suggestRecent == v
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
-                color: accent,
               ),
               title: Text(
                 v ? 'Contactos y enviados recientes' : 'Solo contactos',
@@ -543,19 +534,16 @@ class _Home extends State<Home> {
       moving = (note: n, to: to);
     });
     undoTimer = Timer(const Duration(seconds: 6), commitMove);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 6),
-          content: Text(switch (to.kind) {
-            FolderKind.archive => 'Mensaje archivado.',
-            FolderKind.trash => 'Mensaje movido a la papelera.',
-            _ => 'Mensaje movido a ${to.label}.',
-          }),
-          action: SnackBarAction(label: 'Deshacer', onPressed: undoMove),
-        ),
-      );
+    toast(
+      context,
+      switch (to.kind) {
+        FolderKind.archive => 'Mensaje archivado.',
+        FolderKind.trash => 'Mensaje movido a la papelera.',
+        _ => 'Mensaje movido a ${to.label}.',
+      },
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(label: 'Deshacer', onPressed: undoMove),
+    );
   }
 
   void undoMove() {
@@ -593,28 +581,59 @@ class _Home extends State<Home> {
     }
   }
 
-  Widget moveButtons(Note n, VoidCallback close) {
-    Widget button(IconData icon, String label, Folder to) => TextButton.icon(
-      icon: Icon(icon),
-      label: Text(label),
-      onPressed: () {
-        close();
-        move(n, to);
-      },
-    );
+  // En el móvil solo caben los iconos, con su descripción.
+  List<Widget> actions(
+    Note n,
+    Future<Content> future,
+    VoidCallback close, {
+    required bool compact,
+  }) {
+    Widget button(IconData icon, String label, VoidCallback? act) {
+      final press = act == null
+          ? null
+          : () {
+              close();
+              act();
+            };
+      return compact
+          ? IconButton(tooltip: label, icon: Icon(icon), onPressed: press)
+          : TextButton.icon(
+              icon: Icon(icon, size: 20),
+              label: Text(label),
+              onPressed: press,
+            );
+    }
+
     final kind = n.folder.kind;
     final archive = a.folderFor(FolderKind.archive);
     final trash = a.folderFor(FolderKind.trash);
-    return Wrap(
-      children: [
-        if (!n.outgoing && kind != FolderKind.archive && archive != null)
-          button(Icons.archive_outlined, 'Archivar', archive),
-        if (!n.outgoing && kind != FolderKind.inbox)
-          button(Icons.inbox_outlined, 'Mover a Entrada', a.folders.first),
-        if (kind != FolderKind.trash && trash != null)
-          button(Icons.delete_outline, 'Mover a la papelera', trash),
-      ],
-    );
+    return [
+      // Hasta que no se ha leído no hay nada que deshacer.
+      if (!n.outgoing)
+        FutureBuilder<Content>(
+          key: ValueKey(future),
+          future: future,
+          builder: (_, snap) => button(
+            Icons.mark_email_unread_outlined,
+            'Marcar como no leído',
+            snap.hasData ? () => markUnread(n) : null,
+          ),
+        ),
+      if (!n.outgoing && kind != FolderKind.archive && archive != null)
+        button(Icons.archive_outlined, 'Archivar', () => move(n, archive)),
+      if (!n.outgoing && kind != FolderKind.inbox)
+        button(
+          Icons.inbox_outlined,
+          'Mover a Entrada',
+          () => move(n, a.folders.first),
+        ),
+      if (kind != FolderKind.trash && trash != null)
+        button(
+          Icons.delete_outline,
+          'Mover a la papelera',
+          () => move(n, trash),
+        ),
+    ];
   }
 
   Future<void> markUnread(Note n) async {
@@ -660,18 +679,44 @@ class _Home extends State<Home> {
     if (f != null && mounted) change(f);
   }
 
-  Widget sideTile(IconData icon, String label, Folder? f) => ListTile(
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    selected: showing(f),
-    selectedColor: const Color(0xff9aeee0),
-    textColor: Colors.white,
-    iconColor: Colors.white,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-    horizontalTitleGap: 8,
-    leading: Icon(icon, size: 20),
-    title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
-    onTap: () => change(f),
-  );
+  Widget sideTile(IconData icon, String label, Folder? f) {
+    final c = Theme.of(context).colorScheme;
+    final here = showing(f);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: here ? c.surfaceContainerLowest : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          alignment: Alignment.centerLeft,
+          children: [
+            ListTile(
+              selected: here,
+              minTileHeight: 44,
+              selectedColor: c.onSurface,
+              iconColor: c.onSurface,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              horizontalTitleGap: 10,
+              minLeadingWidth: 20,
+              leading: Icon(icon, size: 20),
+              title: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: here ? FontWeight.w700 : FontWeight.w400,
+                ),
+              ),
+              onTap: () => change(f),
+            ),
+            if (here) Container(width: 3, height: 20, color: c.primary),
+          ],
+        ),
+      ),
+    );
+  }
 
   void logout() {
     commitMove();
@@ -682,9 +727,47 @@ class _Home extends State<Home> {
     );
   }
 
-  Widget searchBox() => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-    child: TextField(
+  // Lo que afecta a la cuenta, bajo el sello del usuario.
+  Widget accountMenu({required bool named}) => PopupMenuButton<VoidCallback>(
+    tooltip: 'Cuenta',
+    onSelected: (act) => act(),
+    itemBuilder: (_) => [
+      PopupMenuItem(enabled: false, child: Text(a.email)),
+      PopupMenuItem(value: preferences, child: const Text('Autocompletado')),
+      PopupMenuItem(value: logout, child: const Text('Cerrar sesión')),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.all(6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (named)
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Text(
+                  a.user,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          Stamp(a.user, size: 36),
+        ],
+      ),
+    ),
+  );
+
+  Widget searchBox({required bool compact}) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(compact ? 28 : 10),
+      borderSide: BorderSide.none,
+    );
+    return TextField(
       controller: search,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
@@ -692,23 +775,82 @@ class _Home extends State<Home> {
             ? 'Buscar por nombre o correo'
             : 'Buscar en la lista',
         prefixIcon: const Icon(Icons.search),
+        suffixIcon: compact ? accountMenu(named: false) : null,
+        enabledBorder: border,
         isDense: true,
       ),
+    );
+  }
+
+  Widget heading(
+    String title, {
+    double size = 26,
+    List<Widget> end = const [],
+  }) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 8, 8, 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: size,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.4,
+              ),
+            ),
+          ),
+        ),
+        if (a.demo) const Chip(label: Text('Demo')),
+        ...end,
+      ],
     ),
   );
-  Widget list(bool wide) {
+
+  Widget list({required bool wide, required bool compact}) {
+    final c = Theme.of(context).colorScheme;
     final term = normalize(search.text);
-    final rows = a
-        .notes(current)
-        .where(
-          (n) => normalize(
-            '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
-          ).contains(term),
-        )
-        .toList();
+    final notes =
+        a
+            .notes(current)
+            .where(
+              (n) => normalize(
+                '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
+              ).contains(term),
+            )
+            .toList()
+          ..sort((x, y) => y.date.compareTo(x.date));
+    // Un título por cada día y, debajo, sus mensajes en fichas pegadas.
+    final now = DateTime.now();
+    final groups = <String, List<Note>>{};
+    for (final n in notes) {
+      groups.putIfAbsent(n.group(now), () => []).add(n);
+    }
+    final rows = [
+      for (final MapEntry(key: day, value: items) in groups.entries) ...[
+        // De lo más antiguo solo se ha descargado una parte: contarlo engañaría.
+        () => dayTitle(day, day == 'Anteriores' ? null : items.length),
+        for (final (i, n) in items.indexed)
+          () => card(n, wide: wide, top: i == 0, bottom: i == items.length - 1),
+      ],
+    ];
     return Column(
       children: [
-        searchBox(),
+        heading(
+          current!.label,
+          size: compact ? 30 : 26,
+          end: [
+            IconButton(
+              tooltip: 'Actualizar',
+              onPressed: loading.containsValue(true) ? null : refresh,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
         Expanded(
           child: rows.isEmpty
               ? Center(
@@ -716,209 +858,338 @@ class _Home extends State<Home> {
                     (loading[current?.path] ?? false)
                         ? 'Actualizando…'
                         : 'Sin mensajes en la lista',
+                    style: TextStyle(color: c.onSurfaceVariant),
                   ),
                 )
-              : ListView.separated(
+              : ListView.builder(
+                  padding: EdgeInsets.fromLTRB(12, 0, 12, compact ? 88 : 16),
                   itemCount: rows.length,
-                  separatorBuilder: (_, _) =>
-                      const Divider(height: 1, indent: 16, endIndent: 16),
-                  itemBuilder: (ctx, i) {
-                    final n = rows[i];
-                    return ListTile(
-                      selected: n.same(selected),
-                      selectedTileColor: frost,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 7,
-                      ),
-                      title: Row(
-                        children: [
-                          if (!n.seen)
-                            const Padding(
-                              padding: EdgeInsets.only(right: 6),
-                              child: Icon(Icons.circle, color: accent, size: 8),
-                            ),
-                          Expanded(
-                            child: Text(
-                              n.sender,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: ink,
-                                fontWeight: n.seen
-                                    ? FontWeight.w500
-                                    : FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          if (!n.outgoing && n.people.any(a.isExternal))
-                            const ExternalTag(),
-                          Text(
-                            n.shortDate,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.blueGrey,
-                            ),
-                          ),
-                        ],
-                      ),
-                      subtitle: Text(
-                        n.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: () {
-                        final body = open(n);
-                        if (wide) {
-                          setState(() {
-                            selected = n;
-                            reading = body;
-                          });
-                        } else {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => Scaffold(
-                                appBar: AppBar(title: Text(n.folder.label)),
-                                body: SafeArea(
-                                  child: reader(
-                                    n,
-                                    body,
-                                    close: () => Navigator.pop(context),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                    );
-                  },
+                  itemBuilder: (_, i) => rows[i](),
                 ),
         ),
       ],
     );
   }
 
-  Widget reader(
-    Note n,
-    Future<Content> future, {
-    required VoidCallback close,
-  }) => ListView(
-    padding: const EdgeInsets.all(24),
-    children: [
-      Text(
-        n.title,
-        style: const TextStyle(
-          fontSize: 23,
-          color: ink,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      const SizedBox(height: 20),
-      for (final p in n.people)
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SelectableText(
-              p.label == p.email ? p.email : '${p.name}  ·  ${p.email}',
-            ),
-            if (!n.outgoing && a.isExternal(p)) const ExternalTag(),
-          ],
-        ),
-      const SizedBox(height: 8),
-      moveButtons(n, close),
-      const Divider(height: 28),
-      FutureBuilder<Content>(
-        key: ObjectKey(future),
-        future: future,
-        builder: (_, snap) {
-          if (snap.hasError) return Text(failure(snap.error!));
-          if (!snap.hasData) return const LinearProgressIndicator();
-          final Content(:text, :attachments) = snap.data!;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SelectableText(
-                text.isEmpty ? 'Este mensaje no tiene texto.' : text,
-                style: const TextStyle(height: 1.55, fontSize: 16),
+  Widget dayTitle(String day, int? count) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
+    child: Text.rich(
+      TextSpan(
+        text: day,
+        children: [
+          if (count != null)
+            TextSpan(
+              text: '  $count',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-              if (attachments.isNotEmpty)
-                AttachmentList(
-                  attachments,
-                  notify: (message) {
-                    if (mounted) toast(context, message);
-                  },
-                ),
-            ],
-          );
-        },
-      ),
-      const SizedBox(height: 24),
-      if (!n.outgoing && n.repliesElsewhere)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'La respuesta irá a ${n.replyTarget!.email}, no a la dirección del remitente.',
-              ),
-              if (a.isExternal(n.replyTarget!)) const ExternalTag(),
-            ],
-          ),
-        ),
-      if (!n.outgoing && n.replyTarget != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            icon: const Icon(Icons.reply),
-            onPressed: () => compose(
-              to: n.replyTarget!.email,
-              subject: n.subject.toLowerCase().startsWith('re:')
-                  ? n.subject
-                  : 'Re: ${n.subject}',
-              thread: n.thread,
             ),
-            label: const Text('Responder'),
-          ),
+        ],
+      ),
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+    ),
+  );
+
+  Widget card(
+    Note n, {
+    required bool wide,
+    required bool top,
+    required bool bottom,
+  }) {
+    final c = Theme.of(context).colorScheme;
+    final picked = wide && n.same(selected);
+    final soft = picked ? c.onSecondaryContainer : c.onSurfaceVariant;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom ? 0 : 3),
+      child: Material(
+        color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(top ? 16 : 5),
+          bottom: Radius.circular(bottom ? 16 : 5),
         ),
-      // Hasta que no se ha leído no hay nada que deshacer.
-      if (!n.outgoing)
-        FutureBuilder<Content>(
-          key: ValueKey(future),
-          future: future,
-          builder: (_, snap) => !snap.hasData
-              ? const SizedBox.shrink()
-              : Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.mark_email_unread_outlined),
-                    onPressed: () {
-                      close();
-                      markUnread(n);
-                    },
-                    label: const Text('Marcar como no leído'),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          selected: picked,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          horizontalTitleGap: 12,
+          minVerticalPadding: 9,
+          leading: Stamp(n.sender),
+          title: Row(
+            children: [
+              if (!n.seen)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Icon(
+                    Icons.circle,
+                    color: c.primary,
+                    size: 8,
+                    semanticLabel: 'Sin leer',
                   ),
                 ),
+              Expanded(
+                child: Text(
+                  n.sender,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: n.seen ? FontWeight.w600 : FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (!n.outgoing && n.people.any(a.isExternal))
+                const ExternalTag(),
+              const SizedBox(width: 6),
+              Text(n.shortDate, style: TextStyle(fontSize: 13, color: soft)),
+            ],
+          ),
+          subtitle: Text(
+            n.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 14, color: soft),
+          ),
+          onTap: () {
+            final body = open(n);
+            if (wide) {
+              setState(() {
+                selected = n;
+                reading = body;
+              });
+            } else {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) {
+                    void close() => Navigator.pop(context);
+                    return Scaffold(
+                      appBar: AppBar(
+                        actions: actions(n, body, close, compact: true),
+                      ),
+                      body: SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          child: reader(n, body),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            }
+          },
         ),
-    ],
-  );
+      ),
+    );
+  }
+
+  // Con `close`, los botones van dentro de la ficha; en el móvil, en la barra.
+  Widget reader(Note n, Future<Content> future, {VoidCallback? close}) {
+    final c = Theme.of(context).colorScheme;
+    final soft = TextStyle(fontSize: 14, color: c.onSurfaceVariant);
+    final target = n.outgoing ? null : n.replyTarget;
+    final [first, ...rest] = n.people.isEmpty ? [Person('', '', '')] : n.people;
+    return Material(
+      color: c.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Stripe(),
+          if (close != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                children: actions(n, future, close, compact: false),
+              ),
+            ),
+            const Divider(height: 1),
+          ],
+          Expanded(
+            child: ListView(
+              key: ObjectKey(future),
+              padding: const EdgeInsets.fromLTRB(28, 26, 28, 20),
+              children: [
+                Text(
+                  n.title,
+                  style: TextStyle(
+                    fontSize: close == null ? 28 : 34,
+                    height: 1.15,
+                    letterSpacing: -.6,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Stamp(n.sender, size: 48),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              SelectableText(
+                                n.sender,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (!n.outgoing && a.isExternal(first))
+                                const ExternalTag(),
+                            ],
+                          ),
+                          SelectableText(
+                            first.label == first.email || first.email.isEmpty
+                                ? n.longDate
+                                : '${first.email}  ·  ${n.longDate}',
+                            style: soft,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                for (final p in rest)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 62, top: 4),
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SelectableText(
+                          p.label == p.email
+                              ? p.email
+                              : '${p.name}  ·  ${p.email}',
+                          style: soft,
+                        ),
+                        if (!n.outgoing && a.isExternal(p)) const ExternalTag(),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 26),
+                FutureBuilder<Content>(
+                  future: future,
+                  builder: (_, snap) {
+                    if (snap.hasError) return Text(failure(snap.error!));
+                    if (!snap.hasData) return const LinearProgressIndicator();
+                    final Content(:text, :attachments) = snap.data!;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SelectableText(
+                          text.isEmpty ? 'Este mensaje no tiene texto.' : text,
+                          style: const TextStyle(height: 1.55, fontSize: 17),
+                        ),
+                        if (attachments.isNotEmpty)
+                          AttachmentList(
+                            attachments,
+                            notify: (message) {
+                              if (mounted) toast(context, message);
+                            },
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          if (target != null) replyBar(n, target),
+        ],
+      ),
+    );
+  }
+
+  // Parece un campo para invitar a responder; abre el redactor de siempre.
+  Widget replyBar(Note n, Person target) {
+    final c = Theme.of(context).colorScheme;
+    void reply() => compose(
+      to: target.email,
+      subject: n.subject.toLowerCase().startsWith('re:')
+          ? n.subject
+          : 'Re: ${n.subject}',
+      thread: n.thread,
+    );
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (n.repliesElsewhere)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'La respuesta irá a ${target.email}, no a la dirección del remitente.',
+                    style: TextStyle(color: c.error),
+                  ),
+                  if (a.isExternal(target)) const ExternalTag(),
+                ],
+              ),
+            ),
+          Material(
+            color: c.surfaceDim,
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: reply,
+              // Con el teclado se llega por el botón, que hace lo mismo.
+              canRequestFocus: false,
+              excludeFromSemantics: true,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          'Responder a ${target.label}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: c.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: reply,
+                      icon: const Icon(Icons.send_outlined, size: 18),
+                      label: const Text('Responder'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget contacts() {
     final rows = book.where((p) => p.matches(search.text)).toList();
+    final c = Theme.of(context).colorScheme;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        searchBox(),
+        heading('Contactos'),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          padding: const EdgeInsets.fromLTRB(18, 6, 16, 10),
           child: Wrap(
             spacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Icon(Icons.lock_outline, size: 17, color: accent),
-              const Text(
+              Icon(Icons.lock_outline, size: 17, color: c.primary),
+              Text(
                 'Solo lectura',
-                style: TextStyle(fontWeight: FontWeight.w600, color: accent),
+                style: TextStyle(fontWeight: FontWeight.w600, color: c.primary),
               ),
               Text('${rows.length} direcciones'),
               if (!a.demo)
@@ -931,12 +1202,12 @@ class _Home extends State<Home> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Text(
             a.demo
                 ? 'Libreta de ejemplo. Los destinatarios recientes solo aparecen al redactar.'
                 : 'Para actualizar esta vista, abre la última exportación completa de Contactos del correo web.',
-            style: const TextStyle(color: Colors.blueGrey, fontSize: 13),
+            style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
           ),
         ),
         const SizedBox(height: 10),
@@ -945,16 +1216,20 @@ class _Home extends State<Home> {
             itemCount: rows.length,
             itemBuilder: (_, i) {
               final p = rows[i];
-              return ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: frost,
-                  foregroundColor: accent,
-                  child: Text(p.label.characters.first.toUpperCase()),
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 3),
+                child: Material(
+                  color: c.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(5),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: Stamp(p.label),
+                    title: Text(p.label),
+                    subtitle: Text(p.email),
+                    trailing: const Icon(Icons.mail_outline),
+                    onTap: () => compose(to: p.email),
+                  ),
                 ),
-                title: Text(p.label),
-                subtitle: Text(p.email),
-                trailing: const Icon(Icons.mail_outline),
-                onTap: () => compose(to: p.email),
               );
             },
           ),
@@ -967,131 +1242,160 @@ class _Home extends State<Home> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final desktop = width >= 760, wide = width >= 970;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          current?.label ?? 'Contactos',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+    final c = Theme.of(context).colorScheme;
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Con sitio propio, para que la pantalla no baje cuando aparece.
+        SizedBox(
+          height: 4,
+          child: (loading[current?.path] ?? false) || importing
+              ? const LinearProgressIndicator()
+              : null,
         ),
-        actions: [
-          if (a.demo) const Chip(label: Text('Demo')),
-          IconButton(
-            tooltip: 'Autocompletado',
-            onPressed: preferences,
-            icon: const Icon(Icons.tune),
-          ),
-          if (current != null)
-            IconButton(
-              tooltip: 'Actualizar',
-              onPressed: loading.containsValue(true) ? null : refresh,
-              icon: const Icon(Icons.refresh),
+        if (errors[current?.path] case final error?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+            child: Text(
+              'Sin actualizar · $error',
+              style: TextStyle(color: c.error),
             ),
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: logout,
-            icon: const Icon(Icons.logout),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Con sitio propio, para que la pantalla no baje cuando aparece.
-            SizedBox(
-              height: 4,
-              child: (loading[current?.path] ?? false) || importing
-                  ? const LinearProgressIndicator()
-                  : null,
-            ),
-            if (errors[current?.path] case final error?)
-              Padding(
-                padding: const EdgeInsets.all(10),
-                child: Text('Sin actualizar · $error'),
-              ),
-            Expanded(
-              child: Row(
-                children: [
-                  if (desktop)
-                    Ink(
-                      width: 188,
-                      color: ink,
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SizedBox(height: 14),
-                          const Text(
-                            '  Buzón',
-                            style: TextStyle(
-                              fontSize: 24,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xff9aeee0),
-                              foregroundColor: ink,
-                            ),
-                            onPressed: () => compose(),
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text('Redactar'),
-                          ),
-                          const SizedBox(height: 24),
-                          Expanded(
-                            child: Material(
-                              color: Colors.transparent,
-                              child: ListView(
-                                children: [
-                                  for (final f in a.folders)
-                                    sideTile(icons[f.kind]!, f.label, f),
-                                ],
+        Expanded(
+          child: current == null
+              ? contacts()
+              : !wide
+              ? list(wide: false, compact: !desktop)
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: (width * .3).clamp(330, 460),
+                      child: list(wide: true, compact: false),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 8, 14, 14),
+                        child: selected == null
+                            ? Center(
+                                child: Text(
+                                  'Selecciona un mensaje',
+                                  style: TextStyle(color: c.onSurfaceVariant),
+                                ),
+                              )
+                            : reader(
+                                selected!,
+                                reading!,
+                                close: () => setState(() => selected = null),
                               ),
-                            ),
-                          ),
-                          const Divider(color: Colors.white24),
-                          sideTile(Icons.people_outline, 'Contactos', null),
-                          const SizedBox(height: 10),
-                          Text(
-                            a.user,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
-                  if (current == null)
-                    Expanded(child: contacts())
-                  else if (wide) ...[
-                    SizedBox(width: 344, child: list(true)),
-                    const VerticalDivider(width: 1),
-                    Expanded(
-                      child: selected == null
-                          ? const Center(
-                              child: Text(
-                                'Selecciona un mensaje',
-                                style: TextStyle(color: Colors.blueGrey),
-                              ),
-                            )
-                          : reader(
-                              selected!,
-                              reading!,
-                              close: () => setState(() => selected = null),
+                  ],
+                ),
+        ),
+      ],
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: !desktop
+            ? Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                    child: searchBox(compact: true),
+                  ),
+                  Expanded(child: main),
+                ],
+              )
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        const SizedBox(
+                          width: side,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 20),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Brand(),
                             ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: searchBox(compact: false),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          child: accountMenu(named: true),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
                     ),
-                  ] else
-                    Expanded(child: list(false)),
+                  ),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: side,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(44, 52),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  onPressed: () => compose(),
+                                  icon: const Icon(Icons.edit_outlined),
+                                  label: const Text('Redactar'),
+                                ),
+                                const SizedBox(height: 16),
+                                Expanded(
+                                  child: ListView(
+                                    children: [
+                                      for (final f in a.folders)
+                                        sideTile(icons[f.kind]!, f.label, f),
+                                    ],
+                                  ),
+                                ),
+                                const Divider(),
+                                sideTile(
+                                  Icons.people_outline,
+                                  'Contactos',
+                                  null,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Material(
+                            color: c.surface,
+                            borderRadius: const BorderRadius.only(
+                              topLeft: Radius.circular(16),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: main,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
-        ),
       ),
       floatingActionButton: desktop
           ? null
@@ -1264,6 +1568,7 @@ class _Compose extends State<Compose> {
         .where((p) => p.matches(dest.text))
         .take(4)
         .toList();
+    final c = Theme.of(context).colorScheme;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -1273,11 +1578,12 @@ class _Compose extends State<Compose> {
         appBar: AppBar(
           title: const Text('Redactar'),
           actions: [
-            TextButton.icon(
+            FilledButton.icon(
               onPressed: sending ? null : send,
-              icon: const Icon(Icons.send_outlined),
+              icon: const Icon(Icons.send_outlined, size: 18),
               label: Text(widget.a.demo ? 'Simular' : 'Enviar'),
             ),
+            const SizedBox(width: 12),
           ],
         ),
         body: SafeArea(
@@ -1291,7 +1597,7 @@ class _Compose extends State<Compose> {
                   if (sending) const LinearProgressIndicator(),
                   Text(
                     'De  ·  ${widget.a.email}',
-                    style: const TextStyle(color: Colors.blueGrey),
+                    style: TextStyle(color: c.onSurfaceVariant),
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -1313,12 +1619,12 @@ class _Compose extends State<Compose> {
                           padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
                           child: Row(
                             children: [
-                              Icon(group.$2, size: 17, color: accent),
+                              Icon(group.$2, size: 17, color: c.primary),
                               const SizedBox(width: 8),
                               Text(
                                 group.$1,
-                                style: const TextStyle(
-                                  color: accent,
+                                style: TextStyle(
+                                  color: c.primary,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
                                 ),

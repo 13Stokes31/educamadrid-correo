@@ -43,10 +43,13 @@ void main() {
     testWidgets('Archivar, deshacer y recuperar a $width px', (t) async {
       size(t, width);
       await t.pumpWidget(MaterialApp(home: Home(Account.sample()..fill())));
-      Future<void> act(String subject, String button) async {
+      // En estrecho son iconos con descripción.
+      Finder button(String label) =>
+          width < 760 ? find.byTooltip(label) : find.text(label);
+      Future<void> act(String subject, String label) async {
         await t.tap(find.text(subject));
         await t.pumpAndSettle();
-        await t.tap(find.text(button));
+        await t.tap(button(label));
         await t.pumpAndSettle();
       }
 
@@ -76,8 +79,8 @@ void main() {
       expect(find.text(subject), findsOneWidget);
       await t.tap(find.text(subject));
       await t.pumpAndSettle();
-      expect(find.text('Mover a la papelera'), findsNothing);
-      await t.tap(find.text('Mover a Entrada'));
+      expect(button('Mover a la papelera'), findsNothing);
+      await t.tap(button('Mover a Entrada'));
       await t.pumpAndSettle();
       await t.pump(undo);
       await t.pumpAndSettle();
@@ -119,7 +122,9 @@ void main() {
     final a = await open(t);
     await t.tap(find.text('Mover a la papelera'));
     await t.pump();
-    await t.tap(find.byTooltip('Cerrar sesión'));
+    await t.tap(find.byTooltip('Cuenta'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cerrar sesión'));
     await t.pumpAndSettle();
     expect(a.moved, ['INBOX/1 -> Trash']);
   });

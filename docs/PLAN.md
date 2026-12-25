@@ -64,9 +64,10 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 
 ## Fase 5. Diseño definitivo
 
-- [ ] Aplicar `docs/DISENO.md` en claro y oscuro.
+- [x] Aplicar `docs/DISENO.md` en claro y oscuro. Falta el visto bueno del autor.
+- [ ] Número de mensajes sin leer en cada carpeta. Hoy solo se descargan los últimos 50 y la cuenta podría ser falsa.
 - [ ] «Por responder», «Para leer» y «Avisos» con reglas visibles.
-- [ ] Vista por fecha.
+- [x] Vista por fecha. El botón «Grupos o Fecha» llegará con los grupos.
 
 ## Fase 6. Lo que la diferencia
 

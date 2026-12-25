@@ -115,7 +115,9 @@ void main() {
       await t.tap(find.text('Contactos').last);
       await t.pumpAndSettle();
       expect(find.text('Clara Ríos'), findsNothing);
-      await t.tap(find.byTooltip('Autocompletado'));
+      await t.tap(find.byTooltip('Cuenta'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Autocompletado'));
       await t.pumpAndSettle();
       await t.tap(find.text('Solo contactos'));
       await t.pumpAndSettle();
