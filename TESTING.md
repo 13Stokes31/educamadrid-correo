@@ -59,6 +59,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 
 ## En el móvil Android
 
+- [x] Entra en EducaMadrid, enseña Entrada, sincroniza los contactos y pide los programados (26-12-2026, emulador, una cuenta).
 - [x] **Demo (emulador, Android 16).** Dos cuentas, carpetas, modo oscuro, aviso al descartar con el botón Atrás, abrir y guardar un adjunto, responder a todos adjuntando dos archivos, importar contactos y recordar las cuentas.
 - [ ] En un móvil real: entrar con la cuenta, leer y recibir un mensaje.
 - [ ] Mover un mensaje a Archivo y salir enseguida de Buzón: en la web aparece movido.

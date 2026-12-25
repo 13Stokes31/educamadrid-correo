@@ -75,7 +75,7 @@ El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el
 
 ## Android
 
-Buzón tiene que comportarse igual en Linux y en Android. El 25-12-2026 se recorrió la demo en un emulador con Android 16: dos cuentas, adjuntos, contactos, recordar la contraseña, modo oscuro y botón Atrás. Sin probar: un móvil real y la conexión con EducaMadrid desde Android.
+Buzón tiene que comportarse igual en Linux y en Android. El 25-12-2026 se recorrió la demo en un emulador con Android 16: dos cuentas, adjuntos, contactos, recordar la contraseña, modo oscuro y botón Atrás. El 26-12-2026 se comprobó en el emulador, con la cuenta del autor, la conexión con EducaMadrid: Entrada, contactos y lista de programados. Sin probar: un móvil real.
 
 Dos cosas las decide el sistema y no son idénticas: al guardar un adjunto se usa la pantalla de archivos de Android, y al salir de Buzón se confirma el movimiento que se pudiera deshacer, porque Android puede cerrar la aplicación sin avisar.
 
