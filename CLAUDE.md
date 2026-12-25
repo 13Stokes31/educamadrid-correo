@@ -53,7 +53,8 @@ flutter test
 - `lib/main.dart`: toda la interfaz. Pendiente de dividir (ver PLAN, fase 3).
 - `lib/theme.dart`: colores, letra y formas del diseño. Es el único sitio donde se escriben colores.
 - `lib/stamp.dart`: sello, franja y nombre de la aplicación.
-- `lib/attachments.dart`: abrir y guardar adjuntos. En Android lo hace `MainActivity.kt`.
+- `lib/address_field.dart`: campo de destinatarios y a quién iba un mensaje.
+- `lib/attachments.dart`: elegir, enseñar, abrir y guardar adjuntos. En Android lo hace `MainActivity.kt`.
 - `lib/service.dart`: cuenta, demo y llamadas al motor.
 - `lib/contacts.dart`: lectura del VCF, búsqueda y sugerencias.
 - `rust/src/api.rs`: funciones expuestas a Dart.

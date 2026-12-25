@@ -93,7 +93,8 @@ Aplicados el 25-12-2026, con el visto bueno del autor:
 - Se muestran la dirección real y la etiqueta «Externo», que no aparecen en las capturas.
 - El lateral es más estrecho que en las capturas (188 px), por petición del autor.
 - Con varias cuentas, cada una tiene un nombre corto sobre el color de una tinta de los sellos. Se ve en la lista conjunta, en el lateral y encima del asunto. El nombre va siempre escrito.
-- «Responder» abre el redactor; escribir en la propia barra queda para más adelante.
+- Bajo el mensaje solo hay botones, «Responder» y «Responder a todos», sin barra para escribir, por petición del autor.
+- Los adjuntos son fichas con un dibujo de color según el tipo, el nombre y el tamaño. Al pulsarlas se abren; la flecha los guarda.
 
 ## Accesibilidad
 

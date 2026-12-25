@@ -43,11 +43,13 @@ Prueba desechable, en una rama aparte.
 
 ## Fase 4. Uso diario
 
-- [ ] Varios destinatarios, CC y CCO.
-- [ ] Adjuntos: ver, guardar y enviar.
+- [x] Varios destinatarios, CC y CCO.
+- [x] Adjuntos: ver, guardar y enviar.
 - [ ] Borradores.
 - [ ] Bandeja de salida, con unos segundos para deshacer el envío.
-- [ ] Responder a todos y reenviar.
+- [x] Responder a todos.
+- [ ] Reenviar.
+- [ ] Correos programados (pedido por el autor el 25-12-2026).
 - [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
 - [ ] Buscar en todo el correo.
 - [ ] Notificaciones en Linux.
@@ -58,7 +60,7 @@ Prueba desechable, en una rama aparte.
 Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden decidido:
 
 - [x] Ver todas las carpetas, incluidas Archivo y Papelera.
-- [x] Adjuntos recibidos: ver, abrir y guardar. Enviarlos sigue pendiente, en la lista de arriba.
+- [x] Adjuntos recibidos: ver, abrir y guardar.
 - [x] Que la lista se actualice sola. Que los cambios lleguen al momento exige la sesión persistente de la fase 3.
 - [x] Varias cuentas de EducaMadrid a la vez, con todas las entradas juntas.
 - [x] Recordar las cuentas y sus contraseñas en el almacén seguro del sistema, solo si se marca al entrar.

@@ -41,17 +41,20 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Mover (motor).** Un mensaje de prueba pasa por Archivo y Papelera y vuelve a Entrada: siempre hay una sola copia y los demás mensajes siguen igual.
 - [x] **Mover (automático).** Lo mismo desde los botones, y **Deshacer** a tiempo no cambia nada en el servidor.
 - [x] **Cerrar (automático).** Si se cierra la ventana justo después de mover un mensaje, el cambio llega al servidor.
-- [ ] **Varias cuentas.** Con dos cuentas de EducaMadrid, las entradas se juntan y las carpetas de cada una son las suyas.
-- [ ] **Varias cuentas.** Responder a un mensaje de la segunda cuenta: sale desde ella y la copia queda en sus Enviados, no en los de la primera.
-- [ ] **Varias cuentas.** Archivar un mensaje de la segunda cuenta lo mueve en ella, y la primera no cambia.
+- [x] **Varias cuentas.** Con dos cuentas de EducaMadrid, las entradas se juntan y las carpetas de cada una son las suyas.
+- [x] **Varias cuentas.** Responder a un mensaje de la segunda cuenta: sale desde ella y la copia queda en sus Enviados, no en los de la primera.
+- [x] **Varias cuentas.** Archivar un mensaje de la segunda cuenta lo mueve en ella, y la primera no cambia.
 - [ ] **Varias cuentas.** Al cerrar la sesión de una, la otra sigue funcionando.
-- [ ] **Recordar.** Con la casilla marcada, cerrar la ventana y volver a abrir Buzón entra sin pedir la contraseña, con las dos cuentas.
+- [x] **Recordar.** Con la casilla marcada, cerrar la ventana y volver a abrir Buzón entra sin pedir la contraseña, con las dos cuentas.
 - [ ] **Recordar.** Tras **Cerrar sesión** en una cuenta, al volver a abrir Buzón esa cuenta ya no está.
 - [ ] **Recordar.** Sin marcar la casilla, al volver a abrir Buzón se pide la contraseña.
+- [ ] **Responder a todos.** En un mensaje con más destinatarios, la respuesta los incluye a todos y no a tu propia cuenta.
+- [ ] **CC y CCO.** Enviar un mensaje a una cuenta propia y poner la otra en CCO: llega a las dos, en la recibida no se ve la copia oculta y en Enviados sí.
+- [ ] **Adjuntar.** Enviarse un PDF y una foto: llegan completos, también vistos desde la web.
 
 ## En el móvil Android
 
-- [x] **Demo (emulador, Android 16).** Dos cuentas, carpetas, modo oscuro, aviso al descartar con el botón Atrás, abrir y guardar un adjunto, importar contactos y recordar las cuentas.
+- [x] **Demo (emulador, Android 16).** Dos cuentas, carpetas, modo oscuro, aviso al descartar con el botón Atrás, abrir y guardar un adjunto, responder a todos adjuntando dos archivos, importar contactos y recordar las cuentas.
 - [ ] En un móvil real: entrar con la cuenta, leer y recibir un mensaje.
 - [ ] Mover un mensaje a Archivo y salir enseguida de Buzón: en la web aparece movido.
 - [ ] Abrir un PDF y una foto adjuntos, y guardar uno.
