@@ -121,7 +121,10 @@ void main() {
     await t.pumpWidget(const Buzon());
     await t.pumpAndSettle();
     expect(find.text('Iniciar sesión'), findsOneWidget);
-    expect(find.textContaining('almacén seguro'), findsOneWidget);
+    expect(
+      find.textContaining('No se pudo consultar el almacén'),
+      findsOneWidget,
+    );
     expect(find.textContaining('estropeado'), findsNothing);
   });
   testWidgets('Si se abre sin red, las carpetas llegan al volver la red', (
@@ -142,5 +145,28 @@ void main() {
     await t.pump(const Duration(minutes: 3));
     await t.pumpAndSettle();
     expect(a.listed, 1);
+  });
+
+  testWidgets('Marcar la casilla no mueve nada', (t) async {
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final size in const [Size(1250, 810), Size(400, 800)]) {
+      t.view.physicalSize = size;
+      await t.pumpWidget(const MaterialApp(home: Login()));
+      await t.pumpAndSettle();
+      List<Rect> places() => [
+        for (final e in find.byType(Text).evaluate())
+          t.getRect(find.byWidget(e.widget)),
+      ];
+      final before = places();
+      await t.tap(find.byType(CheckboxListTile));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isTrue,
+      );
+      expect(places(), before, reason: '$size');
+      await t.pumpWidget(const SizedBox());
+    }
   });
 }

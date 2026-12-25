@@ -276,17 +276,24 @@ class _Login extends State<Login> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      // Para que se vea la reacción al pulsar, sobre la ficha de color.
-                      Material(
-                        type: MaterialType.transparency,
-                        child: CheckboxListTile(
-                          value: remember,
-                          onChanged: busy
-                              ? null
-                              : (v) => setState(() => remember = v!),
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: const Text('Recordar en este equipo'),
+                      // Sin recuadro gris al pasar el ratón: la casilla ya reacciona.
+                      Theme(
+                        data: Theme.of(context)
+                            .copyWith(hoverColor: Colors.transparent),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: CheckboxListTile(
+                            value: remember,
+                            onChanged: busy
+                                ? null
+                                : (v) => setState(() => remember = v!),
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            title: const Text('Recordar en este equipo'),
+                          ),
                         ),
                       ),
                       if (error.isNotEmpty)
@@ -318,9 +325,8 @@ class _Login extends State<Login> {
                           child: const Text('Probar con datos ficticios'),
                         ),
                       Text(
-                        remember
-                            ? 'La contraseña se guardará en el almacén seguro del sistema hasta que uses «Cerrar sesión». No la recuerdes en un equipo compartido.'
-                            : 'La contraseña solo se usa hasta que cierres Buzón.${adding ? '' : ' La demo funciona sin conexión.'}',
+                        // Siempre el mismo texto: si cambiara de largo, la ficha se movería.
+                        'Si recuerdas la contraseña, se guarda en el almacén seguro del sistema hasta que uses «Cerrar sesión». Si no, solo hasta que cierres Buzón. No la recuerdes en un equipo compartido.',
                         style: TextStyle(
                           fontSize: 13,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
