@@ -1,0 +1,99 @@
+# Diseño: Correo aéreo 2
+
+Estilo elegido por el autor entre las propuestas. Las capturas de `docs/diseno/` son la referencia visual, no una lista de funciones ya hechas. El nombre «Valija», las personas y los correos que aparecen son de ejemplo: la aplicación se llama Buzón.
+
+| Captura | Contenido |
+|---|---|
+| `ordenador-claro.png`, `ordenador-oscuro.png` | Bandeja en tres columnas |
+| `movil-claro.png`, `movil-oscuro.png` | Bandeja en el móvil |
+| `movil-mensaje.png` | Lectura en el móvil |
+| `movil-por-fecha.png` | Vista cronológica en oscuro |
+
+## Idea
+
+Papel de correo aéreo: fondos fríos, tinta azul marino, azul y rojo como acentos. Dos señas de identidad:
+
+- **Sello:** el remitente aparece como un sello cuadrado con el borde dentado y sus iniciales.
+- **Franja:** rayas diagonales rojas, blancas y azules, solo en el borde superior.
+
+## Colores
+
+| Uso | Claro | Oscuro |
+|---|---|---|
+| Fondo | `#E3EBF6` | `#0C1322` |
+| Panel | `#F4F7FC` | `#141D30` |
+| Ficha | `#FFFFFF` | `#1D2842` |
+| Texto | `#14203A` | `#E7EDF9` |
+| Texto secundario | `#4A5874` | `#A8B5CE` |
+| Línea | `#CFDAE9` | `#303E5C` |
+| Acción principal | `#2149C1` | `#AFC5FF` |
+| Texto sobre la acción | `#FFFFFF` | `#0B2164` |
+| Selección | `#D3E0FF` | `#2C4180` |
+| Texto sobre la selección | `#12286E` | `#DCE6FF` |
+| Aviso | `#B02C25` | `#FF9A90` |
+| Franja, rojo | `#C2362E` | `#E0564C` |
+| Franja, azul | `#2149C1` | `#5F86F5` |
+| Franja, blanco | `#FFFFFF` | `#E8EEF8` |
+
+Todos van en un único archivo de tema. Ninguna pantalla escribe un color a mano.
+
+## Letra
+
+Schibsted Grotesk, incluida en la aplicación para que no se descargue de internet.
+
+| Uso | Tamaño y grosor |
+|---|---|
+| Asunto abierto | 36 en ordenador, 28 en móvil, 800 |
+| Título de pantalla | 26 en ordenador, 30 en móvil, 800 |
+| Título de grupo | 16-17, 700 |
+| Remitente | 16, 700 si espera respuesta, 600 si no |
+| Cuerpo del mensaje | 17, 400, interlineado 1,55 |
+| Asunto en la lista | 14, 400 |
+| Hora | 13, 400 |
+
+## Formas
+
+- Lista en fichas agrupadas, con 3 px de separación. Las esquinas exteriores del grupo miden 16 y las interiores 5.
+- Zonas táctiles de 44 px como mínimo.
+- Sin sombras, salvo el botón flotante del móvil.
+
+## Pantallas
+
+**Ordenador.** Buscador arriba, carpetas a la izquierda, lista en el centro y lectura a la derecha. Respuesta rápida bajo el mensaje.
+
+**Móvil.** Buscador en forma de píldora, lista, botón flotante para redactar y barra inferior. Al tocar un correo se abre a pantalla completa.
+
+## Comportamiento
+
+- **Grupos o Fecha:** un botón cambia la ordenación de la lista.
+- **Mover a:** cambia el correo de grupo con un toque.
+- **Deshacer:** disponible tras archivar, eliminar o responder.
+- **Avisos** aparece plegado en el móvil.
+
+### Reglas de los grupos
+
+Propuesta sin inteligencia artificial. El usuario debe poder ver por qué un correo está en un grupo.
+
+1. **Lo que decida el usuario** con «Mover a» manda sobre las demás reglas.
+2. **Avisos:** el mensaje lleva cabeceras de envío automático o de lista, como `List-Id`, `List-Unsubscribe` o `Auto-Submitted`.
+3. **Por responder:** va dirigido al usuario en Para, no es automático y no está contestado.
+4. **Para leer:** todo lo demás.
+
+Al responder, el correo sale de «Por responder».
+
+La decisión del usuario se guardaría en el servidor con palabras clave de IMAP, si la carpeta las admite. Hay que comprobarlo en EducaMadrid. Si no las admite, se guarda en local y se avisa de que no se comparte entre dispositivos.
+
+## Cambios propuestos sobre las capturas, sin decidir
+
+- Quitar la franja de la lista y dejarla solo en el mensaje abierto.
+- En Linux, respetar el modo claro u oscuro del sistema y las costumbres de KDE. La versión de ordenador se dibujó con ideas de Windows, y Linux es la prioridad.
+- Empezar por la vista de fecha hasta que las reglas de los grupos sean fiables.
+- Mostrar la dirección real y la etiqueta «Externo», que no aparecen en las capturas.
+
+## Accesibilidad
+
+- Contraste mínimo de 4,5 en texto normal.
+- Todo se puede usar con teclado y el foco se ve.
+- Los iconos sin texto llevan descripción.
+- La interfaz aguanta el tamaño de letra del sistema al 200 %.
+- El color nunca es la única señal: lo pendiente también se distingue por grosor o texto.

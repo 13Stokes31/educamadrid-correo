@@ -1,0 +1,142 @@
+# Revisión de Buzón 0.1.1
+
+Fecha: 25 de diciembre de 2026.
+
+## Alcance
+
+- Leído: todo el código propio de Dart y Rust, la compilación y las dependencias.
+- Ejecutado: las 3 pruebas de Rust originales, que pasan, y las 5 nuevas de `docs/pruebas_revision.rs`, que fallan.
+- Sin ejecutar: Flutter, Android, Windows y cualquier conexión con EducaMadrid.
+
+Cada hallazgo indica su base:
+
+- **Reproducido**: comprobado ejecutando código.
+- **Leído**: se deduce del código. Hay que confirmarlo con una prueba antes de corregirlo.
+
+## Errores que hay que corregir primero
+
+### E1. Se pierde el borrador al volver atrás
+
+- **Dónde:** `lib/main.dart:893`, `canPop: !sending`.
+- **Base:** leído.
+- **Qué pasa:** al redactar, Atrás cierra la pantalla y descarta el texto sin preguntar.
+- **Prueba:** de interfaz. Abrir la demo, pulsar Redactar, escribir en el cuerpo y volver atrás. Debe aparecer un aviso y conservarse el texto si se cancela.
+- **Arreglo mínimo:** impedir la salida si hay texto y ofrecer «Seguir escribiendo» o «Descartar». Los borradores guardados llegan en la fase 4.
+
+### E2. Muestra un texto que no es el mensaje
+
+- **Dónde:** `rust/src/mail.rs:149`, función `plain`.
+- **Base:** reproducido. Pruebas `txt_incrustado_no_es_el_cuerpo`, `alternativa_vacia_no_se_muestra_en_blanco` y `se_leen_todas_las_partes_de_texto`.
+- **Qué pasa:** se queda con la primera parte `text/plain` que encuentra. Tiene tres consecuencias:
+  - Un `.txt` incrustado sustituye al cuerpo HTML.
+  - Una versión de texto vacía se enseña en blanco.
+  - Si hay varias partes de texto, solo se ve la primera.
+- **Arreglo:** interpretar `multipart/alternative`, `mixed` y `related` según su significado. Una parte con nombre de archivo es un adjunto, aunque esté marcada como `inline`.
+
+### E3. No abre mensajes que solo tienen HTML
+
+- **Dónde:** `rust/src/mail.rs:149` y el error que devuelve `read`.
+- **Base:** reproducido. La prueba original `no_html` fija este comportamiento.
+- **Qué pasa:** pide abrir el mensaje en la web.
+- **Arreglo por pasos:** primero, convertir el HTML a texto legible en Rust. Después, mostrarlo con formato (PLAN, fase 1).
+- **Condición:** nunca ejecutar scripts ni cargar imágenes remotas sin permiso.
+
+### E4. Facilita la suplantación de remitentes
+
+- **Dónde:** `lib/service.dart:28`, `sender`, que usa solo el nombre.
+- **Base:** reproducido en Rust: la dirección falsa llega intacta dentro del nombre. La lista se ha comprobado leyendo.
+- **Ejemplo:** `"Jefatura <jefatura@educa.madrid.org>" <malo@example.net>` aparece en la lista como si fuera Jefatura.
+- **Arreglo:** si el nombre contiene una dirección distinta de la real, mostrar la real. Añadir la etiqueta «Externo» cuando el dominio no sea `educa.madrid.org`.
+- **Límite:** la etiqueta ayuda, pero no demuestra que un remitente interno sea auténtico.
+
+### E5. «Responder» puede dirigirse a otra persona
+
+- **Dónde:** `lib/main.dart:595`. Las cabeceras pedidas están en `rust/src/mail.rs:126`.
+- **Base:** reproducido en Rust con la prueba `reply_to_llega_a_la_interfaz`. El botón se ha comprobado leyendo.
+- **Arreglo:** pedir `REPLY-TO` y usarlo al responder. Si difiere del remitente, avisarlo en pantalla.
+
+### E6. Envía sin `Message-ID` ni cabeceras de hilo
+
+- **Dónde:** `rust/src/mail.rs:215`.
+- **Base:** reproducido con el mismo código de construcción. El mensaje generado lleva `Date`, pero no `Message-ID`.
+- **Qué pasa:** complica los hilos y puede perjudicar la entrega. Si el servidor añade el identificador, la copia de Enviados no coincidirá con el mensaje enviado.
+- **Arreglo:** separar la construcción del mensaje en una función que se pueda probar. Añadir `Message-ID` con dominio `educa.madrid.org` y, al responder, `In-Reply-To` y `References`.
+
+### E7. Nada pasa a leído
+
+- **Dónde:** `rust/src/mail.rs:117`, `168` y `183`. Se abre la carpeta con `EXAMINE` y se lee con `BODY.PEEK`.
+- **Base:** leído. El README lo describe como algo intencionado.
+- **Qué pasa:** los puntos de no leído no desaparecen nunca.
+- **Arreglo:** marcar como leído al abrir y ofrecer «Marcar como no leído».
+
+### E8. Un corte de red parece una contraseña incorrecta
+
+- **Dónde:** `rust/src/mail.rs:57`.
+- **Base:** leído. Cualquier error durante `login` devuelve el mismo texto.
+- **Arreglo:** distinguir rechazo del servidor, tiempo agotado y conexión cortada. Hacer lo mismo en el envío (`mail.rs:228`): un fallo anterior a la entrega del mensaje sí permite reintentar.
+
+## Fallos menores
+
+| Id | Dónde | Problema | Base |
+|---|---|---|---|
+| M1 | `mail.rs:107` | Un correo sin fecha válida aparece como de 1970 | Reproducido |
+| M2 | `service.dart:29` | La fecha corta no muestra el año | Leído |
+| M3 | `main.dart:29` | Falta la localización: los textos propios de Flutter saldrán en inglés | Leído |
+| M4 | `main.dart:524` | La hora tiene un contraste de 4,37 sobre blanco y 3,95 en la fila seleccionada. El mínimo recomendado es 4,5 | Calculado |
+| M5 | `main.dart:187` | El rojo de error tiene un contraste de 3,68 | Calculado |
+| M6 | `main.dart` | Solo hay tema claro y los colores están escritos en cada pantalla | Leído |
+| M7 | `contacts.dart` | Un VCF que no sea UTF-8 muestra un error técnico en inglés | Leído |
+| M8 | `contacts.dart:14` | La búsqueda encuentra trozos en mitad de palabra y no ordena por parecido | Leído |
+| M9 | `contacts.dart` | Se ignoran los grupos de contactos de la agenda | Leído |
+
+## Arquitectura
+
+### A1. El motor no guarda estado
+
+`list`, `read` y `send` abren cada uno su conexión (`mail.rs:35`). Al entrar se hacen dos sesiones completas, una para Entrada y otra para Enviados. Abrir un mensaje exige otra, y reabrirlo la repite.
+
+### A2. Se descarga el mensaje completo
+
+`mail.rs:183` pide todo el mensaje, hasta 8 MiB, aunque solo se muestre el texto. Hay que pedir antes la estructura (`BODYSTRUCTURE`) y bajar solo la parte necesaria.
+
+### A3. No hay copia local
+
+Sin ella no son posibles la lectura sin conexión, la búsqueda completa, las notificaciones fiables ni una bandeja de salida.
+
+### A4. JSON entre Rust y Dart
+
+`service.dart:61` interpreta texto sin tipos. El puente permite devolver estructuras propias, que evitan errores de nombre o de tipo.
+
+### A5. No se puede probar la red
+
+El servidor está fijo en `mail.rs:15` y `mail.rs:222`. Hay que recibir servidor, puertos y certificados como configuración para probar contra un servidor falso.
+
+### A6. Casi toda la interfaz en un archivo
+
+`lib/main.dart` tiene 987 líneas y mezcla pantallas, estado y almacenamiento.
+
+### A7. Dependencias
+
+- `imap` 2.4.1 usa `imap-proto` 0.10.2, que futuras versiones de Rust rechazarán.
+- Por esa vía llega `lexical-core` 0.7.6, con el aviso RUSTSEC-2023-0086, corregido en la 1.0.0.
+- No encontré otras versiones instaladas afectadas por avisos con corrección publicada. Es un cruce manual: conviene pasar `cargo audit`.
+- Alternativa que hay que evaluar: `async-imap`.
+
+## Seguridad en el centro
+
+- **Equipos compartidos.** En ordenadores con sesión congelada, los datos locales desaparecen al reiniciar. Y mientras tanto no deben quedar al alcance de otra persona. Hace falta un modo que no guarde nada y se cierre por inactividad.
+- **Equipo privado.** La copia local debe ir cifrada, con la clave en el almacén del sistema.
+- **Doble factor.** La ayuda oficial de clientes de correo no lo menciona. Está sin comprobar.
+- **Normas.** La misma ayuda indica que el acceso con clientes está cortado desde fuera de España y que no se permiten clientes de terceros con transferencias internacionales de datos. Conviene pedir confirmación antes de repartir la aplicación.
+
+Fuente: <https://ayuda.educa.madrid.org/books/correo/page/clientes-de-correo>
+
+## Lo que está bien y hay que conservar
+
+- TLS con verificación de certificados.
+- Errores sin credenciales.
+- Validación del usuario y rechazo de saltos de línea en asunto y contraseña.
+- Comprobación de `UIDVALIDITY`.
+- Distinción entre «enviado» y «copia guardada», para no repetir envíos.
+- `allowBackup="false"` en Android.
+- Demo sin red.

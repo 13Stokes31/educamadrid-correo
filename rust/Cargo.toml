@@ -1,0 +1,17 @@
+[package]
+name = "correo_core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.12.0"
+imap = {version = "2.4.1", default-features = false}
+rustls = {version = "0.23", default-features=false, features=["ring","std","tls12"]}
+webpki-roots = "1"
+lettre = {version="0.11", default-features=false, features=["builder","smtp-transport","rustls-tls"]}
+mailparse = "0.16"
+serde_json = "1"

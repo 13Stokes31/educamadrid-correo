@@ -1,0 +1,57 @@
+# Buzón · 0.1.1
+
+Prototipo independiente para EducaMadrid. Interfaz adaptativa en Flutter, motor de correo en Rust y enlace mediante flutter_rust_bridge. El nombre es provisional. No existe un servidor intermedio del proyecto.
+
+## Primer recorrido
+
+En Linux x86-64, descomprime el paquete binario completo y abre la carpeta desde un terminal. Ejecuta `./buzon`. Conserva las carpetas `lib` y `data` junto al programa. Se necesitan GTK 3, libsecret y las bibliotecas habituales de escritorio.
+
+1. Pulsa **Probar con datos ficticios**. Este modo funciona sin red y nunca envía mensajes.
+2. En **Contactos**, busca «Mar». María García figura en la agenda. Marcos Ruiz solo está en el historial y no aparece aquí.
+3. Pulsa **Redactar** y escribe «Mar» en **Para**. Verás primero a María en **Contactos** y después a Marcos en **Enviados recientes**. Selecciona a Marcos, completa el asunto y el texto y pulsa **Simular**. Tras confirmar, vuelve a Contactos para comprobar que la libreta sigue igual.
+4. Abre el icono de ajustes **Autocompletado** en la barra superior. Selecciona **Solo contactos** y vuelve a redactar. Al teclear «Mar» solo aparecerá María. Se puede escribir cualquier dirección válida a mano, aunque no esté en la agenda.
+
+## Contactos de solo lectura
+
+En [Correo web](https://correoweb.educa.madrid.org/) abre **Contactos** y pulsa **Exportar** para descargar la libreta completa. En la sesión real de Buzón selecciona **Contactos** y **Abrir VCF de la web**. El archivo completo sustituye la vista anterior. Elige consultarlo durante la sesión o recordar la copia en un dispositivo privado. La primera opción no reemplaza la copia persistente de sesiones anteriores. En un equipo compartido usa solo la sesión y protege el archivo descargado.
+
+La app no permite crear, editar ni borrar fichas. Ninguna operación escribe en la libreta de EducaMadrid. Las actualizaciones requieren una nueva exportación web, en cada dispositivo. La app no puede verificar el origen del VCF ni descargar la agenda automáticamente. No se reutiliza el conjunto de contactos mezclados guardado en la versión 0.1.0. Si usaste esa versión, vuelve a abrir la exportación completa. No se borra la copia antigua del almacén de secretos.
+
+Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias direcciones por ficha y líneas plegadas. No se importan fotos, grupos ni campos codificados en base64 o quoted-printable.
+
+## Autocompletado
+
+- La libreta se consulta primero. Las sugerencias de Enviados usan los campos Para y CC de hasta 100 mensajes recientes. Se excluyen CCO, la propia cuenta del historial y las direcciones repetidas, sin distinguir mayúsculas. Se muestran hasta cinco coincidencias de la libreta y cuatro del historial.
+- Al iniciar sesión, actualizar el correo o enviar, la app intenta leer la carpeta Enviados. Las sugerencias adicionales se calculan en memoria al abrir el redactor. No se añaden a la agenda. Si se elimina un contacto en la web, su dirección podría seguir en el historial de correo y aparecer como reciente.
+- La opción **Solo contactos** desactiva estas sugerencias. El ajuste se guarda por cuenta si el sistema de secretos está disponible. En la demo solo se mantiene durante la sesión.
+
+## Conexión real y límites
+
+Esta versión es experimental. Se ha probado sin credenciales reales. Para una prueba piloto utiliza una cuenta autorizada de pruebas desde España, en un equipo personal y sin datos del alumnado. No compartas contraseñas ni archivos VCF reales con el desarrollador.
+
+Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión. La entrada muestra hasta 50 mensajes. El botón de actualización recarga las listas. Se comprueba UIDVALIDITY y se lee sin modificar el indicador de leído. Solo se muestra la versión de texto de mensajes que pesen como máximo 8 MiB en total. No se ejecuta HTML ni se cargan imágenes remotas.
+
+El envío real requiere confirmación. Solo se admite un destinatario y texto plano. «Responder» prepara un mensaje al remitente con asunto Re:, sin conservar el hilo ni resolver Reply-To. Verifica siempre la dirección antes de enviar. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
+
+Pendientes de validación con EducaMadrid están el acceso IMAP con doble factor, la detección de la carpeta de enviados y el envío SMTP. No hay notificaciones, trabajo en segundo plano, adjuntos, edición de contactos web ni caché de correo sin conexión en esta versión.
+
+[Clientes de correo](https://ayuda.educa.madrid.org/books/correo/page/clientes-de-correo) · [Exportación de contactos](https://ayuda.educa.madrid.org/books/correo/page/grupos-de-contactos)
+
+## Compilar desde el paquete de fuentes
+
+Se ha usado Flutter 3.50.4, Dart 3.14.4 y Rust estable con Cargo. El código generado del puente se incluye. Comprueba los requisitos locales con `flutter doctor -v`.
+
+- Linux x86-64. Instala el entorno Flutter para Linux, Clang, CMake, Ninja, pkg-config y las cabeceras GTK 3 y libsecret. Ejecuta `./compilar.sh linux`. El paquete queda en `build/linux/x64/release/bundle/`.
+- Android ARM64. Requiere el SDK de Android, NDK, JDK y Flutter configurados. Define ANDROID_NDK_HOME con la ruta del NDK instalado. Instala cargo-ndk mediante `cargo install cargo-ndk --locked` y ejecuta `./compilar.sh android`. Se usa la firma de pruebas de la plantilla. No distribuyas esta compilación como versión oficial.
+- Windows x64. Usa el entorno de Visual Studio con desarrollo de escritorio de C++, Rust MSVC y Flutter para Windows. Desde PowerShell ejecuta `.\compilar.ps1`. Conserva el directorio Release completo.
+
+Para verificar el proyecto, ejecuta desde la raíz después de compilar el núcleo de escritorio.
+
+```sh
+cargo test --manifest-path rust/Cargo.toml --release --locked
+dart tool/bridge_test.dart
+flutter analyze
+flutter test
+```
+
+Para cambiar la API de Rust, regenera los enlaces desde la raíz con `flutter_rust_bridge_codegen generate` usando la versión 2.12.0. El registro de compilación de Rust advierte de una obsolescencia del proveedor ring y de incompatibilidad futura de imap-proto 0.10.2. Revisar dependencias y validar el servicio real antes de cualquier despliegue en el centro.

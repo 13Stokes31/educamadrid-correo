@@ -1,0 +1,76 @@
+# Plan de trabajo
+
+Propuesta de la revisión. El autor puede cambiar el orden. No se empieza una fase sin su visto bueno.
+
+## Fase 0. Preparar el terreno
+
+- [ ] Repositorio Git con la versión 0.1.1 sin cambios como primer commit.
+- [ ] Compilación de Linux y pruebas reproducidas en el equipo del autor.
+- [ ] El autor comprueba a mano, con Thunderbird y una cuenta autorizada de pruebas, si IMAP y SMTP funcionan con el doble factor activado.
+
+**Terminada cuando** la compilación funciona y se conoce el resultado del doble factor. Si IMAP no funciona con 2FA, se para y se replantea el proyecto.
+
+## Fase 1. Resolver la duda del HTML
+
+Prueba desechable, en una rama aparte.
+
+- [ ] Limpiar el HTML en Rust, por ejemplo con `ammonia`: sin scripts, formularios ni recursos remotos.
+- [ ] Mostrarlo en Linux con componentes de Flutter.
+- [ ] Probar con mensajes ficticios: texto con formato, tabla, boletín, imagen incrustada y HTML mal formado.
+
+**Terminada cuando** hay capturas de los cinco casos y una recomendación. Si el resultado no es aceptable, se comparan otras opciones antes de seguir, incluida Tauri.
+
+## Fase 2. Corregir los ocho errores
+
+- [ ] De E1 a E8, según `docs/REVISION.md`.
+- [ ] Prueba que falla, arreglo y commit, de uno en uno.
+
+**Terminada cuando** pasan las pruebas nuevas y las antiguas. La prueba `no_html` cambia con E3, porque hoy fija el comportamiento que se corrige.
+
+## Fase 3. Motor con copia local
+
+- [ ] Servidor, puertos y certificados como configuración.
+- [ ] Servidor IMAP y SMTP falso para las pruebas.
+- [ ] Tipos propios en el puente, en lugar de JSON.
+- [ ] Sesión persistente con reconexión.
+- [ ] SQLite cifrado para cabeceras, textos y estados.
+- [ ] Sincronización por UID: altas, bajas y cambios de estado.
+- [ ] Rust avisa a Flutter de los cambios. La interfaz lee solo de la copia local.
+- [ ] Modo de equipo compartido, sin nada en disco.
+- [ ] `lib/main.dart` dividido por pantallas y tema en un archivo propio.
+
+**Terminada cuando** la aplicación abre sin red mostrando lo último descargado, un mensaje ya leído se reabre sin conexión y las pruebas cubren un corte en mitad de la descarga.
+
+## Fase 4. Uso diario
+
+- [ ] Varios destinatarios, CC y CCO.
+- [ ] Adjuntos: ver, guardar y enviar.
+- [ ] Borradores.
+- [ ] Bandeja de salida, con unos segundos para deshacer el envío.
+- [ ] Responder a todos y reenviar.
+- [ ] Archivar, eliminar y buscar en todo el correo.
+- [ ] Notificaciones en Linux.
+- [ ] Atajos de teclado.
+
+**Terminada cuando** el autor puede usarla una semana con su cuenta de pruebas sin abrir la web.
+
+## Fase 5. Diseño definitivo
+
+- [ ] Aplicar `docs/DISENO.md` en claro y oscuro.
+- [ ] «Por responder», «Para leer» y «Avisos» con reglas visibles.
+- [ ] Vista por fecha.
+
+## Fase 6. Lo que la diferencia
+
+- [ ] Modo proyector: una tecla oculta remitentes y textos.
+- [ ] Aviso para usar CCO con muchos destinatarios externos.
+- [ ] Aplazar según el horario del docente.
+- [ ] Android: compilación, sincronización periódica y notificaciones.
+- [ ] Windows.
+
+## Preguntas abiertas para el autor
+
+1. ¿Es para uso propio, para el centro o para cualquier docente?
+2. ¿La vista inicial será por grupos o por fecha?
+3. ¿Se añaden a las sugerencias las personas que te han escrito?
+4. ¿Qué licencia tendrá el proyecto?

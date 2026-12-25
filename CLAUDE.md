@@ -1,0 +1,57 @@
+# Buzón · Guía para Claude Code
+
+Cliente de correo independiente para EducaMadrid. Interfaz en Flutter y motor en Rust, unidos con flutter_rust_bridge 2.12.0. Nombre provisional. Interfaz y comentarios en español.
+
+Plataformas, por orden: Linux (Arch con KDE Plasma), Android y Windows.
+
+Responde siempre en español, de forma concisa y directa. El autor está aprendiendo a programar: explica en una o dos frases el porqué de cada cambio.
+
+## Documentos
+
+- `docs/REVISION.md`: errores encontrados en la versión 0.1.1, con archivo, línea y forma de reproducirlos.
+- `docs/PLAN.md`: fases y condiciones para dar cada una por terminada.
+- `docs/DISENO.md`: estilo visual elegido, colores, medidas y comportamiento.
+- `README.md`: compilación, recorrido de la demo y límites.
+
+## Decisiones del autor. No cambiarlas sin preguntar
+
+- Flutter para la interfaz y Rust para IMAP, SMTP y el tratamiento de mensajes. Conexión directa del dispositivo al servicio de correo, sin servidor propio.
+- La agenda de la web de EducaMadrid es la fuente de los contactos, y solo va de la web a la aplicación. Buzón no crea, edita ni borra fichas. Hoy se importa una exportación VCF completa en modo de solo lectura.
+- Las sugerencias al redactar mantienen separados «Contactos» y «Enviados recientes», en ese orden. El historial usa Para y CC de hasta 100 mensajes enviados, sin duplicados, sin CCO y sin la propia cuenta. No se guarda como contactos. Se respeta «Solo contactos».
+- El estilo visual es «Correo aéreo 2», descrito en `docs/DISENO.md`.
+
+## Reglas de trabajo
+
+1. Trabaja en una rama por tarea, nunca directamente en `main`.
+2. Para corregir un error, escribe primero una prueba que falle. Después, el arreglo. Un commit por error.
+3. Haz solo la tarea pedida. Si ves otro problema, apúntalo en `docs/REVISION.md` y sigue.
+4. Antes de añadir una dependencia, di cuál, para qué y qué alternativa hay. Espera respuesta.
+5. No edites a mano los archivos generados: `lib/src/rust/` y `rust/src/frb_generated.rs`. Si cambias `rust/src/api.rs`, regenera con `flutter_rust_bridge_codegen generate`.
+6. Conserva `pubspec.lock` y `rust/Cargo.lock` en el repositorio.
+7. No digas que algo funciona en Android o Windows si solo se ha probado en Linux.
+
+## Seguridad
+
+- No pidas ni uses contraseñas reales, tampoco en variables de entorno o archivos de prueba.
+- Las pruebas de red van contra un servidor falso local, nunca contra EducaMadrid.
+- No envíes correos reales.
+- No escribas en registros ni en errores contraseñas, direcciones ni contenido de mensajes.
+- No metas en el repositorio archivos VCF reales ni correos reales. Los datos de ejemplo usan `example.org`.
+
+## Comprobaciones antes de cada commit
+
+```sh
+./compilar.sh linux
+cargo test --manifest-path rust/Cargo.toml --release --locked
+dart tool/bridge_test.dart
+flutter analyze
+flutter test
+```
+
+## Mapa del código
+
+- `lib/main.dart`: toda la interfaz. Pendiente de dividir (ver PLAN, fase 3).
+- `lib/service.dart`: cuenta, demo y llamadas al motor.
+- `lib/contacts.dart`: lectura del VCF, búsqueda y sugerencias.
+- `rust/src/api.rs`: funciones expuestas a Dart.
+- `rust/src/mail.rs`: conexión, lectura y envío.

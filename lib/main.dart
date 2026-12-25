@@ -1,0 +1,987 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:file_selector/file_selector.dart';
+
+import 'contacts.dart';
+import 'service.dart';
+
+void main() => runApp(const Buzon());
+
+const ink = Color(0xff162e48),
+    accent = Color(0xff006b65),
+    frost = Color(0xffedf5f5);
+const labels = ['Entrada', 'Enviados', 'Contactos'];
+const icons = [Icons.inbox_outlined, Icons.send_outlined, Icons.people_outline];
+String failure(Object e) => e is String
+    ? e
+    : 'No se pudo completar la operación. Revisa la conexión y la instalación.';
+void toast(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(msg)));
+}
+
+class Buzon extends StatelessWidget {
+  const Buzon({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: 'Buzón',
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: accent,
+        primary: accent,
+        surface: Colors.white,
+      ),
+      scaffoldBackgroundColor: Colors.white,
+      dividerColor: const Color(0xffe1e9ed),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xfff1f5f7),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.white,
+        foregroundColor: ink,
+        scrolledUnderElevation: 0,
+      ),
+    ),
+    home: const Login(),
+  );
+}
+
+class Login extends StatefulWidget {
+  const Login({super.key});
+  @override
+  State<Login> createState() => _Login();
+}
+
+class _Login extends State<Login> {
+  final user = TextEditingController(), pass = TextEditingController();
+  bool busy = false, show = false;
+  String error = '';
+  @override
+  void dispose() {
+    user.dispose();
+    pass.dispose();
+    super.dispose();
+  }
+
+  Future<void> enter(bool demo) async {
+    if (busy) return;
+    final id = user.text.trim().toLowerCase().replaceFirst(
+      RegExp(r'@educa\.madrid\.org$'),
+      '',
+    );
+    if (!demo && (id.isEmpty || pass.text.isEmpty || id.contains('@'))) {
+      setState(
+        () => error = 'Introduce tu usuario de EducaMadrid y la contraseña.',
+      );
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    final a = demo ? Account.sample() : Account(id, pass.text);
+    try {
+      if (demo) {
+        a.fill();
+      } else {
+        a.inbox = await a.list(false);
+      }
+      if (!mounted) return;
+      pass.clear();
+      Navigator.of(context)
+          .pushReplacement(MaterialPageRoute(builder: (_) => Home(a)));
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = failure(e);
+          busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: frost,
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(18),
+          child: Container(
+            width: 430,
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(26),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.mark_email_unread_rounded,
+                      color: accent,
+                      size: 34,
+                    ),
+                    SizedBox(width: 12),
+                    Text(
+                      'Buzón',
+                      style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Cliente independiente para EducaMadrid',
+                  style: TextStyle(color: Colors.blueGrey),
+                ),
+                const SizedBox(height: 30),
+                TextField(
+                  controller: user,
+                  enabled: !busy,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Usuario o correo',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: pass,
+                  enabled: !busy,
+                  obscureText: !show,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onSubmitted: (_) => enter(false),
+                  decoration: InputDecoration(
+                    labelText: 'Contraseña',
+                    suffixIcon: IconButton(
+                      tooltip: 'Mostrar u ocultar',
+                      icon: Icon(
+                        show ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () => setState(() => show = !show),
+                    ),
+                  ),
+                ),
+                if (error.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      error,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: busy ? null : () => enter(false),
+                  child: Text(busy ? 'Conectando…' : 'Iniciar sesión'),
+                ),
+                TextButton(
+                  onPressed: busy ? null : () => enter(true),
+                  child: const Text('Probar con datos ficticios'),
+                ),
+                const Text(
+                  'La contraseña solo se usa durante la sesión. La demo funciona sin conexión.',
+                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class Home extends StatefulWidget {
+  final Account a;
+  const Home(this.a, {super.key});
+  @override
+  State<Home> createState() => _Home();
+}
+
+class _Home extends State<Home> {
+  Account get a => widget.a;
+  int page = 0;
+  Note? selected;
+  Future<String>? reading;
+  List<Person> book = const [];
+  final search = TextEditingController();
+  bool syncing = false, importing = false, suggestRecent = true;
+  String sentError = '';
+  static const store = FlutterSecureStorage();
+  // Do not mix older merged address books with full snapshots.
+  String get key => 'buzon.web.v2.${a.user}';
+  String get prefKey => 'buzon.recent.v1.${a.user}';
+  late final Future<void> loaded;
+  @override
+  void initState() {
+    super.initState();
+    if (a.demo) {
+      book = const [
+        Person('Biblioteca', 'biblioteca@example.org', 'Libreta'),
+        Person('Departamento de Matemáticas', 'mates@example.org', 'Libreta'),
+        Person('Inés Soler', 'ines@example.org', 'Libreta'),
+        Person('María García', 'maria@example.org', 'Libreta'),
+      ];
+      loaded = Future.value();
+    } else {
+      loaded = loadBook();
+      refresh(sentOnly: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> loadBook() async {
+    try {
+      final enabled = await store.read(key: prefKey);
+      if (mounted) setState(() => suggestRecent = enabled != 'off');
+      final raw = await store.read(key: key);
+      if (raw != null && mounted) {
+        final entries = jsonDecode(raw) as List;
+        setState(
+          () => book = List.unmodifiable(
+            entries.map((e) => Person.from(e, 'Libreta')),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        toast(
+          context,
+          'No se pudo consultar el almacén seguro. Los ajustes se aplicarán a esta sesión.',
+        );
+      }
+    }
+  }
+
+  Future<void> preferences() async {
+    await loaded;
+    if (!mounted) return;
+    final value = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Autocompletado'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            child: Text(
+              'Al redactar, puedes ver también destinatarios de los últimos 100 correos enviados. No se guardan en Contactos.',
+            ),
+          ),
+          for (final v in [true, false])
+            ListTile(
+              leading: Icon(
+                suggestRecent == v
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: accent,
+              ),
+              title: Text(
+                v ? 'Contactos y enviados recientes' : 'Solo contactos',
+              ),
+              onTap: () => Navigator.pop(ctx, v),
+            ),
+        ],
+      ),
+    );
+    if (value == null || !mounted) return;
+    setState(() => suggestRecent = value);
+    if (!a.demo) {
+      try {
+        await store.write(key: prefKey, value: value ? 'on' : 'off');
+      } catch (_) {
+        if (mounted) {
+          toast(context, 'El ajuste solo se aplicará durante esta sesión.');
+        }
+      }
+    }
+  }
+
+  Future<void> refresh({bool sentOnly = false}) async {
+    if (syncing) return;
+    setState(() => syncing = true);
+    if (!sentOnly) {
+      try {
+        final rows = await a.list(false);
+        if (mounted) setState(() => a.inbox = rows);
+      } catch (e) {
+        if (mounted) toast(context, failure(e));
+      }
+    }
+    if (!mounted) return;
+    try {
+      final rows = await a.list(true);
+      if (mounted) {
+        setState(() {
+          a.outbox = rows;
+          sentError = '';
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => sentError = failure(e));
+    } finally {
+      if (mounted) setState(() => syncing = false);
+    }
+  }
+
+  Future<void> readExport() async {
+    if (importing || a.demo) return;
+    setState(() => importing = true);
+    try {
+      await loaded;
+      if (!mounted) return;
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'vCard',
+            extensions: ['vcf', 'vcard'],
+            mimeTypes: ['text/vcard', 'text/x-vcard', 'text/directory'],
+          ),
+        ],
+      );
+      if (file == null || !mounted) return;
+      if (await file.length() > 5242880) {
+        throw const FormatException('El archivo supera los 5 MiB.');
+      }
+      final snapshot = parseBook(await file.readAsBytes());
+      if (!mounted) return;
+      final remember = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text('${snapshot.length} direcciones'),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: Text(
+                'Usa la exportación completa de tu libreta web. Se mostrará en modo de solo lectura.',
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Consultar en esta sesión'),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'Recordar esta copia en mi dispositivo privado',
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+          ],
+        ),
+      );
+      if (remember == null || !mounted) return;
+      if (remember) {
+        try {
+          await store.write(key: key, value: jsonEncode(snapshot));
+        } catch (_) {
+          if (mounted) toast(context, 'Solo estará disponible en esta sesión.');
+        }
+      }
+      if (mounted) {
+        setState(() {
+          book = snapshot;
+          search.clear();
+        });
+      }
+    } on FormatException catch (e) {
+      if (mounted) toast(context, 'VCF · ${e.message}');
+    } catch (_) {
+      if (mounted) {
+        toast(context, 'No se pudo leer la exportación de contactos.');
+      }
+    } finally {
+      if (mounted) setState(() => importing = false);
+    }
+  }
+
+  Future<void> compose([String to = '', String subject = '']) async {
+    await loaded;
+    if (!mounted) return;
+    final recent = suggestRecent
+        ? recentOnly(book, a.outbox.take(100).expand((m) => m.people), a.email)
+        : const <Person>[];
+    final status = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Compose(a, book, to, subject, recent: recent),
+      ),
+    );
+    if (mounted && status != null) {
+      toast(context, status);
+      refresh(sentOnly: true);
+    }
+  }
+
+  void change(int i) => setState(() {
+    page = i;
+    selected = null;
+    search.clear();
+  });
+  void logout() {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const Login()),
+    );
+  }
+
+  Widget searchBox() => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+    child: TextField(
+      controller: search,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: page == 2
+            ? 'Buscar por nombre o correo'
+            : 'Buscar en la lista',
+        prefixIcon: const Icon(Icons.search),
+        isDense: true,
+      ),
+    ),
+  );
+  Widget list(bool wide) {
+    final term = normalize(search.text);
+    final rows = (page == 0 ? a.inbox : a.outbox)
+        .where(
+          (n) => normalize(
+            '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
+          ).contains(term),
+        )
+        .toList();
+    return Column(
+      children: [
+        searchBox(),
+        Expanded(
+          child: rows.isEmpty
+              ? Center(
+                  child: Text(
+                    syncing ? 'Actualizando…' : 'Sin mensajes en la lista',
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: rows.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                  itemBuilder: (ctx, i) {
+                    final n = rows[i];
+                    return ListTile(
+                      selected: identical(n, selected),
+                      selectedTileColor: frost,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 7,
+                      ),
+                      title: Row(
+                        children: [
+                          if (!n.seen)
+                            const Padding(
+                              padding: EdgeInsets.only(right: 6),
+                              child: Icon(Icons.circle, color: accent, size: 8),
+                            ),
+                          Expanded(
+                            child: Text(
+                              n.sender,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: ink,
+                                fontWeight: n.seen
+                                    ? FontWeight.w500
+                                    : FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            n.shortDate,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.blueGrey,
+                            ),
+                          ),
+                        ],
+                      ),
+                      subtitle: Text(
+                        n.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () {
+                        final body = a.read(n);
+                        if (wide) {
+                          setState(() {
+                            selected = n;
+                            reading = body;
+                          });
+                        } else {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => Scaffold(
+                                appBar: AppBar(title: Text(labels[page])),
+                                body: SafeArea(child: reader(n, body)),
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget reader(Note n, Future<String> future) => ListView(
+    padding: const EdgeInsets.all(24),
+    children: [
+      Text(
+        n.title,
+        style: const TextStyle(
+          fontSize: 23,
+          color: ink,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: 20),
+      for (final p in n.people)
+        SelectableText(p.name.isEmpty ? p.email : '${p.name}  ·  ${p.email}'),
+      const Divider(height: 36),
+      FutureBuilder<String>(
+        key: ObjectKey(future),
+        future: future,
+        builder: (_, snap) {
+          if (snap.hasError) return Text(failure(snap.error!));
+          if (!snap.hasData) return const LinearProgressIndicator();
+          return SelectableText(
+            snap.data!,
+            style: const TextStyle(height: 1.55, fontSize: 16),
+          );
+        },
+      ),
+      const SizedBox(height: 24),
+      if (!n.sent && n.people.isNotEmpty)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.reply),
+            onPressed: () => compose(
+              n.people.first.email,
+              n.subject.toLowerCase().startsWith('re:')
+                  ? n.subject
+                  : 'Re: ${n.subject}',
+            ),
+            label: const Text('Responder'),
+          ),
+        ),
+    ],
+  );
+  Widget contacts() {
+    final rows = book.where((p) => p.matches(search.text)).toList();
+    return Column(
+      children: [
+        searchBox(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          child: Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Icon(Icons.lock_outline, size: 17, color: accent),
+              const Text(
+                'Solo lectura',
+                style: TextStyle(fontWeight: FontWeight.w600, color: accent),
+              ),
+              Text('${rows.length} direcciones'),
+              if (!a.demo)
+                OutlinedButton.icon(
+                  onPressed: importing ? null : readExport,
+                  icon: const Icon(Icons.folder_open_outlined),
+                  label: const Text('Abrir VCF de la web'),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            a.demo
+                ? 'Libreta de ejemplo. Los destinatarios recientes solo aparecen al redactar.'
+                : 'Para actualizar esta vista, abre la última exportación completa de Contactos del correo web.',
+            style: const TextStyle(color: Colors.blueGrey, fontSize: 13),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: ListView.builder(
+            itemCount: rows.length,
+            itemBuilder: (_, i) {
+              final p = rows[i];
+              return ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: frost,
+                  foregroundColor: accent,
+                  child: Text(p.label.characters.first.toUpperCase()),
+                ),
+                title: Text(p.label),
+                subtitle: Text(p.email),
+                trailing: const Icon(Icons.mail_outline),
+                onTap: () => compose(p.email),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final desktop = width >= 760, wide = width >= 970;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          labels[page],
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          if (a.demo) const Chip(label: Text('Demo')),
+          IconButton(
+            tooltip: 'Autocompletado',
+            onPressed: preferences,
+            icon: const Icon(Icons.tune),
+          ),
+          if (page != 2)
+            IconButton(
+              tooltip: 'Actualizar',
+              onPressed: syncing ? null : () => refresh(),
+              icon: const Icon(Icons.refresh),
+            ),
+          IconButton(
+            tooltip: 'Cerrar sesión',
+            onPressed: logout,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (syncing && page != 2 || importing)
+              const LinearProgressIndicator(),
+            if (sentError.isNotEmpty && page == 1)
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text('Enviados · $sentError'),
+              ),
+            Expanded(
+              child: Row(
+                children: [
+                  if (desktop)
+                    Ink(
+                      width: 208,
+                      color: ink,
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 14),
+                          const Text(
+                            '  Buzón',
+                            style: TextStyle(
+                              fontSize: 24,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xff9aeee0),
+                              foregroundColor: ink,
+                            ),
+                            onPressed: () => compose(),
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Redactar'),
+                          ),
+                          const SizedBox(height: 24),
+                          for (int i = 0; i < 3; i++)
+                            ListTile(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              selected: i == page,
+                              selectedColor: const Color(0xff9aeee0),
+                              textColor: Colors.white,
+                              iconColor: Colors.white,
+                              leading: Icon(icons[i]),
+                              title: Text(labels[i]),
+                              onTap: () => change(i),
+                            ),
+                          const Spacer(),
+                          Text(
+                            a.email,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (page == 2)
+                    Expanded(child: contacts())
+                  else if (wide) ...[
+                    SizedBox(width: 344, child: list(true)),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: selected == null
+                          ? const Center(
+                              child: Text(
+                                'Selecciona un mensaje',
+                                style: TextStyle(color: Colors.blueGrey),
+                              ),
+                            )
+                          : reader(selected!, reading!),
+                    ),
+                  ] else
+                    Expanded(child: list(false)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      floatingActionButton: desktop
+          ? null
+          : FloatingActionButton(
+              tooltip: 'Redactar',
+              onPressed: () => compose(),
+              child: const Icon(Icons.edit_outlined),
+            ),
+      bottomNavigationBar: desktop
+          ? null
+          : NavigationBar(
+              selectedIndex: page,
+              onDestinationSelected: change,
+              destinations: [
+                for (int i = 0; i < 3; i++)
+                  NavigationDestination(icon: Icon(icons[i]), label: labels[i]),
+              ],
+            ),
+    );
+  }
+}
+
+class Compose extends StatefulWidget {
+  final Account a;
+  final List<Person> people;
+  final String to, subject;
+  final List<Person> recent;
+  const Compose(
+    this.a,
+    this.people,
+    this.to,
+    this.subject, {
+    this.recent = const [],
+    super.key,
+  });
+  @override
+  State<Compose> createState() => _Compose();
+}
+
+class _Compose extends State<Compose> {
+  late final dest = TextEditingController(text: widget.to);
+  late final subject = TextEditingController(text: widget.subject);
+  final body = TextEditingController();
+  bool sending = false, editing = false;
+  @override
+  void dispose() {
+    dest.dispose();
+    subject.dispose();
+    body.dispose();
+    super.dispose();
+  }
+
+  Future<void> send() async {
+    final email = dest.text.trim();
+    if (sending) return;
+    if (merge([Person('', email, '')]).isEmpty ||
+        subject.text.trim().isEmpty ||
+        body.text.trim().isEmpty) {
+      toast(context, 'Indica un destinatario válido, el asunto y el mensaje.');
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          widget.a.demo ? '¿Simular el envío?' : '¿Enviar este correo?',
+        ),
+        content: Text('Para $email\n\n${subject.text}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(widget.a.demo ? 'Simular' : 'Enviar ahora'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || ok != true) return;
+    setState(() => sending = true);
+    try {
+      final saved = await widget.a.send(email, subject.text.trim(), body.text);
+      if (!mounted) return;
+      Navigator.pop(
+        context,
+        widget.a.demo
+            ? 'Demo · No se ha enviado nada.'
+            : saved
+            ? 'Mensaje enviado.'
+            : 'Enviado, pero falta la copia en Enviados. No repitas el envío.',
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => sending = false);
+        toast(context, failure(e));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final contacts = widget.people
+        .where((p) => p.matches(dest.text))
+        .take(5)
+        .toList();
+    final history = widget.recent
+        .where((p) => p.matches(dest.text))
+        .take(4)
+        .toList();
+    return PopScope(
+      canPop: !sending,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Redactar'),
+          actions: [
+            TextButton.icon(
+              onPressed: sending ? null : send,
+              icon: const Icon(Icons.send_outlined),
+              label: Text(widget.a.demo ? 'Simular' : 'Enviar'),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 780),
+              child: ListView(
+                padding: const EdgeInsets.all(18),
+                children: [
+                  if (sending) const LinearProgressIndicator(),
+                  Text(
+                    'De  ·  ${widget.a.email}',
+                    style: const TextStyle(color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    enabled: !sending,
+                    controller: dest,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    onChanged: (_) => setState(() => editing = true),
+                    onTap: () => setState(() => editing = true),
+                    decoration: const InputDecoration(labelText: 'Para'),
+                  ),
+                  if (editing && dest.text.trim().isNotEmpty)
+                    for (final group in [
+                      ('Contactos', Icons.contacts_outlined, contacts),
+                      ('Enviados recientes', Icons.history, history),
+                    ])
+                      if (group.$3.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+                          child: Row(
+                            children: [
+                              Icon(group.$2, size: 17, color: accent),
+                              const SizedBox(width: 8),
+                              Text(
+                                group.$1,
+                                style: const TextStyle(
+                                  color: accent,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        for (final p in group.$3)
+                          ListTile(
+                            title: Text(p.label),
+                            subtitle: p.name.isEmpty ? null : Text(p.email),
+                            onTap: () => setState(() {
+                              dest.text = p.email;
+                              editing = false;
+                            }),
+                          ),
+                      ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    enabled: !sending,
+                    controller: subject,
+                    onTap: () => setState(() => editing = false),
+                    decoration: const InputDecoration(labelText: 'Asunto'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: body,
+                    enabled: !sending,
+                    onTap: () => setState(() => editing = false),
+                    minLines: 9,
+                    maxLines: null,
+                    decoration: const InputDecoration(
+                      hintText: 'Escribe tu mensaje…',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

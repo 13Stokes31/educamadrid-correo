@@ -1,0 +1,15 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Inés Soler
+EMAIL;TYPE=WORK:ines@example.org
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Departamento de Matemáticas
+EMAIL:mates@example.org
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Biblioteca
+EMAIL:biblioteca@example.org
+END:VCARD

@@ -1,0 +1,269 @@
+use lettre::{
+    message::header::ContentType, transport::smtp::authentication::Credentials, Message,
+    SmtpTransport, Transport,
+};
+use mailparse::{MailAddr, MailHeaderMap, ParsedMail};
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
+use serde_json::{json, Value};
+use std::{
+    net::{TcpStream, ToSocketAddrs},
+    sync::Arc,
+    time::Duration,
+};
+
+type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
+const HOST: &str = "imap.educa.madrid.org";
+const NETWORK: &str = "No se pudo acceder al buzón. Comprueba la red y el acceso desde España.";
+const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
+const LIMIT: u32 = 8 * 1024 * 1024;
+const WAIT: Duration = Duration::from_secs(20);
+
+fn validate(user: &str, password: &str) -> Result<(), String> {
+    if user.is_empty()
+        || user.len() > 128
+        || !user
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        || password.is_empty()
+        || password.contains(['\n', '\r', '\0'])
+    {
+        return Err("Comprueba el usuario y la contraseña.".into());
+    }
+    Ok(())
+}
+
+fn connect(user: &str, password: &str) -> Result<Session, String> {
+    validate(user, password)?;
+    let socket = (HOST, 993)
+        .to_socket_addrs()
+        .map_err(|_| NETWORK)?
+        .find_map(|addr| TcpStream::connect_timeout(&addr, WAIT).ok())
+        .ok_or(NETWORK)?;
+    socket.set_read_timeout(Some(WAIT)).map_err(|_| NETWORK)?;
+    socket.set_write_timeout(Some(WAIT)).map_err(|_| NETWORK)?;
+    let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let config =
+        ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(|_| NETWORK)?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+    let tls = ClientConnection::new(Arc::new(config), HOST.try_into().map_err(|_| NETWORK)?)
+        .map_err(|_| NETWORK)?;
+    let mut client = imap::Client::new(StreamOwned::new(tls, socket));
+    client.read_greeting().map_err(|_| NETWORK)?;
+    client
+        .login(user, password)
+        .map_err(|_| "No se pudo iniciar sesión. Revisa las credenciales y el acceso IMAP.".into())
+}
+
+fn folder(s: &mut Session, sent: bool) -> Result<String, String> {
+    if !sent {
+        return Ok("INBOX".into());
+    }
+    let names = s.list(Some(""), Some("*")).map_err(|_| NETWORK)?;
+    let mut fallback = None;
+    for name in names.iter() {
+        let path = name.name();
+        if path.contains(['\r', '\n', '\0']) {
+            continue;
+        }
+        if name.attributes().iter().any(|a|matches!(a,imap::types::NameAttribute::Custom(c) if c.trim_start_matches('\\').eq_ignore_ascii_case("sent"))){
+            return Ok(path.into());
+        }
+        match path.to_ascii_lowercase().as_str() {
+            "sent" | "inbox.sent" | "inbox/sent" | "enviados" | "sent items" | "sent messages" => {
+                fallback = Some(path.to_owned())
+            }
+            _ => (),
+        }
+    }
+    fallback.ok_or("No se ha identificado la carpeta de enviados.".into())
+}
+
+fn summary(raw: &[u8], uid: u32, seen: bool, sent: bool) -> Option<Value> {
+    let (headers, _) = mailparse::parse_headers(raw).ok()?;
+    let mut people = vec![];
+    for key in if sent { vec!["To", "Cc"] } else { vec!["From"] } {
+        for h in headers.get_all_headers(key) {
+            if let Ok(addrs) = mailparse::addrparse_header(h) {
+                for addr in addrs.iter() {
+                    let members = match addr {
+                        MailAddr::Single(a) => std::slice::from_ref(a),
+                        MailAddr::Group(g) => g.addrs.as_slice(),
+                    };
+                    for a in members {
+                        if a.addr.parse::<lettre::Address>().is_ok() {
+                            people.push(json!({"name":a.display_name.as_deref().unwrap_or(""),"email":a.addr}));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let timestamp = headers
+        .get_first_value("Date")
+        .and_then(|d| mailparse::dateparse(&d).ok())
+        .unwrap_or_default();
+    Some(
+        json!({"uid":uid,"seen":seen,"people":people,"time":timestamp,
+        "subject":headers.get_first_value("Subject").unwrap_or_default()}),
+    )
+}
+
+pub fn list(user: &str, password: &str, sent: bool) -> Result<String, String> {
+    let mut s = connect(user, password)?;
+    let path = folder(&mut s, sent)?;
+    let info = s.examine(path).map_err(|_| NETWORK)?;
+    let validity = info.uid_validity.ok_or(CHANGED)?;
+    let n = info.exists;
+    let mut items = vec![];
+    if n > 0 {
+        let first = n.saturating_sub(if sent { 99 } else { 49 }).max(1);
+        let rows = s
+            .fetch(
+                format!("{first}:{n}"),
+                "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC)])",
+            )
+            .map_err(|_| NETWORK)?;
+        for row in rows.iter().rev() {
+            if let (Some(data), Some(uid)) = (row.header(), row.uid) {
+                if let Some(item) = summary(
+                    data,
+                    uid,
+                    row.flags().contains(&imap::types::Flag::Seen),
+                    sent,
+                ) {
+                    items.push(item)
+                }
+            }
+        }
+        if items.is_empty() {
+            return Err("No se pudieron leer las cabeceras.".into());
+        }
+    }
+    let _ = s.logout();
+    Ok(json!({"validity":validity,"items":items}).to_string())
+}
+
+fn plain(m: &ParsedMail<'_>) -> Option<String> {
+    if m.get_content_disposition().disposition == mailparse::DispositionType::Attachment {
+        return None;
+    }
+    if m.ctype.mimetype == "text/plain" {
+        return m.get_body().ok();
+    }
+    m.subparts.iter().find_map(plain)
+}
+
+pub fn read(
+    user: &str,
+    password: &str,
+    sent: bool,
+    uid: u32,
+    validity: u32,
+) -> Result<String, String> {
+    let mut s = connect(user, password)?;
+    let path = folder(&mut s, sent)?;
+    if s.examine(path).map_err(|_| NETWORK)?.uid_validity != Some(validity) || uid == 0 {
+        return Err(CHANGED.into());
+    }
+    let rows = s
+        .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
+        .map_err(|_| NETWORK)?;
+    let size = rows
+        .iter()
+        .find(|r| r.uid == Some(uid))
+        .and_then(|r| r.size)
+        .ok_or(CHANGED)?;
+    if size > LIMIT {
+        return Err("El mensaje supera los 8 MiB. Ábrelo en el correo web.".into());
+    }
+    let body = s
+        .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
+        .map_err(|_| NETWORK)?;
+    let bytes = body
+        .iter()
+        .find(|r| r.uid == Some(uid))
+        .and_then(|r| r.body())
+        .ok_or(CHANGED)?;
+    let parsed = mailparse::parse_mail(bytes).map_err(|_| "Formato de mensaje desconocido.")?;
+    let text = plain(&parsed)
+        .ok_or("Este mensaje no contiene una versión de texto. Ábrelo en el correo web.")?;
+    let _ = s.logout();
+    Ok(text)
+}
+
+pub fn send(
+    user: &str,
+    password: &str,
+    to: &str,
+    subject: &str,
+    body: String,
+) -> Result<bool, String> {
+    validate(user, password)?;
+    if subject.contains(['\r', '\n', '\0']) || subject.trim().is_empty() || body.trim().is_empty() {
+        return Err("Revisa el asunto y el texto.".into());
+    }
+    let from = format!("{user}@educa.madrid.org")
+        .parse()
+        .map_err(|_| "Usuario no válido.")?;
+    let dest = to
+        .trim()
+        .parse::<lettre::Address>()
+        .map_err(|_| "Usa una sola dirección de correo válida.")?;
+    let message = Message::builder()
+        .from(from)
+        .to(dest.into())
+        .subject(subject)
+        .header(ContentType::TEXT_PLAIN)
+        .body(body)
+        .map_err(|_| "Revisa el mensaje.")?;
+    let transport = SmtpTransport::relay("smtp01.educa.madrid.org")
+        .map_err(|_| NETWORK)?
+        .port(465)
+        .timeout(Some(WAIT))
+        .credentials(Credentials::new(user.into(), password.into()))
+        .build();
+    transport.send(&message).map_err(|_| {
+        "El servidor no ha confirmado el envío. Comprueba el buzón antes de repetirlo."
+    })?;
+    // The SMTP transaction has succeeded. Never signal that it should be retried if APPEND fails.
+    let Ok(mut s) = connect(user, password) else {
+        return Ok(false);
+    };
+    let saved = folder(&mut s, true).is_ok_and(|name| {
+        s.append_with_flags(name, message.formatted(), &[imap::types::Flag::Seen])
+            .is_ok()
+    });
+    let _ = s.logout();
+    Ok(saved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn headers() {
+        let raw=b"From: Uno <uno@example.org>\r\nTo: =?UTF-8?Q?Jos=C3=A9?= <dos@example.org>\r\nCc: a@example.org\r\nBcc: oculto@example.org\r\nSubject: Prueba\r\n\r\n";
+        let a = summary(raw, 91, true, true).unwrap();
+        assert_eq!(a["people"][0]["name"], "José");
+        assert_eq!(a["people"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            summary(raw, 91, false, false).unwrap()["people"][0]["email"],
+            "uno@example.org"
+        );
+    }
+    #[test]
+    fn no_html() {
+        assert!(plain(
+            &mailparse::parse_mail(b"Content-Type: text/html\r\n\r\n<img src='x'>").unwrap()
+        )
+        .is_none());
+    }
+    #[test]
+    fn bad_input() {
+        assert!(validate("a@b", "123").is_err());
+        assert!(validate("maria", "x\r\n").is_err());
+    }
+}
