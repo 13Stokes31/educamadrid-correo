@@ -21,7 +21,9 @@ En **Contactos**, pulsa **Sincronizar con la web**. Buzón entra en [Correo web]
 - **La copia se guarda en el almacén seguro solo si la cuenta está recordada** en el equipo, y se borra al cerrar la sesión.
 - EducaMadrid no ofrece una forma oficial de leer la libreta desde otro programa. Si cambia la web, puede dejar de funcionar. Para ese caso sigue estando **Abrir un VCF**, con el archivo exportado a mano. La app no puede verificar el origen de ese archivo.
 
-Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias direcciones por ficha y líneas plegadas. No se importan fotos, grupos ni campos codificados en base64 o quoted-printable.
+Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias direcciones por ficha y líneas plegadas. No se importan fotos ni campos codificados en base64 o quoted-printable.
+
+**Grupos.** Se traen con los contactos. Al escribir «ESO1B» en Para, CC o CCO sale el grupo con su número de direcciones y, al pulsarlo, se añaden todas; después puedes quitar las que quieras. Da igual escribirlo con espacios, puntos o minúsculas. En **Contactos** también se busca por grupo.
 
 ## Varias cuentas
 

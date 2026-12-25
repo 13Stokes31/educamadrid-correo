@@ -17,7 +17,7 @@ Responde siempre en español, de forma concisa y directa. El autor está aprendi
 
 - Flutter para la interfaz y Rust para IMAP, SMTP y el tratamiento de mensajes. Conexión directa del dispositivo al servicio de correo, sin servidor propio.
 - La agenda de la web de EducaMadrid es la fuente de los contactos, y solo va de la web a la aplicación. Buzón no crea, edita ni borra fichas. Se descarga la exportación completa de la web, o se abre un VCF, en modo de solo lectura.
-- Las sugerencias al redactar mantienen separados «Contactos» y «Enviados recientes», en ese orden. El historial usa Para y CC de hasta 100 mensajes enviados, sin duplicados, sin CCO y sin la propia cuenta. No se guarda como contactos. Se respeta «Solo contactos».
+- Las sugerencias al redactar mantienen separados «Contactos», «Grupos» y «Enviados recientes», en ese orden. Los grupos son los de la web y añaden a toda su gente. El historial usa Para y CC de hasta 100 mensajes enviados, sin duplicados, sin CCO y sin la propia cuenta. No se guarda como contactos. Se respeta «Solo contactos».
 - El estilo visual es «Correo aéreo 2», descrito en `docs/DISENO.md`.
 
 ## Reglas de trabajo

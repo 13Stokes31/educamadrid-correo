@@ -2,7 +2,9 @@ import 'dart:convert';
 
 class Person {
   final String name, email, origin;
-  const Person(this.name, this.email, this.origin);
+  // Los de la web del correo: ESO1B, Claustro, Dpto.MAT…
+  final List<String> groups;
+  const Person(this.name, this.email, this.origin, [this.groups = const []]);
   // El nombre lo elige quien escribe. Si contiene otra dirección, se enseña la real.
   String get label {
     final rest = name.toLowerCase().replaceAll(email.toLowerCase(), '');
@@ -10,14 +12,47 @@ class Person {
   }
 
   String get domain => email.split('@').last.toLowerCase();
-  Map<String, String> toJson() => {'name': name, 'email': email};
+  Map<String, Object> toJson() => {
+    'name': name,
+    'email': email,
+    if (groups.isNotEmpty) 'groups': groups,
+  };
   factory Person.from(Map data, String source) => Person(
     (data['name'] as String).trim(),
     (data['email'] as String).trim(),
     source,
+    [...?data['groups'] as List?],
   );
   bool matches(String term) =>
       normalize('$name $email').contains(normalize(term));
+  bool inGroup(String term) =>
+      _short(term).length > 1 &&
+      groups.any((g) => _short(g).contains(_short(term)));
+}
+
+// «ESO 1ºB», «eso1b» y «ESO1B» son el mismo grupo.
+String _short(String text) =>
+    normalize(text).replaceAll(RegExp('[^a-z0-9]'), '');
+
+String directions(int n) => n == 1 ? '1 dirección' : '$n direcciones';
+
+// Grupos que coinciden, con su gente. Primero el que coincide entero.
+List<(String, List<Person>)> findGroups(List<Person> book, String term) {
+  final all = <String, List<Person>>{};
+  for (final p in book.where((p) => p.inGroup(term))) {
+    for (final g in p.groups.where((g) => _short(g).contains(_short(term)))) {
+      all.putIfAbsent(g, () => []).add(p);
+    }
+  }
+  int rank(String g) => _short(g) == _short(term)
+      ? 0
+      : _short(g).startsWith(_short(term))
+      ? 1
+      : 2;
+  return [for (final e in all.entries) (e.key, e.value)]..sort((a, b) {
+    final first = rank(a.$1).compareTo(rank(b.$1));
+    return first != 0 ? first : normalize(a.$1).compareTo(normalize(b.$1));
+  });
 }
 
 String normalize(String text) {
@@ -46,12 +81,18 @@ List<Person> merge(Iterable<Person> entries, {String self = ''}) {
             (old.name.isEmpty || p.origin == 'Libreta'))) {
       result[key] = p;
     }
+    if (old != null && old.groups.isNotEmpty && old.origin == p.origin) {
+      final best = result[key]!;
+      result[key] = Person(best.name, best.email, best.origin, [
+        ...{...old.groups, ...p.groups},
+      ]);
+    }
   }
   return result.values.toList()
     ..sort((a, b) => normalize(a.label).compareTo(normalize(b.label)));
 }
 
-// vCard 3/4. Keep only the name and the email fields, ignoring notes and photos.
+// vCard 3/4. Keep only the name, email and group fields, ignoring notes and photos.
 List<Person> parseBook(List<int> bytes) {
   if (bytes.length > 5 * 1024 * 1024) {
     throw const FormatException('El archivo supera los 5 MiB.');
@@ -68,6 +109,7 @@ List<Person> parseBook(List<int> bytes) {
   var active = false;
   String fn = '', fallback = '';
   final addresses = <String>[];
+  var groups = <String>[];
   String clean(String s) => s
       .replaceAll(RegExp(r'\\[nN]'), ' ')
       .replaceAllMapped(RegExp(r'\\([,;\\])'), (m) => m[1]!)
@@ -79,12 +121,15 @@ List<Person> parseBook(List<int> bytes) {
       fn = '';
       fallback = '';
       addresses.clear();
+      groups = [];
       continue;
     }
     if (!active) continue;
     if (line.toUpperCase() == 'END:VCARD') {
       for (final address in addresses) {
-        out.add(Person(fn.isNotEmpty ? fn : fallback, address, 'Libreta'));
+        out.add(
+          Person(fn.isNotEmpty ? fn : fallback, address, 'Libreta', groups),
+        );
       }
       active = false;
       continue;
@@ -99,6 +144,11 @@ List<Person> parseBook(List<int> bytes) {
     if (field == 'N') {
       final parts = value.split(';');
       fallback = clean([if (parts.length > 1) parts[1], parts.first].join(' '));
+    }
+    if (field == 'CATEGORIES') {
+      groups.addAll(
+        value.split(RegExp(r'(?<!\\),')).map(clean).where((g) => g != ''),
+      );
     }
     if (field == 'EMAIL') {
       addresses.add(

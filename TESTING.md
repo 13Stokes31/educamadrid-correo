@@ -56,6 +56,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Contactos.** Al día siguiente se actualizan solos: un contacto añadido en la web aparece en Buzón.
 - [x] **Programados.** Un mensaje programado llega a su hora, con tildes y adjunto, y queda en Enviados (26-12-2026, sin pasar por la pantalla).
 - [ ] **Programados.** Programa uno desde la pantalla, míralo en **Programados** y en la web, y cancélalo.
+- [ ] **Grupos.** Sincroniza los contactos, escribe «ESO1B» en Para y elige el grupo: deben salir las mismas direcciones que en la web.
 
 ## En el móvil Android
 

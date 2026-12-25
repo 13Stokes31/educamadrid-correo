@@ -439,8 +439,8 @@ class _Home extends State<Home> {
       a.book = const [
         Person('Biblioteca', 'biblioteca@example.org', 'Libreta'),
         Person('Departamento de Matemáticas', 'mates@example.org', 'Libreta'),
-        Person('Inés Soler', 'ines@example.org', 'Libreta'),
-        Person('María García', 'maria@example.org', 'Libreta'),
+        Person('Inés Soler', 'ines@example.org', 'Libreta', ['ESO1B']),
+        Person('María García', 'maria@example.org', 'Libreta', ['ESO1B']),
       ];
     } else {
       a.loaded = loadBook(a);
@@ -506,7 +506,10 @@ class _Home extends State<Home> {
         await remember(a, syncKey(a), a.synced!.toIso8601String());
       }
       if (mounted && !quiet) {
-        toast(context, about(a, 'Contactos al día: ${directions(book)}.'));
+        toast(
+          context,
+          about(a, 'Contactos al día: ${directions(book.length)}.'),
+        );
       }
     } catch (e) {
       if (!mounted || !accounts.contains(a)) return;
@@ -535,9 +538,6 @@ class _Home extends State<Home> {
     }
     syncBook(a, quiet: true);
   }
-
-  String directions(List<Person> book) =>
-      book.length == 1 ? '1 dirección' : '${book.length} direcciones';
 
   // Guarda un ajuste de una cuenta. En la demo no se guarda nada.
   Future<void> remember(Account a, String key, String value) async {
@@ -677,7 +677,7 @@ class _Home extends State<Home> {
       final remember = await showDialog<bool>(
         context: context,
         builder: (ctx) => SimpleDialog(
-          title: Text(directions(snapshot)),
+          title: Text(directions(snapshot.length)),
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
@@ -1241,7 +1241,7 @@ class _Home extends State<Home> {
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         hintText: current == null
-            ? 'Buscar por nombre o correo'
+            ? 'Buscar por nombre, correo o grupo'
             : 'Buscar en la lista',
         prefixIcon: const Icon(Icons.search),
         suffixIcon: compact ? accountMenu(named: false) : null,
@@ -1674,7 +1674,9 @@ class _Home extends State<Home> {
   Widget contacts() {
     // Cada cuenta tiene su libreta en la web: no se mezclan.
     final a = shown!;
-    final rows = a.book.where((p) => p.matches(search.text)).toList();
+    final rows = a.book
+        .where((p) => p.matches(search.text) || p.inGroup(search.text))
+        .toList();
     final c = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1706,7 +1708,7 @@ class _Home extends State<Home> {
                 'Solo lectura',
                 style: TextStyle(fontWeight: FontWeight.w600, color: c.primary),
               ),
-              Text(directions(rows)),
+              Text(directions(rows.length)),
               if (!a.demo) ...[
                 OutlinedButton.icon(
                   onPressed: syncing.contains(a) ? null : () => syncBook(a),

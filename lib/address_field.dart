@@ -56,6 +56,10 @@ class AddressField extends StatefulWidget {
 
 class _AddressField extends State<AddressField> {
   Addresses get at => widget.addresses;
+  // Con muchas direcciones, como al elegir un grupo, se enseñan unas pocas.
+  static const few = 6;
+  bool all = false;
+  bool get folded => !all && at.chosen.length > few + 2;
   @override
   void initState() {
     super.initState();
@@ -68,7 +72,8 @@ class _AddressField extends State<AddressField> {
           at.chosen.isEmpty) {
         return KeyEventResult.ignored;
       }
-      setState(at.chosen.removeLast);
+      // Las que no se ven no se borran: primero se enseñan.
+      setState(() => folded ? all = true : at.chosen.removeLast());
       return KeyEventResult.handled;
     };
   }
@@ -90,8 +95,10 @@ class _AddressField extends State<AddressField> {
     }
   });
 
-  void pick(Person p) => setState(() {
-    at.add(p.email);
+  void pick(List<Person> people) => setState(() {
+    for (final p in people) {
+      at.add(p.email);
+    }
     at.text.clear();
     at.focus.requestFocus();
   });
@@ -105,10 +112,26 @@ class _AddressField extends State<AddressField> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final searching = at.focus.hasFocus && at.text.text.trim().isNotEmpty;
-    final groups = [
+    // Cada sugerencia: título, detalle y a quién añade.
+    List<(String, String, List<Person>)> one(List<Person> people) => [
+      for (final p in people) (p.label, p.name.isEmpty ? '' : p.email, [p]),
+    ];
+    final sections = [
       if (searching) ...[
-        ('Contactos', Icons.contacts_outlined, found(widget.contacts, 5)),
-        ('Enviados recientes', Icons.history, found(widget.recent, 4)),
+        ('Contactos', Icons.contacts_outlined, one(found(widget.contacts, 5))),
+        // Detrás de las personas: Intro elige lo primero y un grupo son muchas.
+        (
+          'Grupos',
+          Icons.groups_outlined,
+          [
+            for (final (name, people) in findGroups(
+              widget.contacts,
+              at.text.text,
+            ).take(6))
+              (name, directions(people.length), people),
+          ],
+        ),
+        ('Enviados recientes', Icons.history, one(found(widget.recent, 4))),
       ],
     ];
     return Column(
@@ -129,7 +152,9 @@ class _AddressField extends State<AddressField> {
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final email in at.chosen)
+                for (final email in at.chosen.take(
+                  folded ? few : at.chosen.length,
+                ))
                   InputChip(
                     label: Text(email),
                     labelStyle: TextStyle(color: c.onSecondaryContainer),
@@ -140,6 +165,13 @@ class _AddressField extends State<AddressField> {
                     onDeleted: widget.enabled
                         ? () => setState(() => at.chosen.remove(email))
                         : null,
+                  ),
+                if (folded)
+                  ActionChip(
+                    label: Text('y ${at.chosen.length - few} más'),
+                    tooltip: 'Ver todas',
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onPressed: () => setState(() => all = true),
                   ),
                 IntrinsicWidth(
                   child: ConstrainedBox(
@@ -161,9 +193,9 @@ class _AddressField extends State<AddressField> {
                       onChanged: typed,
                       // Intro pone la dirección o, si no está completa, la primera sugerencia.
                       onSubmitted: (value) {
-                        final first = groups.expand((g) => g.$3).firstOrNull;
+                        final first = sections.expand((s) => s.$3).firstOrNull;
                         if (!isAddress(value.trim()) && first != null) {
-                          pick(first);
+                          pick(first.$3);
                         } else {
                           setState(at.commit);
                           at.focus.requestFocus();
@@ -181,8 +213,8 @@ class _AddressField extends State<AddressField> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (title, icon, people) in groups)
-                if (people.isNotEmpty) ...[
+              for (final (title, icon, rows) in sections)
+                if (rows.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
                     child: Row(
@@ -200,11 +232,11 @@ class _AddressField extends State<AddressField> {
                       ],
                     ),
                   ),
-                  for (final p in people)
+                  for (final (name, detail, people) in rows)
                     ListTile(
-                      title: Text(p.label),
-                      subtitle: p.name.isEmpty ? null : Text(p.email),
-                      onTap: () => pick(p),
+                      title: Text(name),
+                      subtitle: detail.isEmpty ? null : Text(detail),
+                      onTap: () => pick(people),
                     ),
                 ],
             ],
