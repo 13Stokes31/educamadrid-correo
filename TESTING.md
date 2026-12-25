@@ -51,6 +51,8 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Responder a todos.** En un mensaje con más destinatarios, la respuesta los incluye a todos y no a tu propia cuenta.
 - [ ] **CC y CCO.** Enviar un mensaje a una cuenta propia y poner la otra en CCO: llega a las dos, en la recibida no se ve la copia oculta y en Enviados sí.
 - [ ] **Adjuntar.** Enviarse un PDF y una foto: llegan completos, también vistos desde la web.
+- [ ] **Contactos.** **Sincronizar con la web** trae los mismos que se ven en la web del correo, en cada cuenta.
+- [ ] **Contactos.** Al día siguiente se actualizan solos: un contacto añadido en la web aparece en Buzón.
 
 ## En el móvil Android
 

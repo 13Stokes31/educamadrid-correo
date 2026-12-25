@@ -14,9 +14,12 @@ En Linux x86-64, descomprime el paquete binario completo y abre la carpeta desde
 
 ## Contactos de solo lectura
 
-En [Correo web](https://correoweb.educa.madrid.org/) abre **Contactos** y pulsa **Exportar** para descargar la libreta completa. En la sesión real de Buzón selecciona **Contactos** y **Abrir VCF de la web**. El archivo completo sustituye la vista anterior. Elige consultarlo durante la sesión o recordar la copia en un dispositivo privado. La primera opción no reemplaza la copia persistente de sesiones anteriores. En un equipo compartido usa solo la sesión y protege el archivo descargado.
+En **Contactos**, pulsa **Sincronizar con la web**. Buzón entra en [Correo web](https://correoweb.educa.madrid.org/) con tu usuario y contraseña, descarga la misma libreta que da **Contactos → Exportar** y cierra la sesión. Cada cuenta tiene la suya.
 
-La app no permite crear, editar ni borrar fichas. Ninguna operación escribe en la libreta de EducaMadrid. Las actualizaciones requieren una nueva exportación web, en cada dispositivo. La app no puede verificar el origen del VCF ni descargar la agenda automáticamente. No se reutiliza el conjunto de contactos mezclados guardado en la versión 0.1.0. Si usaste esa versión, vuelve a abrir la exportación completa. No se borra la copia antigua del almacén de secretos.
+- **Solo va de la web a Buzón.** No se crean, editan ni borran fichas: para cambiarlas, usa la web. Lo que borres allí desaparece aquí en la siguiente sincronización.
+- **Se repite sola una vez al día** desde la primera vez que la pides. Si falla, conserva la libreta anterior. Si la web rechaza la contraseña, avisa y no insiste hasta que vuelvas a pulsar.
+- **La copia se guarda en el almacén seguro solo si la cuenta está recordada** en el equipo, y se borra al cerrar la sesión.
+- EducaMadrid no ofrece una forma oficial de leer la libreta desde otro programa. Si cambia la web, puede dejar de funcionar. Para ese caso sigue estando **Abrir un VCF**, con el archivo exportado a mano. La app no puede verificar el origen de ese archivo.
 
 Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias direcciones por ficha y líneas plegadas. No se importan fotos, grupos ni campos codificados en base64 o quoted-printable.
 

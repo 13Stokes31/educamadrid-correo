@@ -64,7 +64,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Que la lista se actualice sola. Que los cambios lleguen al momento exige la sesión persistente de la fase 3.
 - [x] Varias cuentas de EducaMadrid a la vez, con todas las entradas juntas.
 - [x] Recordar las cuentas y sus contraseñas en el almacén seguro del sistema, solo si se marca al entrar.
-- [ ] Ver los contactos sin tener que exportar el VCF a mano.
+- [x] Ver los contactos sin tener que exportar el VCF a mano. Falta probarlo con una cuenta real.
 
 ## Fase 5. Diseño definitivo
 

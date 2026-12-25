@@ -8,6 +8,7 @@ import 'src/rust/api.dart' as rust;
 import 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
 import 'src/rust/frb_generated.dart';
 import 'contacts.dart';
+import 'web_contacts.dart';
 
 export 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
 
@@ -33,6 +34,20 @@ extension FolderInfo on Folder {
   // Mensajes propios: interesa a quién van, no de quién son.
   bool get outgoing => kind == FolderKind.sent || kind == FolderKind.drafts;
 }
+
+String _pad(int n) => n.toString().padLeft(2, '0');
+String _time(DateTime d) => '${_pad(d.hour)}:${_pad(d.minute)}';
+// Días de calendario desde una fecha. En UTC, para que el cambio de hora no cuente.
+int _daysAgo(DateTime d, DateTime now) => DateTime.utc(
+  now.year,
+  now.month,
+  now.day,
+).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+String when(DateTime d) => switch (_daysAgo(d, DateTime.now())) {
+  0 => 'hoy a las ${_time(d)}',
+  1 => 'ayer a las ${_time(d)}',
+  _ => '${_pad(d.day)}/${_pad(d.month)}/${d.year} a las ${_time(d)}',
+};
 
 class Note {
   final int uid, validity;
@@ -112,14 +127,7 @@ class Note {
       : outgoing
       ? 'Sin destinatario'
       : 'Sin dirección';
-  static String _pad(int n) => n.toString().padLeft(2, '0');
-  String get _time => '${_pad(date.hour)}:${_pad(date.minute)}';
-  // Días de calendario desde el mensaje. En UTC, para que el cambio de hora no cuente.
-  int daysAgo(DateTime now) => DateTime.utc(
-    now.year,
-    now.month,
-    now.day,
-  ).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
+  int daysAgo(DateTime now) => _daysAgo(date, now);
   String group(DateTime now) => switch (daysAgo(now)) {
     <= 0 => 'Hoy',
     1 => 'Ayer',
@@ -127,15 +135,11 @@ class Note {
     _ => 'Anteriores',
   };
   String get shortDate => switch (daysAgo(DateTime.now())) {
-    0 => _time,
+    0 => _time(date),
     1 => 'Ayer',
     _ => '${_pad(date.day)}/${_pad(date.month)}',
   };
-  String get longDate => switch (daysAgo(DateTime.now())) {
-    0 => 'hoy a las $_time',
-    1 => 'ayer a las $_time',
-    _ => '${_pad(date.day)}/${_pad(date.month)}/${date.year} a las $_time',
-  };
+  String get longDate => when(date);
 }
 
 class Account {
@@ -155,6 +159,11 @@ class Account {
   // Agenda de la web, y si al redactar se sugieren también los enviados recientes.
   List<Person> book = const [];
   bool suggestRecent = true;
+  // Última vez que se trajo de la web y último intento. Sin la primera no se repite sola.
+  DateTime? synced, syncTried;
+  // Guardada en este equipo: su agenda también se puede guardar.
+  bool remembered = false;
+  Future<List<Person>> webBook() => downloadBook(user, _password);
   // Termina cuando se han leído la agenda y los ajustes guardados.
   Future<void> loaded = Future.value();
   // El servidor ha rechazado la contraseña: insistir podría bloquear la cuenta.
@@ -169,7 +178,7 @@ class Account {
     return [
       if (raw != null)
         for (final e in jsonDecode(raw) as List)
-          Account(e['user'], e['password']),
+          Account(e['user'], e['password'])..remembered = true,
     ];
   }
 
@@ -187,6 +196,7 @@ class Account {
     final i = all.indexWhere((a) => a.user == user);
     i < 0 ? all.add(this) : all[i] = this;
     await _write(all);
+    remembered = true;
   }
 
   Future<void> forget() async {

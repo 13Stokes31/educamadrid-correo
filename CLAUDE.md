@@ -16,7 +16,7 @@ Responde siempre en español, de forma concisa y directa. El autor está aprendi
 ## Decisiones del autor. No cambiarlas sin preguntar
 
 - Flutter para la interfaz y Rust para IMAP, SMTP y el tratamiento de mensajes. Conexión directa del dispositivo al servicio de correo, sin servidor propio.
-- La agenda de la web de EducaMadrid es la fuente de los contactos, y solo va de la web a la aplicación. Buzón no crea, edita ni borra fichas. Hoy se importa una exportación VCF completa en modo de solo lectura.
+- La agenda de la web de EducaMadrid es la fuente de los contactos, y solo va de la web a la aplicación. Buzón no crea, edita ni borra fichas. Se descarga la exportación completa de la web, o se abre un VCF, en modo de solo lectura.
 - Las sugerencias al redactar mantienen separados «Contactos» y «Enviados recientes», en ese orden. El historial usa Para y CC de hasta 100 mensajes enviados, sin duplicados, sin CCO y sin la propia cuenta. No se guarda como contactos. Se respeta «Solo contactos».
 - El estilo visual es «Correo aéreo 2», descrito en `docs/DISENO.md`.
 
@@ -56,6 +56,7 @@ flutter test
 - `lib/address_field.dart`: campo de destinatarios y a quién iba un mensaje.
 - `lib/attachments.dart`: elegir, enseñar, abrir y guardar adjuntos. En Android lo hace `MainActivity.kt`.
 - `lib/service.dart`: cuenta, demo y llamadas al motor.
+- `lib/web_contacts.dart`: descarga de la libreta desde la web del correo.
 - `lib/contacts.dart`: lectura del VCF, búsqueda y sugerencias.
 - `rust/src/api.rs`: funciones expuestas a Dart.
 - `rust/src/mail.rs`: conexión, lectura y envío.

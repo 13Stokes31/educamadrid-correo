@@ -13,6 +13,7 @@ import 'contacts.dart';
 import 'service.dart';
 import 'stamp.dart';
 import 'theme.dart';
+import 'web_contacts.dart' show webDenied;
 
 void main() => runApp(const Buzon());
 
@@ -370,6 +371,8 @@ class _Home extends State<Home> {
   Future<Content>? reading;
   final search = TextEditingController();
   bool importing = false;
+  // Cuentas cuya agenda se está trayendo de la web.
+  final syncing = <Account>{};
   // Carpetas que se están actualizando, y si se enseña el progreso.
   final loading = <(Account, String), bool>{};
   // Último error de cada carpeta.
@@ -386,6 +389,7 @@ class _Home extends State<Home> {
   // Do not mix older merged address books with full snapshots.
   String bookKey(Account a) => 'buzon.web.v2.${a.user}';
   String prefKey(Account a) => 'buzon.recent.v1.${a.user}';
+  String syncKey(Account a) => 'buzon.sync.v1.${a.user}';
   String nameKey(Account a) => 'buzon.name.v1.${a.user}';
   late final AppLifecycleListener lifecycle;
 
@@ -460,8 +464,10 @@ class _Home extends State<Home> {
       final name = await store.read(key: nameKey(a));
       final enabled = await store.read(key: prefKey(a));
       final raw = await store.read(key: bookKey(a));
+      final synced = await store.read(key: syncKey(a));
       if (!mounted) return;
       setState(() {
+        a.synced = DateTime.tryParse(synced ?? '');
         a.label = name ?? a.label;
         a.suggestRecent = enabled != 'off';
         if (raw != null) {
@@ -470,6 +476,7 @@ class _Home extends State<Home> {
           );
         }
       });
+      syncIfDue(a);
     } catch (_) {
       if (mounted) {
         toast(
@@ -479,6 +486,57 @@ class _Home extends State<Home> {
       }
     }
   }
+
+  // Trae la agenda de la web. Nunca escribe en ella.
+  Future<void> syncBook(Account a, {bool quiet = false}) async {
+    if (a.demo || syncing.contains(a)) return;
+    setState(() => syncing.add(a));
+    a.syncTried = DateTime.now();
+    try {
+      final book = await a.webBook();
+      // Se puede haber cerrado la sesión mientras tanto.
+      if (!mounted || !accounts.contains(a)) return;
+      setState(() {
+        a.book = book;
+        a.synced = DateTime.now();
+      });
+      if (a.remembered) {
+        await remember(a, bookKey(a), jsonEncode(book));
+        await remember(a, syncKey(a), a.synced!.toIso8601String());
+      }
+      if (mounted && !quiet) {
+        toast(context, about(a, 'Contactos al día: ${directions(book)}.'));
+      }
+    } catch (e) {
+      if (!mounted || !accounts.contains(a)) return;
+      if (e == webDenied) {
+        // Insistir solo podría bloquear la cuenta: hasta que se vuelva a pulsar.
+        a.synced = null;
+        store.delete(key: syncKey(a)).ignore();
+      }
+      if (!quiet || e == webDenied) {
+        toast(context, about(a, 'Contactos · ${failure(e)}'));
+      }
+    } finally {
+      if (mounted) setState(() => syncing.remove(a));
+    }
+  }
+
+  // Una vez al día y, si falla, no antes de una hora.
+  void syncIfDue(Account a) {
+    final now = DateTime.now();
+    bool within(DateTime? t, Duration d) => t != null && now.difference(t) < d;
+    if (a.synced == null ||
+        a.denied ||
+        within(a.synced, const Duration(days: 1)) ||
+        within(a.syncTried, const Duration(hours: 1))) {
+      return;
+    }
+    syncBook(a, quiet: true);
+  }
+
+  String directions(List<Person> book) =>
+      book.length == 1 ? '1 dirección' : '${book.length} direcciones';
 
   // Guarda un ajuste de una cuenta. En la demo no se guarda nada.
   Future<void> remember(Account a, String key, String value) async {
@@ -554,6 +612,7 @@ class _Home extends State<Home> {
         state == AppLifecycleState.paused) {
       return;
     }
+    accounts.forEach(syncIfDue);
     for (final (a, f) in boxes) {
       if (a.denied) continue;
       load(a, f, quiet: true).then((_) {
@@ -617,7 +676,7 @@ class _Home extends State<Home> {
       final remember = await showDialog<bool>(
         context: context,
         builder: (ctx) => SimpleDialog(
-          title: Text('${snapshot.length} direcciones'),
+          title: Text(directions(snapshot)),
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
@@ -1000,7 +1059,14 @@ class _Home extends State<Home> {
     commitMove();
     final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (!a.demo) {
-      a.forget().catchError((_) {
+      Future.wait([
+        a.forget(),
+        // La agenda traída de la web se va con la cuenta.
+        if (a.synced != null) ...[
+          store.delete(key: bookKey(a)),
+          store.delete(key: syncKey(a)),
+        ],
+      ]).catchError((_) {
         messenger.showSnackBar(
           const SnackBar(
             content: Text(
@@ -1008,6 +1074,7 @@ class _Home extends State<Home> {
             ),
           ),
         );
+        return const <void>[];
       });
     }
     if (!several) {
@@ -1615,13 +1682,22 @@ class _Home extends State<Home> {
                 'Solo lectura',
                 style: TextStyle(fontWeight: FontWeight.w600, color: c.primary),
               ),
-              Text('${rows.length} direcciones'),
-              if (!a.demo)
+              Text(directions(rows)),
+              if (!a.demo) ...[
                 OutlinedButton.icon(
-                  onPressed: importing ? null : () => readExport(a),
-                  icon: const Icon(Icons.folder_open_outlined),
-                  label: const Text('Abrir VCF de la web'),
+                  onPressed: syncing.contains(a) ? null : () => syncBook(a),
+                  icon: const Icon(Icons.sync),
+                  label: Text(
+                    syncing.contains(a)
+                        ? 'Sincronizando…'
+                        : 'Sincronizar con la web',
+                  ),
                 ),
+                TextButton(
+                  onPressed: importing ? null : () => readExport(a),
+                  child: const Text('Abrir un VCF'),
+                ),
+              ],
             ],
           ),
         ),
@@ -1630,7 +1706,11 @@ class _Home extends State<Home> {
           child: Text(
             a.demo
                 ? 'Libreta de ejemplo. Los destinatarios recientes solo aparecen al redactar.'
-                : 'Para actualizar esta vista, abre la última exportación completa de Contactos del correo web.',
+                : switch (a.synced) {
+                    null => 'Trae los contactos que tienes en la web del correo. Para cambiarlos, usa la web.',
+                    final t =>
+                      'Al día ${when(t)}. Se repite cada día${a.remembered ? '' : ' mientras Buzón siga abierto'}. Para cambiarlos, usa la web.',
+                  },
             style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
           ),
         ),
