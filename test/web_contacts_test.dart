@@ -12,6 +12,9 @@ class _Web {
   late final HttpServer server;
   final log = <String>[];
   String book = _card;
+  bool odd = false;
+  // Cookies de la última petición.
+  String last = '';
   // Lo que falla: portada, entrada, exportar o salir.
   String? broken;
   late final uri = Uri.parse('http://127.0.0.1:${server.port}/');
@@ -24,7 +27,11 @@ class _Web {
       final q = r.uri.queryParameters;
       final step = form['_action'] ?? q['_action'] ?? q['_task'] ?? 'portada';
       log.add('${r.method} $step');
-      final sent = {for (final c in r.cookies) c.name: c.value};
+      last = r.headers.value('cookie') ?? '';
+      final sent = {
+        for (final c in last.split('; '))
+          c.split('=').first: c.split('=').skip(1).join('='),
+      };
       final inside =
           sent['roundcube_sessid'] == 'dentro' &&
           sent['roundcube_sessauth'] == 'auto';
@@ -33,6 +40,7 @@ class _Web {
       if (broken == step) {
         answer.statusCode = 500;
       } else if (step == 'portada') {
+        if (odd) answer.headers.add('set-cookie', 'caducada=x; path=/');
         answer.cookies.add(Cookie('roundcube_sessid', 'fuera'));
         answer.write(
           '<form id="login-form"><input type="hidden" name="_token" value="uno"></form>',
@@ -45,6 +53,14 @@ class _Web {
           answer.statusCode = 302;
           // A otro servidor: no se debe seguir.
           answer.headers.set('location', 'http://127.0.0.1:1/?_task=mail');
+          if (odd) {
+            for (final c in [
+              ..._odd,
+              'caducada=-del-; expires=Thu, 25 Dec 2025 18:00:00 GMT; Max-Age=0; path=/',
+            ]) {
+              answer.headers.add('set-cookie', c);
+            }
+          }
           answer.cookies.addAll([
             Cookie('roundcube_sessid', 'dentro'),
             Cookie('roundcube_sessauth', 'auto'),
@@ -74,6 +90,14 @@ class _Web {
   }
 }
 
+// Cookies válidas para un navegador que la biblioteca de Dart no admite.
+const _odd = [
+  'ajustes={"vista":1,"orden":2}; path=/',
+  'aviso=uno dos; path=/',
+  'tema=claro; path=/; SameSite=',
+  'viejo=x; expires=0',
+];
+
 void main() {
   late _Web web;
   setUp(() => (web = _Web()).start());
@@ -99,6 +123,15 @@ void main() {
       'GET logout',
     ]);
   });
+  test(
+    'Una cookie rara no estropea la entrada y las borradas no vuelven',
+    () async {
+      web.odd = true;
+      expect(await attempt(), hasLength(1));
+      expect(web.last, contains('ajustes={"vista":1,"orden":2}'));
+      expect(web.last, isNot(contains('caducada')));
+    },
+  );
   test('Una contraseña rechazada se prueba una sola vez', () async {
     expect(await attempt('otra'), webDenied);
     expect(web.log, ['GET portada', 'POST login']);
@@ -109,11 +142,19 @@ void main() {
   });
   test('Si la web cambia, se dice y no se da por buena la respuesta', () async {
     web.book = '<html>Mantenimiento</html>';
-    expect(await attempt(), webChanged);
+    expect(await attempt(), '$webChanged (Paso: descarga, código 200.)');
     expect(web.log.last, 'GET logout');
     for (final step in ['portada', 'login', 'addressbook', 'export']) {
       web.broken = step;
-      expect(await attempt(), webChanged, reason: step);
+      expect(
+        await attempt(),
+        '$webChanged (Paso: ${switch (step) {
+          'login' => 'entrada',
+          'addressbook' => 'contactos',
+          'export' => 'descarga',
+          _ => step,
+        }}, código 500.)',
+      );
     }
     web
       ..broken = 'logout'
@@ -123,6 +164,6 @@ void main() {
   test('Sin red habla de la conexión y no de la contraseña', () async {
     web.uri;
     await web.server.close(force: true);
-    expect(await attempt(), webDown);
+    expect(await attempt(), '$webDown (Paso: portada.)');
   });
 }
