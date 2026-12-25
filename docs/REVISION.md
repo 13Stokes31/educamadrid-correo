@@ -133,7 +133,7 @@ El servidor está fijo en `mail.rs:15` y `mail.rs:222`. Hay que recibir servidor
 
 - `imap` 2.4.1 usa `imap-proto` 0.10.2, que futuras versiones de Rust rechazarán.
 - Por esa vía llega `lexical-core` 0.7.6, con el aviso RUSTSEC-2023-0086, corregido en la 1.0.0.
-- No encontré otras versiones instaladas afectadas por avisos con corrección publicada. Es un cruce manual: conviene pasar `cargo audit`.
+- No encontré otras versiones instaladas afectadas por avisos con corrección publicada. `cargo audit` (25-12-2026) lo confirma: solo avisa de `lexical-core` y de que `chrono` ya no tiene mantenimiento.
 - Alternativa que hay que evaluar: `async-imap`.
 
 ## Seguridad en el centro

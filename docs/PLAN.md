@@ -4,9 +4,9 @@ Propuesta de la revisión. El autor puede cambiar el orden. No se empieza una fa
 
 ## Fase 0. Preparar el terreno
 
-- [ ] Repositorio Git con la versión 0.1.1 sin cambios como primer commit.
-- [ ] Compilación de Linux y pruebas reproducidas en el equipo del autor.
-- [ ] El autor comprueba a mano, con Thunderbird y una cuenta autorizada de pruebas, si IMAP y SMTP funcionan con el doble factor activado.
+- [x] Repositorio Git con la versión 0.1.1 sin cambios como primer commit.
+- [x] Compilación de Linux y pruebas reproducidas en el equipo del autor.
+- [ ] El autor comprueba a mano, con Thunderbird y una cuenta autorizada de pruebas, si IMAP y SMTP funcionan con el doble factor activado. Al autor, Thunderbird no se lo ha pedido (25-12-2026). Quedan sin comprobar las cuentas que lo tengan activado.
 
 **Terminada cuando** la compilación funciona y se conoce el resultado del doble factor. Si IMAP no funciona con 2FA, se para y se replantea el proyecto.
 
@@ -22,8 +22,8 @@ Prueba desechable, en una rama aparte.
 
 ## Fase 2. Corregir los ocho errores
 
-- [ ] De E1 a E8, según `docs/REVISION.md`.
-- [ ] Prueba que falla, arreglo y commit, de uno en uno.
+- [x] De E1 a E8, según `docs/REVISION.md`. Faltan las comprobaciones manuales de `TESTING.md`.
+- [x] Prueba que falla, arreglo y commit, de uno en uno.
 
 **Terminada cuando** pasan las pruebas nuevas y las antiguas. La prueba `no_html` cambia con E3, porque hoy fija el comportamiento que se corrige.
 
