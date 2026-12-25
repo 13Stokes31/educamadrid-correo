@@ -830,6 +830,37 @@ class _Compose extends State<Compose> {
     super.dispose();
   }
 
+  // Al responder, destinatario y asunto ya vienen puestos: no cuentan como texto.
+  bool get changed =>
+      dest.text != widget.to ||
+      subject.text != widget.subject ||
+      body.text.trim().isNotEmpty;
+
+  Future<void> leave() async {
+    if (sending) return;
+    final discard =
+        !changed ||
+        await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('¿Descartar el mensaje?'),
+                content: const Text('No se ha enviado y el texto se perderá.'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Descartar'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Seguir escribiendo'),
+                  ),
+                ],
+              ),
+            ) ==
+            true;
+    if (discard && mounted) Navigator.pop(context);
+  }
+
   Future<void> send() async {
     final email = dest.text.trim();
     if (sending) return;
@@ -890,7 +921,10 @@ class _Compose extends State<Compose> {
         .take(4)
         .toList();
     return PopScope(
-      canPop: !sending,
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) leave();
+      },
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Redactar'),

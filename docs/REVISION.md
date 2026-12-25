@@ -17,6 +17,7 @@ Cada hallazgo indica su base:
 
 ### E1. Se pierde el borrador al volver atrás
 
+- **Estado:** corregido. Prueba: `test/compose_test.dart`.
 - **Dónde:** `lib/main.dart:893`, `canPop: !sending`.
 - **Base:** leído.
 - **Qué pasa:** al redactar, Atrás cierra la pantalla y descarta el texto sin preguntar.
