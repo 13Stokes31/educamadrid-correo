@@ -31,7 +31,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  Draft dco_decode_box_autoadd_draft(dynamic raw);
+
+  @protected
   Content dco_decode_content(dynamic raw);
+
+  @protected
+  Draft dco_decode_draft(dynamic raw);
 
   @protected
   Folder dco_decode_folder(dynamic raw);
@@ -41,6 +47,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_i_32(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
 
   @protected
   List<Attachment> dco_decode_list_attachment(dynamic raw);
@@ -70,7 +79,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  Draft sse_decode_box_autoadd_draft(SseDeserializer deserializer);
+
+  @protected
   Content sse_decode_content(SseDeserializer deserializer);
+
+  @protected
+  Draft sse_decode_draft(SseDeserializer deserializer);
 
   @protected
   Folder sse_decode_folder(SseDeserializer deserializer);
@@ -80,6 +95,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
   List<Attachment> sse_decode_list_attachment(SseDeserializer deserializer);
@@ -109,7 +127,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_draft(Draft self, SseSerializer serializer);
+
+  @protected
   void sse_encode_content(Content self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_draft(Draft self, SseSerializer serializer);
 
   @protected
   void sse_encode_folder(Folder self, SseSerializer serializer);
@@ -119,6 +143,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_attachment(

@@ -272,21 +272,11 @@ fn wire__crate__api__send_message_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_user = <String>::sse_decode(&mut deserializer);
             let api_password = <String>::sse_decode(&mut deserializer);
-            let api_to = <String>::sse_decode(&mut deserializer);
-            let api_subject = <String>::sse_decode(&mut deserializer);
-            let api_body = <String>::sse_decode(&mut deserializer);
-            let api_thread = <String>::sse_decode(&mut deserializer);
+            let api_draft = <crate::api::Draft>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::send_message(
-                        api_user,
-                        api_password,
-                        api_to,
-                        api_subject,
-                        api_body,
-                        api_thread,
-                    )?;
+                    let output_ok = crate::api::send_message(api_user, api_password, api_draft)?;
                     Ok(output_ok)
                 })())
             }
@@ -335,6 +325,28 @@ impl SseDecode for crate::api::Content {
     }
 }
 
+impl SseDecode for crate::api::Draft {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_to = <Vec<String>>::sse_decode(deserializer);
+        let mut var_cc = <Vec<String>>::sse_decode(deserializer);
+        let mut var_bcc = <Vec<String>>::sse_decode(deserializer);
+        let mut var_subject = <String>::sse_decode(deserializer);
+        let mut var_body = <String>::sse_decode(deserializer);
+        let mut var_thread = <String>::sse_decode(deserializer);
+        let mut var_attachments = <Vec<crate::api::Attachment>>::sse_decode(deserializer);
+        return crate::api::Draft {
+            to: var_to,
+            cc: var_cc,
+            bcc: var_bcc,
+            subject: var_subject,
+            body: var_body,
+            thread: var_thread,
+            attachments: var_attachments,
+        };
+    }
+}
+
 impl SseDecode for crate::api::Folder {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -370,6 +382,18 @@ impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_i32::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
     }
 }
 
@@ -494,6 +518,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::Content> for crate::api::Cont
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::Draft {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.to.into_into_dart().into_dart(),
+            self.cc.into_into_dart().into_dart(),
+            self.bcc.into_into_dart().into_dart(),
+            self.subject.into_into_dart().into_dart(),
+            self.body.into_into_dart().into_dart(),
+            self.thread.into_into_dart().into_dart(),
+            self.attachments.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::Draft {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::Draft> for crate::api::Draft {
+    fn into_into_dart(self) -> crate::api::Draft {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::Folder {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -562,6 +607,19 @@ impl SseEncode for crate::api::Content {
     }
 }
 
+impl SseEncode for crate::api::Draft {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<String>>::sse_encode(self.to, serializer);
+        <Vec<String>>::sse_encode(self.cc, serializer);
+        <Vec<String>>::sse_encode(self.bcc, serializer);
+        <String>::sse_encode(self.subject, serializer);
+        <String>::sse_encode(self.body, serializer);
+        <String>::sse_encode(self.thread, serializer);
+        <Vec<crate::api::Attachment>>::sse_encode(self.attachments, serializer);
+    }
+}
+
 impl SseEncode for crate::api::Folder {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -596,6 +654,16 @@ impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <String>::sse_encode(item, serializer);
+        }
     }
 }
 

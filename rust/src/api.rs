@@ -70,13 +70,18 @@ pub fn move_message(
 ) -> Result<(), String> {
     crate::mail::move_message(&user, &password, &folder, uid, validity, &to)
 }
-pub fn send_message(
-    user: String,
-    password: String,
-    to: String,
-    subject: String,
-    body: String,
-    thread: String,
-) -> Result<bool, String> {
-    crate::mail::send(&user, &password, &to, &subject, body, &thread)
+/// Mensaje por enviar. `thread` son los identificadores de la conversación a la que se
+/// responde.
+pub struct Draft {
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    pub bcc: Vec<String>,
+    pub subject: String,
+    pub body: String,
+    pub thread: String,
+    pub attachments: Vec<Attachment>,
+}
+
+pub fn send_message(user: String, password: String, draft: Draft) -> Result<bool, String> {
+    crate::mail::send(&user, &password, draft)
 }

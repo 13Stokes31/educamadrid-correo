@@ -1,5 +1,5 @@
 use lettre::{
-    message::header::ContentType,
+    message::{header::ContentType, Attachment as FilePart, Mailbox, MultiPart, SinglePart},
     transport::smtp::{
         authentication::{Credentials, DEFAULT_MECHANISMS},
         client::{SmtpConnection, TlsParameters},
@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use crate::api::{Attachment, Content, Folder, FolderKind};
+use crate::api::{Attachment, Content, Draft, Folder, FolderKind};
 use imap::types::NameAttribute;
 
 type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
@@ -32,7 +32,7 @@ const SLOW: &str = "El servidor tarda demasiado en responder. Inténtalo de nuev
 const CUT: &str =
     "Se ha cortado la conexión con el servidor. Comprueba la red e inténtalo de nuevo.";
 const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
-const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
+const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC BCC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
 // Mensajes anteriores que se citan como mucho al responder.
 const THREAD: usize = 20;
 // Mensaje completo, con los adjuntos codificados.
@@ -42,6 +42,8 @@ const HTML: usize = 8 * 1024 * 1024;
 // Anchura sin límite práctico: las líneas las parte la pantalla, no el motor.
 const LINE: usize = 100_000;
 const WAIT: Duration = Duration::from_secs(20);
+// Con adjuntos, el servidor puede tardar en revisarlos antes de confirmar el envío.
+const DELIVERY: Duration = Duration::from_secs(120);
 
 fn validate(user: &str, password: &str) -> Result<(), String> {
     if user.is_empty()
@@ -320,7 +322,8 @@ fn summary(raw: &[u8], uid: u32, seen: bool, outgoing: bool) -> Option<Value> {
         .unwrap_or_default();
     Some(
         json!({"uid":uid,"seen":seen,"people":people(&headers, shown),
-        "reply_to":people(&headers, &["Reply-To"]),"thread":thread(&headers),"time":timestamp,
+        "reply_to":people(&headers, &["Reply-To"]),"to":people(&headers, &["To"]),
+        "cc":people(&headers, &["Cc"]),"bcc":people(&headers, &["Bcc"]),"thread":thread(&headers),"time":timestamp,
         "subject":headers.get_first_value("Subject").unwrap_or_default()}),
     )
 }
@@ -624,37 +627,103 @@ fn move_in<T: Read + Write>(
 }
 
 // Mensaje completo, listo para enviar y para guardar en Enviados.
-fn build(
-    user: &str,
-    to: &str,
-    subject: &str,
-    body: String,
-    thread: &str,
-) -> Result<Message, String> {
-    if subject.contains(['\r', '\n', '\0']) || subject.trim().is_empty() || body.trim().is_empty() {
+fn addresses(list: &[String]) -> Result<Vec<Mailbox>, String> {
+    list.iter()
+        .map(|a| match a.trim().parse::<lettre::Address>() {
+            Ok(address) => Ok(address.into()),
+            Err(_) => Err("Hay una dirección de correo que no es válida.".into()),
+        })
+        .collect()
+}
+
+// Tipo de los archivos corrientes, para que quien lo reciba en el móvil pueda abrirlos.
+fn content_type(name: &str) -> ContentType {
+    let extension = name.rsplit_once('.').map(|(_, e)| e.to_lowercase());
+    let kind = match extension.as_deref().unwrap_or_default() {
+        "pdf" => "application/pdf",
+        "txt" => "text/plain; charset=utf-8",
+        "csv" => "text/csv; charset=utf-8",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "mp3" => "audio/mpeg",
+        "mp4" => "video/mp4",
+        "zip" => "application/zip",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "odp" => "application/vnd.oasis.opendocument.presentation",
+        "doc" => "application/msword",
+        "xls" => "application/vnd.ms-excel",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => "application/octet-stream",
+    };
+    ContentType::parse(kind).expect("los tipos de la lista son válidos")
+}
+
+fn build(user: &str, draft: Draft) -> Result<Message, String> {
+    let Draft {
+        subject,
+        body,
+        attachments,
+        ..
+    } = draft;
+    if subject.contains(['\r', '\n', '\0'])
+        || subject.trim().is_empty()
+        || (body.trim().is_empty() && attachments.is_empty())
+    {
         return Err("Revisa el asunto y el texto.".into());
     }
     let from = format!("{user}@educa.madrid.org")
         .parse()
         .map_err(|_| "Usuario no válido.")?;
-    let dest = to
-        .trim()
-        .parse::<lettre::Address>()
-        .map_err(|_| "Usa una sola dirección de correo válida.")?;
-    let ids = message_ids(thread);
-    let mut message = Message::builder().message_id(Some(new_message_id()));
+    let ids = message_ids(&draft.thread);
+    let mut message = Message::builder()
+        .message_id(Some(new_message_id()))
+        .from(from)
+        .subject(subject);
     if let Some(parent) = ids.last() {
         message = message
             .in_reply_to(parent.clone())
             .references(ids.join(" "));
     }
-    message
-        .from(from)
-        .to(dest.into())
-        .subject(subject)
-        .header(ContentType::TEXT_PLAIN)
-        .body(body)
-        .map_err(|_| "Revisa el mensaje.".into())
+    for a in addresses(&draft.to)? {
+        message = message.to(a);
+    }
+    for a in addresses(&draft.cc)? {
+        message = message.cc(a);
+    }
+    // Solo sirve para la entrega: la biblioteca quita la cabecera del mensaje que sale.
+    for a in addresses(&draft.bcc)? {
+        message = message.bcc(a);
+    }
+    if attachments.is_empty() {
+        message.header(ContentType::TEXT_PLAIN).body(body)
+    } else {
+        let mut parts = MultiPart::mixed().singlepart(SinglePart::plain(body));
+        for a in attachments {
+            let name = safe_name(&a.name);
+            let kind = content_type(&name);
+            parts = parts.singlepart(FilePart::new(name).body(a.data, kind));
+        }
+        message.multipart(parts)
+    }
+    .map_err(|_| "Revisa los destinatarios y el mensaje.".into())
+}
+
+// En la copia de Enviados sí consta a quién fue con copia oculta. Nadie más la ve.
+fn sent_copy(message: &Message, bcc: &[String]) -> Vec<u8> {
+    let mut copy = vec![];
+    // Ya validadas en `build`: no pueden traer saltos de línea.
+    let bcc: Vec<_> = bcc.iter().map(|a| a.trim()).collect();
+    if !bcc.is_empty() {
+        copy.extend(format!("Bcc: {}\r\n", bcc.join(",\r\n ")).bytes());
+    }
+    copy.extend(message.formatted());
+    copy
 }
 
 // Fallo con la certeza de que el mensaje no ha salido: se puede repetir el envío.
@@ -684,12 +753,13 @@ fn deliver(
         &Credentials::new(user.into(), password.into()),
     )
     .map_err(|e| not_sent(&e, "el servidor ha rechazado el usuario o la contraseña."))?;
+    let _ = conn.set_timeout(Some(DELIVERY));
     conn.send(message.envelope(), &message.formatted())
         .map_err(|e| {
             if e.is_permanent() || e.is_transient() || e.is_client() {
                 not_sent(
                     &e,
-                    "el servidor ha rechazado el mensaje. Revisa el destinatario.",
+                    "el servidor ha rechazado el mensaje. Revisa los destinatarios y el tamaño de los adjuntos.",
                 )
             } else {
                 // Sin respuesta no se sabe si el mensaje llegó a salir.
@@ -701,17 +771,10 @@ fn deliver(
     Ok(())
 }
 
-// `thread` son los identificadores de la conversación a la que se responde.
-pub fn send(
-    user: &str,
-    password: &str,
-    to: &str,
-    subject: &str,
-    body: String,
-    thread: &str,
-) -> Result<bool, String> {
+pub fn send(user: &str, password: &str, draft: Draft) -> Result<bool, String> {
     validate(user, password)?;
-    let message = build(user, to, subject, body, thread)?;
+    let bcc = draft.bcc.clone();
+    let message = build(user, draft)?;
     let tls = TlsParameters::new(SMTP_HOST.into()).map_err(|_| NETWORK)?;
     deliver((SMTP_HOST, 465), Some(&tls), user, password, &message)?;
     // The SMTP transaction has succeeded. Never signal that it should be retried if APPEND fails.
@@ -721,8 +784,12 @@ pub fn send(
     let all = folders_in(&mut s).unwrap_or_default();
     let sent = all.iter().find(|f| f.kind == FolderKind::Sent);
     let saved = sent.is_some_and(|f| {
-        s.append_with_flags(&f.path, message.formatted(), &[imap::types::Flag::Seen])
-            .is_ok()
+        s.append_with_flags(
+            &f.path,
+            sent_copy(&message, &bcc),
+            &[imap::types::Flag::Seen],
+        )
+        .is_ok()
     });
     let _ = s.logout();
     Ok(saved)
@@ -788,9 +855,123 @@ mod tests {
         assert_eq!(a["people"][0]["email"], "a@example.org");
         assert!(HEADERS.contains("REPLY-TO"));
     }
+    fn borrador(thread: &str) -> Draft {
+        Draft {
+            to: vec!["b@example.org".into()],
+            cc: vec![],
+            bcc: vec![],
+            subject: "x".into(),
+            body: "hola".into(),
+            thread: thread.into(),
+            attachments: vec![],
+        }
+    }
     fn enviado(thread: &str) -> String {
-        let m = build("ficticio", "b@example.org", "x", "hola".into(), thread).unwrap();
+        let m = build("ficticio", borrador(thread)).unwrap();
         String::from_utf8(m.formatted()).unwrap()
+    }
+    #[test]
+    fn varios_destinatarios_y_copia_oculta() {
+        let mut d = borrador("");
+        d.to.push("c@example.org".into());
+        d.cc = vec!["d@example.org".into()];
+        d.bcc = vec!["oculta@example.org".into(), "otra@example.org".into()];
+        let bcc = d.bcc.clone();
+        let m = build("ficticio", d).unwrap();
+        // Llega a todos, pero en el mensaje que sale no consta la copia oculta.
+        let to: Vec<_> = m.envelope().to().iter().map(|a| a.to_string()).collect();
+        assert_eq!(to.len(), 5);
+        assert!(to.contains(&"oculta@example.org".to_string()));
+        let text = String::from_utf8(m.formatted()).unwrap();
+        assert_eq!(
+            cabecera(&text, "To").unwrap(),
+            "b@example.org, c@example.org"
+        );
+        assert_eq!(cabecera(&text, "Cc").unwrap(), "d@example.org");
+        assert!(!text.contains("oculta@") && !text.contains("Bcc"));
+        // En la copia de Enviados, sí.
+        let copy = String::from_utf8(sent_copy(&m, &bcc)).unwrap();
+        assert_eq!(
+            cabecera(&copy, "Bcc").unwrap(),
+            "oculta@example.org, otra@example.org"
+        );
+        assert!(copy.ends_with(&text));
+        assert_eq!(sent_copy(&m, &[]), m.formatted());
+        let a = summary(copy.as_bytes(), 1, true, true).unwrap();
+        assert_eq!(a["bcc"][1]["email"], "otra@example.org");
+        assert_eq!(a["cc"][0]["email"], "d@example.org");
+        // Las sugerencias salen de `people`: ahí no entra la copia oculta.
+        assert_eq!(a["people"].as_array().unwrap().len(), 3);
+        assert!(HEADERS.contains(" BCC "));
+    }
+    #[test]
+    fn sin_destinatarios_o_con_uno_malo_no_se_envia() {
+        let mut d = borrador("");
+        d.to.clear();
+        assert!(build("ficticio", d).is_err());
+        for bad in [
+            "",
+            "ana",
+            "a@example.org, b@example.org",
+            "a@example.org\r\nX: y",
+        ] {
+            for field in 0..3 {
+                let mut d = borrador("");
+                [&mut d.to, &mut d.cc, &mut d.bcc][field].push(bad.into());
+                assert!(build("ficticio", d).is_err(), "{bad:?} {field}");
+            }
+        }
+        let mut d = borrador("");
+        d.to.clear();
+        d.bcc = vec!["b@example.org".into()];
+        assert!(build("ficticio", d).is_ok());
+    }
+    #[test]
+    fn los_adjuntos_enviados_se_leen_igual() {
+        let mut d = borrador("");
+        d.body = "Va el acta.\nUn saludo, Íñigo".into();
+        let binary: Vec<u8> = (0..=255).cycle().take(5000).collect();
+        let names = [
+            "Acta de evaluación nº 3.pdf",
+            "notas.csv",
+            "a\"b\r\nBcc: malo@example.net.txt",
+            "sin extensión",
+        ];
+        for name in names {
+            d.attachments.push(Attachment {
+                name: name.into(),
+                data: binary.clone(),
+            });
+        }
+        let raw = build("ficticio", d).unwrap().formatted();
+        assert!(raw.split(|b| *b == b'\n').all(|l| l.len() < 998));
+        let parsed = mailparse::parse_mail(&raw).unwrap();
+        assert!(parsed.headers.get_first_value("Bcc").is_none());
+        assert!(plain(&parsed).unwrap().contains("Un saludo, Íñigo"));
+        let mut read = vec![];
+        collect_attachments(&parsed, &mut read);
+        assert_eq!(read.len(), 4);
+        assert_eq!(read[0].name, names[0]);
+        assert_eq!(read[3].name, names[3]);
+        assert!(read.iter().all(|a| a.data == binary));
+        assert_eq!(parsed.subparts[1].ctype.mimetype, "application/pdf");
+        assert_eq!(
+            parsed.subparts[4].ctype.mimetype,
+            "application/octet-stream"
+        );
+    }
+    #[test]
+    fn con_adjuntos_el_texto_puede_ir_vacio() {
+        let mut d = borrador("");
+        d.body.clear();
+        assert!(build("ficticio", d).is_err());
+        let mut d = borrador("");
+        d.body.clear();
+        d.attachments.push(Attachment {
+            name: "a.txt".into(),
+            data: vec![1],
+        });
+        assert!(build("ficticio", d).is_ok());
     }
     fn cabecera(message: &str, name: &str) -> Option<String> {
         let (headers, _) = mailparse::parse_headers(message.as_bytes()).unwrap();
@@ -1165,7 +1346,7 @@ mod tests {
                 .into(),
             )
         });
-        let message = build("ficticio", "b@example.org", "x", "hola".into(), "").unwrap();
+        let message = build("ficticio", borrador("")).unwrap();
         let error = deliver(addr, None, "ficticio", "ficticia", &message)
             .err()
             .unwrap_or_default();

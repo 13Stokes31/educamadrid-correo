@@ -73,17 +73,11 @@ Future<void> moveMessage({
 Future<bool> sendMessage({
   required String user,
   required String password,
-  required String to,
-  required String subject,
-  required String body,
-  required String thread,
+  required Draft draft,
 }) => RustLib.instance.api.crateApiSendMessage(
   user: user,
   password: password,
-  to: to,
-  subject: subject,
-  body: body,
-  thread: thread,
+  draft: draft,
 );
 
 /// `data` llega vacío si el adjunto está dañado.
@@ -121,6 +115,51 @@ class Content {
       other is Content &&
           runtimeType == other.runtimeType &&
           text == other.text &&
+          attachments == other.attachments;
+}
+
+/// Mensaje por enviar. `thread` son los identificadores de la conversación a la que se
+/// responde.
+class Draft {
+  final List<String> to;
+  final List<String> cc;
+  final List<String> bcc;
+  final String subject;
+  final String body;
+  final String thread;
+  final List<Attachment> attachments;
+
+  const Draft({
+    required this.to,
+    required this.cc,
+    required this.bcc,
+    required this.subject,
+    required this.body,
+    required this.thread,
+    required this.attachments,
+  });
+
+  @override
+  int get hashCode =>
+      to.hashCode ^
+      cc.hashCode ^
+      bcc.hashCode ^
+      subject.hashCode ^
+      body.hashCode ^
+      thread.hashCode ^
+      attachments.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Draft &&
+          runtimeType == other.runtimeType &&
+          to == other.to &&
+          cc == other.cc &&
+          bcc == other.bcc &&
+          subject == other.subject &&
+          body == other.body &&
+          thread == other.thread &&
           attachments == other.attachments;
 }
 
