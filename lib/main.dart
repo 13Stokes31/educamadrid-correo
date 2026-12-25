@@ -10,10 +10,11 @@ import 'package:file_selector/file_selector.dart';
 import 'address_field.dart';
 import 'attachments.dart';
 import 'contacts.dart';
+import 'scheduled.dart';
 import 'service.dart';
 import 'stamp.dart';
 import 'theme.dart';
-import 'web_contacts.dart' show webDenied;
+import 'webmail.dart' show webDenied;
 
 void main() => runApp(const Buzon());
 
@@ -734,6 +735,7 @@ class _Home extends State<Home> {
     List<String> cc = const [],
     String subject = '',
     String thread = '',
+    (String, int)? reply,
   }) async {
     await Future.wait([for (final a in accounts) a.loaded]);
     if (!mounted) return;
@@ -747,6 +749,7 @@ class _Home extends State<Home> {
           cc: cc,
           subject: subject,
           thread: thread,
+          reply: reply,
         ),
       ),
     );
@@ -903,8 +906,19 @@ class _Home extends State<Home> {
   }
 
   // En el móvil no caben todas en la barra.
+  void showScheduled() {
+    final first = shown ?? accounts.first;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ScheduledPage([first, ...accounts.where((a) => a != first)]),
+      ),
+    );
+  }
+
   Future<void> pickFolder() async {
-    final box = await showModalBottomSheet<(Account, Folder)>(
+    final go = await showModalBottomSheet<VoidCallback>(
       context: context,
       builder: (ctx) => SafeArea(
         child: ListView(
@@ -924,14 +938,20 @@ class _Home extends State<Home> {
                   selected: !joined && visible(a, f),
                   leading: Icon(icons[f.kind]),
                   title: Text(f.label),
-                  onTap: () => Navigator.pop(ctx, (a, f)),
+                  onTap: () => Navigator.pop(ctx, () => change(a, f)),
                 ),
             ],
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.schedule_send_outlined),
+              title: const Text('Programados'),
+              onTap: () => Navigator.pop(ctx, showScheduled),
+            ),
           ],
         ),
       ),
     );
-    if (box case (final a, final f) when mounted) change(a, f);
+    if (mounted) go?.call();
   }
 
   // Con varias cuentas, primero todas juntas y luego las carpetas de cada una.
@@ -1605,6 +1625,10 @@ class _Home extends State<Home> {
           ? n.subject
           : 'Re: ${n.subject}',
       thread: n.thread,
+      reply: switch (boxes.where((b) => b.$1 == a).firstOrNull) {
+        (_, final f) => (f.path, n.uid),
+        null => null,
+      },
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
@@ -1874,6 +1898,12 @@ class _Home extends State<Home> {
                                 ),
                                 const Divider(),
                                 sideTile(
+                                  Icons.schedule_send_outlined,
+                                  'Programados',
+                                  here: false,
+                                  onTap: showScheduled,
+                                ),
+                                sideTile(
                                   Icons.people_outline,
                                   'Contactos',
                                   here: current == null,
@@ -1950,12 +1980,15 @@ class Compose extends StatefulWidget {
   final List<Account> accounts;
   final List<String> to, cc;
   final String subject, thread;
+  // Carpeta y número del mensaje al que se responde, en la primera cuenta.
+  final (String, int)? reply;
   const Compose(
     this.accounts, {
     this.to = const [],
     this.cc = const [],
     this.subject = '',
     this.thread = '',
+    this.reply,
     super.key,
   });
   @override
@@ -2073,19 +2106,29 @@ class _Compose extends State<Compose> {
     return draft;
   }
 
-  Future<void> send() async {
+  // Con `later`, pregunta antes cuándo y lo deja programado en la web.
+  Future<void> send({bool later = false}) async {
     if (sending || picking) return;
     late final Draft? draft;
     setState(() => draft = ready());
     if (draft == null) return;
     final d = draft!;
+    final date = later ? await pickMoment(context) : null;
+    if (!mounted || later && date == null) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text(a.demo ? '¿Simular el envío?' : '¿Enviar este correo?'),
+        title: Text(
+          date != null
+              ? '¿Programar este correo?'
+              : a.demo
+              ? '¿Simular el envío?'
+              : '¿Enviar este correo?',
+        ),
         content: Text(
           [
+            if (date != null) 'Sale ${momentName(date)}\n',
             if (widget.accounts.length > 1) 'De ${a.email}',
             if (d.to.isNotEmpty) 'Para ${d.to.join(', ')}',
             if (d.cc.isNotEmpty) 'CC ${d.cc.join(', ')}',
@@ -2102,7 +2145,13 @@ class _Compose extends State<Compose> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(a.demo ? 'Simular' : 'Enviar ahora'),
+            child: Text(
+              date != null
+                  ? 'Programar'
+                  : a.demo
+                  ? 'Simular'
+                  : 'Enviar ahora',
+            ),
           ),
         ],
       ),
@@ -2110,6 +2159,20 @@ class _Compose extends State<Compose> {
     if (!mounted || ok != true) return;
     setState(() => sending = true);
     try {
+      if (date != null) {
+        await a.schedule(
+          d,
+          date,
+          reply: a == widget.accounts.first ? widget.reply : null,
+        );
+        if (!mounted) return;
+        Navigator.pop(context, (
+          a: a,
+          status:
+              '${a.demo ? 'Demo · ' : ''}Programado: sale ${momentName(date)}. Lo tienes en Programados.',
+        ));
+        return;
+      }
       final saved = await a.send(d);
       if (!mounted) return;
       Navigator.pop(context, (
@@ -2163,6 +2226,11 @@ class _Compose extends State<Compose> {
                 icon: const Icon(Icons.attach_file, size: 20),
                 label: const Text('Adjuntar'),
               ),
+            IconButton(
+              onPressed: sending || picking ? null : () => send(later: true),
+              tooltip: 'Programar envío',
+              icon: const Icon(Icons.schedule_send_outlined),
+            ),
             const SizedBox(width: 6),
             FilledButton.icon(
               onPressed: sending ? null : send,

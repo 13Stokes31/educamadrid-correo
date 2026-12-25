@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/web_contacts.dart';
+import 'package:buzon/webmail.dart';
 
 const _card =
     'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Íñigo Núñez\r\nEMAIL;TYPE=INTERNET:inigo@example.org\r\nCATEGORIES:Claustro\r\nEND:VCARD\r\n';

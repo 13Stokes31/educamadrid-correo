@@ -9,6 +9,7 @@ import 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
 import 'src/rust/frb_generated.dart';
 import 'contacts.dart';
 import 'web_contacts.dart';
+import 'web_schedule.dart' as web;
 
 export 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
 
@@ -356,6 +357,28 @@ class Account {
       m.seen = seen;
     }
   }
+
+  // Los envíos programados están en la web, no en una carpeta.
+  final _planned = <web.Scheduled>[];
+  Future<void> schedule(Draft d, DateTime date, {(String, int)? reply}) async {
+    if (!demo) {
+      return web.scheduleMessage(user, _password, d, date, reply: reply);
+    }
+    _planned.add(
+      web.Scheduled(
+        '${date.microsecondsSinceEpoch}-${_planned.length}',
+        d.subject,
+        [...d.to, ...d.cc, ...d.bcc].join(', '),
+        '${web.two(date.day)}-${web.two(date.month)}-${date.year} ${web.two(date.hour)}:${web.two(date.minute)}',
+      ),
+    );
+  }
+
+  Future<List<web.Scheduled>> scheduled() async =>
+      demo ? [..._planned] : await web.scheduledMessages(user, _password);
+  Future<void> cancelScheduled(String id) async => demo
+      ? _planned.removeWhere((m) => m.id == id)
+      : await web.cancelScheduled(user, _password, id);
 
   Future<bool> send(Draft d) async {
     if (!demo) {
