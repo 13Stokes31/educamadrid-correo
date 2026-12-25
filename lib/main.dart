@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_selector/file_selector.dart';
 
+import 'attachments.dart';
 import 'contacts.dart';
 import 'service.dart';
 
@@ -242,7 +244,7 @@ class _Home extends State<Home> {
   // Carpeta a la vista. Sin carpeta se ven los contactos.
   Folder? current = inboxFolder;
   Note? selected;
-  Future<String>? reading;
+  Future<Content>? reading;
   List<Person> book = const [];
   final search = TextEditingController();
   bool importing = false, suggestRecent = true;
@@ -254,9 +256,16 @@ class _Home extends State<Home> {
   String get key => 'buzon.web.v2.${a.user}';
   String get prefKey => 'buzon.recent.v1.${a.user}';
   late final Future<void> loaded;
+  late final AppLifecycleListener lifecycle;
   @override
   void initState() {
     super.initState();
+    lifecycle = AppLifecycleListener(
+      onExitRequested: () async {
+        attachmentFiles.clear();
+        return AppExitResponse.exit;
+      },
+    );
     if (a.demo) {
       book = const [
         Person('Biblioteca', 'biblioteca@example.org', 'Libreta'),
@@ -273,6 +282,8 @@ class _Home extends State<Home> {
 
   @override
   void dispose() {
+    lifecycle.dispose();
+    attachmentFiles.clear();
     search.dispose();
     super.dispose();
   }
@@ -470,7 +481,7 @@ class _Home extends State<Home> {
     }
   }
 
-  Future<String> open(Note n) {
+  Future<Content> open(Note n) {
     final body = a.read(n);
     // Actualiza el punto de no leído. Si falla, el error ya sale en el mensaje.
     body.then((_) {
@@ -661,7 +672,7 @@ class _Home extends State<Home> {
 
   Widget reader(
     Note n,
-    Future<String> future, {
+    Future<Content> future, {
     required VoidCallback close,
   }) => ListView(
     padding: const EdgeInsets.all(24),
@@ -686,15 +697,28 @@ class _Home extends State<Home> {
           ],
         ),
       const Divider(height: 36),
-      FutureBuilder<String>(
+      FutureBuilder<Content>(
         key: ObjectKey(future),
         future: future,
         builder: (_, snap) {
           if (snap.hasError) return Text(failure(snap.error!));
           if (!snap.hasData) return const LinearProgressIndicator();
-          return SelectableText(
-            snap.data!,
-            style: const TextStyle(height: 1.55, fontSize: 16),
+          final Content(:text, :attachments) = snap.data!;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText(
+                text.isEmpty ? 'Este mensaje no tiene texto.' : text,
+                style: const TextStyle(height: 1.55, fontSize: 16),
+              ),
+              if (attachments.isNotEmpty)
+                AttachmentList(
+                  attachments,
+                  notify: (message) {
+                    if (mounted) toast(context, message);
+                  },
+                ),
+            ],
           );
         },
       ),
@@ -729,7 +753,7 @@ class _Home extends State<Home> {
         ),
       // Hasta que no se ha leído no hay nada que deshacer.
       if (!n.outgoing)
-        FutureBuilder<String>(
+        FutureBuilder<Content>(
           key: ValueKey(future),
           future: future,
           builder: (_, snap) => !snap.hasData

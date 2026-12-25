@@ -30,13 +30,25 @@ pub fn mailbox(
 ) -> Result<String, String> {
     crate::mail::list(&user, &password, &folder, outgoing)
 }
+/// `data` llega vacío si el adjunto está dañado.
+pub struct Attachment {
+    pub name: String,
+    pub data: Vec<u8>,
+}
+
+/// Lo que se enseña al abrir un mensaje. `text` puede estar vacío si trae adjuntos.
+pub struct Content {
+    pub text: String,
+    pub attachments: Vec<Attachment>,
+}
+
 pub fn read_message(
     user: String,
     password: String,
     folder: String,
     uid: u32,
     validity: u32,
-) -> Result<String, String> {
+) -> Result<Content, String> {
     crate::mail::read(&user, &password, &folder, uid, validity)
 }
 pub fn mark_unread(

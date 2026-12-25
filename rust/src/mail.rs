@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use crate::api::{Folder, FolderKind};
+use crate::api::{Attachment, Content, Folder, FolderKind};
 use imap::types::NameAttribute;
 
 type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
@@ -35,7 +35,10 @@ const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
 const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
 // Mensajes anteriores que se citan como mucho al responder.
 const THREAD: usize = 20;
-const LIMIT: u32 = 8 * 1024 * 1024;
+// Mensaje completo, con los adjuntos codificados.
+const LIMIT: u32 = 40 * 1024 * 1024;
+// Un HTML mayor no es un correo normal y tardaría demasiado en convertirse.
+const HTML: usize = 8 * 1024 * 1024;
 // Anchura sin límite práctico: las líneas las parte la pantalla, no el motor.
 const LINE: usize = 100_000;
 const WAIT: Duration = Duration::from_secs(20);
@@ -177,7 +180,11 @@ fn folders_in<T: Read + Write>(s: &mut imap::Session<T>) -> Result<Vec<Folder>, 
             name = name.replace(d, " / ");
         }
         // INBOX vale escrito de cualquier forma; así la interfaz siempre la reconoce.
-        let path = if kind == FolderKind::Inbox { "INBOX" } else { path };
+        let path = if kind == FolderKind::Inbox {
+            "INBOX"
+        } else {
+            path
+        };
         all.push(Folder {
             path: path.into(),
             name,
@@ -370,6 +377,9 @@ fn is_attachment(m: &ParsedMail<'_>) -> bool {
 // Solo extrae el texto: no ejecuta scripts ni pide imágenes. Los enlaces quedan
 // numerados al final, para que se vea a dónde llevan de verdad.
 fn html_text(html: &str) -> Option<String> {
+    if html.len() > HTML {
+        return None;
+    }
     html2text::config::plain_no_decorate()
         .raw_mode(true)
         .link_footnotes(true)
@@ -401,13 +411,76 @@ fn plain(m: &ParsedMail<'_>) -> Option<String> {
     }
 }
 
+// Todo lo que no es el texto del mensaje, incluidas las imágenes incrustadas.
+fn collect_attachments(m: &ParsedMail<'_>, out: &mut Vec<Attachment>) {
+    let kind = m.ctype.mimetype.as_str();
+    if kind.starts_with("multipart/") {
+        for part in &m.subparts {
+            collect_attachments(part, out);
+        }
+    } else if is_attachment(m) || !matches!(kind, "text/plain" | "text/html") {
+        let d = m.get_content_disposition();
+        let given = d.params.get("filename").or(m.ctype.params.get("name"));
+        let name = given.map_or_else(
+            || {
+                let extension = match kind.split_once('/') {
+                    Some(("message", "rfc822")) => "eml",
+                    Some(("text", "calendar")) => "ics",
+                    Some(("application", "pdf")) => "pdf",
+                    Some(("image", "jpeg")) => "jpg",
+                    Some(("image", "svg+xml")) => "svg",
+                    Some(("image", other)) => other,
+                    _ => "bin",
+                };
+                format!("adjunto-{}.{extension}", out.len() + 1)
+            },
+            Clone::clone,
+        );
+        out.push(Attachment {
+            name: safe_name(&name),
+            // Sin datos si llega dañado: la interfaz lo enseña, pero no deja abrirlo.
+            data: m.get_body_raw().unwrap_or_default(),
+        });
+    }
+}
+
+// El nombre lo elige quien envía. Se quitan rutas, caracteres de control y los que
+// cambian el sentido de la escritura, que hacen pasar un programa por un documento.
+fn safe_name(raw: &str) -> String {
+    let clean: String = raw
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+        })
+        .map(|c| if "<>:\"|?*".contains(c) { '_' } else { c })
+        .collect();
+    let clean = clean.trim_matches(['.', ' ']);
+    let (stem, extension) = match clean.rsplit_once('.') {
+        Some((stem, e)) if e.len() <= 20 => (stem, format!(".{e}")),
+        _ => (clean, String::new()),
+    };
+    // Los discos no admiten nombres de más de 255 bytes.
+    let mut stem = stem.to_owned();
+    while stem.len() + extension.len() > 200 {
+        stem.pop();
+    }
+    if stem.is_empty() {
+        stem.push_str("adjunto");
+    }
+    stem + &extension
+}
+
 pub fn read(
     user: &str,
     password: &str,
     folder: &str,
     uid: u32,
     validity: u32,
-) -> Result<String, String> {
+) -> Result<Content, String> {
     let mut s = connect(user, password)?;
     let text = read_in(&mut s, folder, uid, validity)?;
     let _ = s.logout();
@@ -432,7 +505,7 @@ fn read_in<T: Read + Write>(
     folder: &str,
     uid: u32,
     validity: u32,
-) -> Result<String, String> {
+) -> Result<Content, String> {
     open(s, folder, uid, validity)?;
     let rows = s
         .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
@@ -443,7 +516,7 @@ fn read_in<T: Read + Write>(
         .and_then(|r| r.size)
         .ok_or(CHANGED)?;
     if size > LIMIT {
-        return Err("El mensaje supera los 8 MiB. Ábrelo en el correo web.".into());
+        return Err("El mensaje supera los 40 MiB. Ábrelo en el correo web.".into());
     }
     let body = s
         .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
@@ -454,11 +527,15 @@ fn read_in<T: Read + Write>(
         .and_then(|r| r.body())
         .ok_or(CHANGED)?;
     let parsed = mailparse::parse_mail(bytes).map_err(|_| "Formato de mensaje desconocido.")?;
-    let text = plain(&parsed)
-        .ok_or("Este mensaje no tiene texto que mostrar. Puede contener solo imágenes o adjuntos. Ábrelo en el correo web.")?;
-    // Solo cuando ya hay texto que enseñar. Si falla, el mensaje se puede leer igual.
+    let text = plain(&parsed).unwrap_or_default();
+    let mut attachments = vec![];
+    collect_attachments(&parsed, &mut attachments);
+    if text.is_empty() && attachments.is_empty() {
+        return Err("Este mensaje no tiene texto que mostrar. Puede contener solo imágenes de internet. Ábrelo en el correo web.".into());
+    }
+    // Solo cuando ya hay algo que enseñar. Si falla, el mensaje se puede leer igual.
     let _ = s.uid_store(uid.to_string(), "+FLAGS.SILENT (\\Seen)");
-    Ok(text)
+    Ok(Content { text, attachments })
 }
 
 pub fn mark_unread(
@@ -860,11 +937,68 @@ mod tests {
         assert!(text.is_ok());
         assert!(orders[1].ends_with("SELECT \"Papelera\""), "{orders:?}");
     }
+    #[test]
+    fn se_leen_los_adjuntos_y_el_texto() {
+        let mail = "Content-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nVa el acta\r\n--x\r\nContent-Type: application/pdf; name=\"=?UTF-8?Q?Acta_reuni=C3=B3n.pdf?=\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"=?UTF-8?Q?Acta_reuni=C3=B3n.pdf?=\"\r\n\r\nSG9s\r\nYQ==\r\n--x\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename*=UTF-8''lista%20ni%C3%B1os.txt\r\n\r\nuno\r\n--x\r\nContent-Type: message/rfc822\r\n\r\nSubject: dentro\r\n\r\nReenviado\r\n--x--\r\n";
+        let (content, orders) = buzon(mail, |s| read_in(s, "INBOX", 5, 7));
+        let content = content.unwrap();
+        assert_eq!(content.text.trim(), "Va el acta");
+        let names: Vec<_> = content
+            .attachments
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["Acta reunión.pdf", "lista niños.txt", "adjunto-3.eml"]
+        );
+        assert_eq!(content.attachments[0].data, b"Hola");
+        assert_eq!(content.attachments[1].data.trim_ascii_end(), b"uno");
+        assert!(content.attachments[2].data.starts_with(b"Subject: dentro"));
+        assert!(orders.iter().any(|o| o.contains("+FLAGS.SILENT")));
+    }
+    #[test]
+    fn un_mensaje_solo_con_adjunto_se_puede_abrir() {
+        let mail = "Content-Type: application/pdf; name=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nSG9sYQ==\r\n";
+        let content = buzon(mail, |s| read_in(s, "INBOX", 5, 7)).0.unwrap();
+        assert_eq!((content.text.as_str(), content.attachments.len()), ("", 1));
+    }
+    #[test]
+    fn el_nombre_de_un_adjunto_no_engana_ni_sale_de_la_carpeta() {
+        for (raw, expected) in [
+            ("../../.bashrc", "bashrc"),
+            ("C:\\Users\\x\\nota.txt", "nota.txt"),
+            ("factura\u{202E}fdp.exe", "facturafdp.exe"),
+            ("a\r\nb\0.pdf", "ab.pdf"),
+            ("¿Qué? 1:2.pdf", "¿Qué_ 1_2.pdf"),
+            ("..", "adjunto"),
+            ("", "adjunto"),
+        ] {
+            assert_eq!(safe_name(raw), expected);
+        }
+        let long = safe_name(&format!("{}.pdf", "ñ".repeat(500)));
+        assert!(long.len() <= 200 && long.ends_with("ñ.pdf"));
+    }
+    #[test]
+    #[ignore = "mide un mensaje de 30 MB"]
+    fn un_mensaje_grande_se_lee_en_un_tiempo_razonable() {
+        let data = "QUJD".repeat(19) + "\r\n";
+        let mail: String =
+            "Content-Type: application/pdf; name=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                .to_owned() + &data.repeat(390_000);
+        let start = std::time::Instant::now();
+        let content = buzon(mail.leak(), |s| read_in(s, "INBOX", 5, 7)).0.unwrap();
+        println!(
+            "{} bytes en {:?}",
+            content.attachments[0].data.len(),
+            start.elapsed()
+        );
+    }
     const TEXTO: &str = "Subject: x\r\n\r\nHola\r\n";
     #[test]
     fn abrir_un_mensaje_lo_marca_como_leido() {
         let (text, orders) = buzon(TEXTO, |s| read_in(s, "INBOX", 5, 7));
-        assert_eq!(text.unwrap().trim(), "Hola");
+        assert_eq!(text.unwrap().text.trim(), "Hola");
         assert!(orders.iter().any(|o| o.contains("SELECT")), "{orders:?}");
         assert!(
             orders

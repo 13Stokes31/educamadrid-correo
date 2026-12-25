@@ -4,11 +4,11 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'src/rust/api.dart' as rust;
-import 'src/rust/api.dart' show Folder, FolderKind;
+import 'src/rust/api.dart' show Attachment, Content, Folder, FolderKind;
 import 'src/rust/frb_generated.dart';
 import 'contacts.dart';
 
-export 'src/rust/api.dart' show Folder, FolderKind;
+export 'src/rust/api.dart' show Attachment, Content, Folder, FolderKind;
 
 const inboxFolder = Folder(
   path: 'INBOX',
@@ -40,6 +40,7 @@ class Note {
   // Identificadores de la conversación, para que la respuesta no quede suelta.
   final String thread;
   final String? demoBody;
+  final List<Attachment> demoFiles;
   Note(
     this.uid,
     this.validity,
@@ -51,6 +52,7 @@ class Note {
     this.replyTo = const [],
     this.thread = '',
     this.demoBody,
+    this.demoFiles = const [],
   });
   bool get outgoing => folder.outgoing;
   // Al actualizar llegan objetos nuevos del mismo mensaje.
@@ -157,9 +159,9 @@ class Account {
   }
 
   // Leer un mensaje también lo marca como leído en el servidor.
-  Future<String> read(Note n) async {
-    final text = demo
-        ? n.demoBody!
+  Future<Content> read(Note n) async {
+    final content = demo
+        ? Content(text: n.demoBody!, attachments: n.demoFiles)
         : await rust.readMessage(
             user: user,
             password: _password,
@@ -168,7 +170,7 @@ class Account {
             validity: n.validity,
           );
     _setSeen(n, true);
-    return text;
+    return content;
   }
 
   Future<void> markUnread(Note n) async {
@@ -249,6 +251,7 @@ class Account {
       Folder folder = inboxFolder,
       String domain = 'example.org',
       String? replyTo,
+      List<Attachment> files = const [],
     }) {
       mail
           .putIfAbsent(folder.path, () => [])
@@ -269,6 +272,7 @@ class Account {
               ],
               replyTo: [if (replyTo != null) Person('', replyTo, 'Remitente')],
               demoBody: body,
+              demoFiles: files,
             ),
           );
     }
@@ -320,8 +324,14 @@ class Account {
       'Secretaría',
       'secretaria',
       'Recogida de material',
-      'Tenéis el material preparado en conserjería.',
+      'Tenéis el material preparado en conserjería. Va la lista adjunta.',
       2900,
+      files: [
+        Attachment(
+          name: 'Material.txt',
+          data: utf8.encode('Ejemplo de adjunto:\n- Tizas\n- Folios\n'),
+        ),
+      ],
     );
     example(
       3,

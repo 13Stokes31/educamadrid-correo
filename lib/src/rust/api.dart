@@ -26,7 +26,7 @@ Future<String> mailbox({
   outgoing: outgoing,
 );
 
-Future<String> readMessage({
+Future<Content> readMessage({
   required String user,
   required String password,
   required String folder,
@@ -69,6 +69,44 @@ Future<bool> sendMessage({
   body: body,
   thread: thread,
 );
+
+/// `data` llega vacío si el adjunto está dañado.
+class Attachment {
+  final String name;
+  final Uint8List data;
+
+  const Attachment({required this.name, required this.data});
+
+  @override
+  int get hashCode => name.hashCode ^ data.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Attachment &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          data == other.data;
+}
+
+/// Lo que se enseña al abrir un mensaje. `text` puede estar vacío si trae adjuntos.
+class Content {
+  final String text;
+  final List<Attachment> attachments;
+
+  const Content({required this.text, required this.attachments});
+
+  @override
+  int get hashCode => text.hashCode ^ attachments.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Content &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          attachments == other.attachments;
+}
 
 /// `path` es el nombre en el servidor y `name`, el que se puede leer.
 class Folder {
