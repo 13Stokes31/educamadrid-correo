@@ -1,0 +1,74 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:buzon/contacts.dart';
+import 'package:buzon/main.dart';
+import 'package:buzon/service.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _sent = Folder(path: 'Sent', name: 'Sent', kind: FolderKind.sent);
+const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
+
+// Cuenta real sin red: responde lo que se le diga para cada carpeta.
+class _Fake extends Account {
+  _Fake() : super('ficticio', '');
+  final asked = <String>[];
+  @override
+  Future<void> loadFolders() async =>
+      folders = const [inboxFolder, _sent, _trash];
+  @override
+  Future<void> refresh(Folder f) async {
+    asked.add(f.path);
+    if (f == _trash) throw 'Fallo de prueba';
+    mail[f.path] = [
+      Note(1, 1, f, true, 'En ${f.path}', DateTime.now(), const [
+        Person('Uno', 'uno@educa.madrid.org', 'Remitente'),
+      ]),
+    ];
+  }
+}
+
+void _size(WidgetTester t, double width) {
+  t.view.devicePixelRatio = 1;
+  t.view.physicalSize = Size(width, 810);
+  addTearDown(t.view.reset);
+}
+
+void main() {
+  for (final width in [390.0, 1250.0]) {
+    testWidgets('Se abren todas las carpetas a $width px', (t) async {
+      _size(t, width);
+      await t.pumpWidget(MaterialApp(home: Home(Account.sample()..fill())));
+      Future<void> open(String folder) async {
+        if (width < 760) {
+          await t.tap(find.text('Carpetas'));
+          await t.pumpAndSettle();
+        }
+        await t.tap(find.text(folder).last);
+        await t.pumpAndSettle();
+      }
+
+      await open('Papelera');
+      expect(find.text('Novedades de enero'), findsOneWidget);
+      expect(find.text('Reunión de coordinación'), findsNothing);
+      await open('Cursos / 4.º ESO');
+      expect(find.text('Ejercicios de repaso'), findsOneWidget);
+      await open('Archivo');
+      expect(find.text('Acta de la reunión de tutores'), findsOneWidget);
+    });
+  }
+  testWidgets('Cada carpeta se pide al abrirla y enseña su error', (t) async {
+    _size(t, 1250);
+    final a = _Fake();
+    await a.refresh(inboxFolder);
+    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpAndSettle();
+    expect(a.asked, ['INBOX', 'Sent']);
+    await t.tap(find.text('Papelera'));
+    await t.pumpAndSettle();
+    expect(find.text('Sin actualizar · Fallo de prueba'), findsOneWidget);
+    await t.tap(find.text('Entrada').first);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Fallo de prueba'), findsNothing);
+    expect(find.text('En INBOX'), findsOneWidget);
+    expect(a.asked, ['INBOX', 'Sent', 'Trash', 'INBOX']);
+  });
+}

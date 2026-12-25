@@ -4,12 +4,35 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'src/rust/api.dart' as rust;
+import 'src/rust/api.dart' show Folder, FolderKind;
 import 'src/rust/frb_generated.dart';
 import 'contacts.dart';
 
+export 'src/rust/api.dart' show Folder, FolderKind;
+
+const inboxFolder = Folder(
+  path: 'INBOX',
+  name: 'Entrada',
+  kind: FolderKind.inbox,
+);
+
+extension FolderInfo on Folder {
+  String get label => switch (kind) {
+    FolderKind.inbox => 'Entrada',
+    FolderKind.sent => 'Enviados',
+    FolderKind.drafts => 'Borradores',
+    FolderKind.archive => 'Archivo',
+    FolderKind.junk => 'Correo no deseado',
+    FolderKind.trash => 'Papelera',
+    FolderKind.other => name,
+  };
+  // Mensajes propios: interesa a quién van, no de quién son.
+  bool get outgoing => kind == FolderKind.sent || kind == FolderKind.drafts;
+}
+
 class Note {
   final int uid, validity;
-  final bool sent;
+  final Folder folder;
   bool seen;
   final String subject;
   final DateTime date;
@@ -20,7 +43,7 @@ class Note {
   Note(
     this.uid,
     this.validity,
-    this.sent,
+    this.folder,
     this.seen,
     this.subject,
     this.date,
@@ -29,6 +52,13 @@ class Note {
     this.thread = '',
     this.demoBody,
   });
+  bool get outgoing => folder.outgoing;
+  // Al actualizar llegan objetos nuevos del mismo mensaje.
+  bool same(Note? n) =>
+      n != null &&
+      n.uid == uid &&
+      n.validity == validity &&
+      n.folder.path == folder.path;
   // Quien escribe puede pedir que se le conteste en otra dirección (Reply-To).
   Person? get replyTarget => replyTo.firstOrNull ?? people.firstOrNull;
   bool get repliesElsewhere =>
@@ -37,7 +67,11 @@ class Note {
         (p) => p.email.toLowerCase() == replyTo.first.email.toLowerCase(),
       );
   String get title => subject.isEmpty ? '(Sin asunto)' : subject;
-  String get sender => people.isEmpty ? 'Sin dirección' : people.first.label;
+  String get sender => people.isNotEmpty
+      ? people.first.label
+      : outgoing
+      ? 'Sin destinatario'
+      : 'Sin dirección';
   String get shortDate {
     final today = DateTime.now();
     String pad(int n) => n.toString().padLeft(2, '0');
@@ -69,24 +103,52 @@ class Account {
           : '${File(Platform.resolvedExecutable).parent.path}/lib/libcorreo_core.so',
     ),
   );
-  Future<List<Note>> list(bool sent) async {
-    if (demo) return sent ? outbox : inbox;
+  // Solo Entrada es segura hasta que el servidor dice qué carpetas hay.
+  List<Folder> folders = const [inboxFolder];
+  // Mensajes descargados de cada carpeta, por su ruta.
+  final mail = <String, List<Note>>{};
+  List<Note> notes(Folder? f) => mail[f?.path] ?? const [];
+  Folder? get sentFolder =>
+      folders.where((f) => f.kind == FolderKind.sent).firstOrNull;
+  List<Note> get outbox => notes(sentFolder);
+
+  Future<void> loadFolders() async {
+    if (demo) return;
+    await start();
+    final all = await rust.folders(user: user, password: _password);
+    folders = [
+      if (all.every((f) => f.kind != FolderKind.inbox)) inboxFolder,
+      ...all,
+    ];
+  }
+
+  Future<void> refresh(Folder f) async {
+    if (demo) return;
+    mail[f.path] = await _list(f);
+  }
+
+  Future<List<Note>> _list(Folder f) async {
     await start();
     final data = jsonDecode(
-      await rust.mailbox(user: user, password: _password, sent: sent),
+      await rust.mailbox(
+        user: user,
+        password: _password,
+        folder: f.path,
+        outgoing: f.outgoing,
+      ),
     );
     return [
       for (final m in data['items'])
         Note(
           m['uid'],
           data['validity'],
-          sent,
+          f,
           m['seen'],
           m['subject'],
           DateTime.fromMillisecondsSinceEpoch(m['time'] * 1000),
           [
             for (final a in m['people'])
-              Person.from(a, sent ? 'Enviados' : 'Remitente'),
+              Person.from(a, f.outgoing ? 'Enviados' : 'Remitente'),
           ],
           replyTo: [for (final a in m['reply_to']) Person.from(a, 'Remitente')],
           thread: m['thread'],
@@ -101,7 +163,7 @@ class Account {
         : await rust.readMessage(
             user: user,
             password: _password,
-            sent: n.sent,
+            folder: n.folder.path,
             uid: n.uid,
             validity: n.validity,
           );
@@ -116,6 +178,7 @@ class Account {
       await rust.markUnread(
         user: user,
         password: _password,
+        folder: n.folder.path,
         uid: n.uid,
         validity: n.validity,
       );
@@ -127,10 +190,9 @@ class Account {
 
   // Al actualizar llegan objetos nuevos: se cambian también los de la lista.
   void _setSeen(Note n, bool seen) {
-    for (final m in [n, ...inbox, ...outbox]) {
-      if (m.sent == n.sent && m.uid == n.uid && m.validity == n.validity) {
-        m.seen = seen;
-      }
+    n.seen = seen;
+    for (final m in notes(n.folder).where(n.same)) {
+      m.seen = seen;
     }
   }
 
@@ -150,19 +212,33 @@ class Account {
         thread: thread,
       );
     }
-    outbox.insert(
-      0,
-      Note(outbox.length + 1, 1, true, true, subject, DateTime.now(), [
-        Person('', to, 'Enviados'),
-      ], demoBody: body),
-    );
+    final f = sentFolder!;
+    mail
+        .putIfAbsent(f.path, () => [])
+        .insert(
+          0,
+          Note(100 + outbox.length, 1, f, true, subject, DateTime.now(), [
+            Person('', to, 'Enviados'),
+          ], demoBody: body),
+        );
     return true;
   }
 
-  List<Note> outbox = [];
-  List<Note> inbox = [];
   void fill() {
     if (!demo) return;
+    const sent = Folder(path: 'Sent', name: 'Sent', kind: FolderKind.sent);
+    const archive = Folder(
+      path: 'Archivo',
+      name: 'Archivo',
+      kind: FolderKind.archive,
+    );
+    const course = Folder(
+      path: 'Cursos/4ESO',
+      name: 'Cursos / 4.º ESO',
+      kind: FolderKind.other,
+    );
+    const trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
+    folders = const [inboxFolder, sent, archive, course, trash];
     void example(
       int i,
       String name,
@@ -170,23 +246,31 @@ class Account {
       String subject,
       String body,
       int minutes, {
-      bool sent = false,
+      Folder folder = inboxFolder,
       String domain = 'example.org',
       String? replyTo,
     }) {
-      (sent ? outbox : inbox).add(
-        Note(
-          i,
-          1,
-          sent,
-          sent || i > 2,
-          subject,
-          DateTime.now().subtract(Duration(minutes: minutes)),
-          [Person(name, '$alias@$domain', sent ? 'Enviados' : 'Remitente')],
-          replyTo: [if (replyTo != null) Person('', replyTo, 'Remitente')],
-          demoBody: body,
-        ),
-      );
+      mail
+          .putIfAbsent(folder.path, () => [])
+          .add(
+            Note(
+              i,
+              1,
+              folder,
+              folder != inboxFolder || i > 2,
+              subject,
+              DateTime.now().subtract(Duration(minutes: minutes)),
+              [
+                Person(
+                  name,
+                  '$alias@$domain',
+                  folder.outgoing ? 'Enviados' : 'Remitente',
+                ),
+              ],
+              replyTo: [if (replyTo != null) Person('', replyTo, 'Remitente')],
+              demoBody: body,
+            ),
+          );
     }
 
     example(
@@ -246,7 +330,7 @@ class Account {
       'Horario del jueves',
       'Confirmado, gracias.',
       26,
-      sent: true,
+      folder: sent,
     );
     example(
       1,
@@ -255,7 +339,7 @@ class Account {
       'Propuesta de ejercicios',
       'Te envío la propuesta mañana.',
       65,
-      sent: true,
+      folder: sent,
     );
     example(
       2,
@@ -264,7 +348,35 @@ class Account {
       'Calendario de evaluaciones',
       'El jueves me viene bien.',
       150,
-      sent: true,
+      folder: sent,
+    );
+    example(
+      1,
+      'Orientación',
+      'orientacion',
+      'Acta de la reunión de tutores',
+      'Os envío el resumen de lo que acordamos en noviembre.',
+      40000,
+      folder: archive,
+    );
+    example(
+      1,
+      'Clara Ríos',
+      'clara',
+      'Ejercicios de repaso',
+      'He dejado los ejercicios de repaso en la carpeta del curso.',
+      12000,
+      folder: course,
+    );
+    example(
+      1,
+      'Editorial de ejemplo',
+      'boletin',
+      'Novedades de enero',
+      'Descubre el catálogo de este trimestre.\n\n[Ver el catálogo][1]\n\n[1]: https://example.net/catalogo',
+      7000,
+      folder: trash,
+      domain: 'example.net',
     );
   }
 }

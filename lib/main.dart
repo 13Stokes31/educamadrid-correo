@@ -12,8 +12,15 @@ void main() => runApp(const Buzon());
 const ink = Color(0xff162e48),
     accent = Color(0xff006b65),
     frost = Color(0xffedf5f5);
-const labels = ['Entrada', 'Enviados', 'Contactos'];
-const icons = [Icons.inbox_outlined, Icons.send_outlined, Icons.people_outline];
+const icons = {
+  FolderKind.inbox: Icons.inbox_outlined,
+  FolderKind.sent: Icons.send_outlined,
+  FolderKind.drafts: Icons.drafts_outlined,
+  FolderKind.archive: Icons.archive_outlined,
+  FolderKind.other: Icons.folder_outlined,
+  FolderKind.junk: Icons.report_outlined,
+  FolderKind.trash: Icons.delete_outline,
+};
 String failure(Object e) => e is String
     ? e
     : 'No se pudo completar la operación. Revisa la conexión y la instalación.';
@@ -108,7 +115,7 @@ class _Login extends State<Login> {
       if (demo) {
         a.fill();
       } else {
-        a.inbox = await a.list(false);
+        await a.refresh(inboxFolder);
       }
       if (!mounted) return;
       pass.clear();
@@ -232,13 +239,16 @@ class Home extends StatefulWidget {
 
 class _Home extends State<Home> {
   Account get a => widget.a;
-  int page = 0;
+  // Carpeta a la vista. Sin carpeta se ven los contactos.
+  Folder? current = inboxFolder;
   Note? selected;
   Future<String>? reading;
   List<Person> book = const [];
   final search = TextEditingController();
-  bool syncing = false, importing = false, suggestRecent = true;
-  String sentError = '';
+  bool importing = false, suggestRecent = true;
+  // Carpetas que se están actualizando y el último error de cada una.
+  final loading = <String>{};
+  final errors = <String, String>{};
   static const store = FlutterSecureStorage();
   // Do not mix older merged address books with full snapshots.
   String get key => 'buzon.web.v2.${a.user}';
@@ -257,7 +267,7 @@ class _Home extends State<Home> {
       loaded = Future.value();
     } else {
       loaded = loadBook();
-      refresh(sentOnly: true);
+      loadRest();
     }
   }
 
@@ -333,31 +343,34 @@ class _Home extends State<Home> {
     }
   }
 
-  Future<void> refresh({bool sentOnly = false}) async {
-    if (syncing) return;
-    setState(() => syncing = true);
-    if (!sentOnly) {
-      try {
-        final rows = await a.list(false);
-        if (mounted) setState(() => a.inbox = rows);
-      } catch (e) {
-        if (mounted) toast(context, failure(e));
-      }
+  Future<void> load(Folder? f) async {
+    if (f == null || !loading.add(f.path)) return;
+    setState(() {});
+    try {
+      await a.refresh(f);
+      errors.remove(f.path);
+    } catch (e) {
+      errors[f.path] = failure(e);
+    }
+    loading.remove(f.path);
+    if (mounted) setState(() {});
+  }
+
+  // Las carpetas y Enviados, que hace falta para las sugerencias al redactar.
+  Future<void> loadRest() async {
+    try {
+      await a.loadFolders();
+    } catch (e) {
+      if (mounted) toast(context, 'Carpetas · ${failure(e)}');
     }
     if (!mounted) return;
-    try {
-      final rows = await a.list(true);
-      if (mounted) {
-        setState(() {
-          a.outbox = rows;
-          sentError = '';
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => sentError = failure(e));
-    } finally {
-      if (mounted) setState(() => syncing = false);
-    }
+    setState(() {});
+    if (current?.kind != FolderKind.sent) await load(a.sentFolder);
+  }
+
+  Future<void> refresh() async {
+    await load(current);
+    if (mounted) await loadRest();
   }
 
   Future<void> readExport() async {
@@ -453,7 +466,7 @@ class _Home extends State<Home> {
     );
     if (mounted && status != null) {
       toast(context, status);
-      refresh(sentOnly: true);
+      load(a.sentFolder);
     }
   }
 
@@ -478,11 +491,48 @@ class _Home extends State<Home> {
     }
   }
 
-  void change(int i) => setState(() {
-    page = i;
-    selected = null;
-    search.clear();
-  });
+  void change(Folder? f) {
+    setState(() {
+      current = f;
+      selected = null;
+      search.clear();
+    });
+    if (!a.demo) load(f);
+  }
+
+  // En el móvil no caben todas en la barra.
+  Future<void> pickFolder() async {
+    final f = await showModalBottomSheet<Folder>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final f in a.folders)
+              ListTile(
+                selected: f == current,
+                leading: Icon(icons[f.kind]),
+                title: Text(f.label),
+                onTap: () => Navigator.pop(ctx, f),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (f != null && mounted) change(f);
+  }
+
+  Widget sideTile(IconData icon, String label, Folder? f) => ListTile(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    selected: f == current,
+    selectedColor: const Color(0xff9aeee0),
+    textColor: Colors.white,
+    iconColor: Colors.white,
+    leading: Icon(icon),
+    title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    onTap: () => change(f),
+  );
+
   void logout() {
     ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.pushReplacement(
@@ -497,7 +547,7 @@ class _Home extends State<Home> {
       controller: search,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
-        hintText: page == 2
+        hintText: current == null
             ? 'Buscar por nombre o correo'
             : 'Buscar en la lista',
         prefixIcon: const Icon(Icons.search),
@@ -507,7 +557,8 @@ class _Home extends State<Home> {
   );
   Widget list(bool wide) {
     final term = normalize(search.text);
-    final rows = (page == 0 ? a.inbox : a.outbox)
+    final rows = a
+        .notes(current)
         .where(
           (n) => normalize(
             '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
@@ -521,7 +572,9 @@ class _Home extends State<Home> {
           child: rows.isEmpty
               ? Center(
                   child: Text(
-                    syncing ? 'Actualizando…' : 'Sin mensajes en la lista',
+                    loading.contains(current?.path)
+                        ? 'Actualizando…'
+                        : 'Sin mensajes en la lista',
                   ),
                 )
               : ListView.separated(
@@ -531,7 +584,7 @@ class _Home extends State<Home> {
                   itemBuilder: (ctx, i) {
                     final n = rows[i];
                     return ListTile(
-                      selected: identical(n, selected),
+                      selected: n.same(selected),
                       selectedTileColor: frost,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -557,7 +610,7 @@ class _Home extends State<Home> {
                               ),
                             ),
                           ),
-                          if (!n.sent && n.people.any(a.isExternal))
+                          if (!n.outgoing && n.people.any(a.isExternal))
                             const ExternalTag(),
                           Text(
                             n.shortDate,
@@ -585,7 +638,7 @@ class _Home extends State<Home> {
                             context,
                             MaterialPageRoute(
                               builder: (_) => Scaffold(
-                                appBar: AppBar(title: Text(labels[page])),
+                                appBar: AppBar(title: Text(n.folder.label)),
                                 body: SafeArea(
                                   child: reader(
                                     n,
@@ -629,7 +682,7 @@ class _Home extends State<Home> {
             SelectableText(
               p.label == p.email ? p.email : '${p.name}  ·  ${p.email}',
             ),
-            if (!n.sent && a.isExternal(p)) const ExternalTag(),
+            if (!n.outgoing && a.isExternal(p)) const ExternalTag(),
           ],
         ),
       const Divider(height: 36),
@@ -646,7 +699,7 @@ class _Home extends State<Home> {
         },
       ),
       const SizedBox(height: 24),
-      if (!n.sent && n.repliesElsewhere)
+      if (!n.outgoing && n.repliesElsewhere)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Wrap(
@@ -659,7 +712,7 @@ class _Home extends State<Home> {
             ],
           ),
         ),
-      if (!n.sent && n.replyTarget != null)
+      if (!n.outgoing && n.replyTarget != null)
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
@@ -675,7 +728,7 @@ class _Home extends State<Home> {
           ),
         ),
       // Hasta que no se ha leído no hay nada que deshacer.
-      if (!n.sent)
+      if (!n.outgoing)
         FutureBuilder<String>(
           key: ValueKey(future),
           future: future,
@@ -761,7 +814,7 @@ class _Home extends State<Home> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          labels[page],
+          current?.label ?? 'Contactos',
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
@@ -771,10 +824,10 @@ class _Home extends State<Home> {
             onPressed: preferences,
             icon: const Icon(Icons.tune),
           ),
-          if (page != 2)
+          if (current != null)
             IconButton(
               tooltip: 'Actualizar',
-              onPressed: syncing ? null : () => refresh(),
+              onPressed: loading.isNotEmpty ? null : refresh,
               icon: const Icon(Icons.refresh),
             ),
           IconButton(
@@ -787,12 +840,12 @@ class _Home extends State<Home> {
       body: SafeArea(
         child: Column(
           children: [
-            if (syncing && page != 2 || importing)
+            if (loading.contains(current?.path) || importing)
               const LinearProgressIndicator(),
-            if (sentError.isNotEmpty && page == 1)
+            if (errors[current?.path] case final error?)
               Padding(
                 padding: const EdgeInsets.all(10),
-                child: Text('Enviados · $sentError'),
+                child: Text('Sin actualizar · $error'),
               ),
             Expanded(
               child: Row(
@@ -825,20 +878,20 @@ class _Home extends State<Home> {
                             label: const Text('Redactar'),
                           ),
                           const SizedBox(height: 24),
-                          for (int i = 0; i < 3; i++)
-                            ListTile(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                          Expanded(
+                            child: Material(
+                              color: Colors.transparent,
+                              child: ListView(
+                                children: [
+                                  for (final f in a.folders)
+                                    sideTile(icons[f.kind]!, f.label, f),
+                                ],
                               ),
-                              selected: i == page,
-                              selectedColor: const Color(0xff9aeee0),
-                              textColor: Colors.white,
-                              iconColor: Colors.white,
-                              leading: Icon(icons[i]),
-                              title: Text(labels[i]),
-                              onTap: () => change(i),
                             ),
-                          const Spacer(),
+                          ),
+                          const Divider(color: Colors.white24),
+                          sideTile(Icons.people_outline, 'Contactos', null),
+                          const SizedBox(height: 10),
                           Text(
                             a.email,
                             style: const TextStyle(
@@ -849,7 +902,7 @@ class _Home extends State<Home> {
                         ],
                       ),
                     ),
-                  if (page == 2)
+                  if (current == null)
                     Expanded(child: contacts())
                   else if (wide) ...[
                     SizedBox(width: 344, child: list(true)),
@@ -886,11 +939,35 @@ class _Home extends State<Home> {
       bottomNavigationBar: desktop
           ? null
           : NavigationBar(
-              selectedIndex: page,
-              onDestinationSelected: change,
-              destinations: [
-                for (int i = 0; i < 3; i++)
-                  NavigationDestination(icon: Icon(icons[i]), label: labels[i]),
+              selectedIndex: switch (current?.kind) {
+                null => 3,
+                FolderKind.inbox => 0,
+                FolderKind.sent => 1,
+                _ => 2,
+              },
+              onDestinationSelected: (i) => switch (i) {
+                0 => change(a.folders.first),
+                1 when a.sentFolder != null => change(a.sentFolder),
+                3 => change(null),
+                _ => pickFolder(),
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.inbox_outlined),
+                  label: 'Entrada',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.send_outlined),
+                  label: 'Enviados',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.folder_outlined),
+                  label: 'Carpetas',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.people_outline),
+                  label: 'Contactos',
+                ),
               ],
             ),
     );

@@ -19,6 +19,9 @@ use std::{
     time::Duration,
 };
 
+use crate::api::{Folder, FolderKind};
+use imap::types::NameAttribute;
+
 type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
 const HOST: &str = "imap.educa.madrid.org";
 const SMTP_HOST: &str = "smtp01.educa.madrid.org";
@@ -102,28 +105,150 @@ fn login<T: Read + Write>(
         .map_err(|(e, _)| access_error(&e).into())
 }
 
-fn folder<T: Read + Write>(s: &mut imap::Session<T>, sent: bool) -> Result<String, String> {
-    if !sent {
-        return Ok("INBOX".into());
-    }
+// Nombres habituales, para los servidores que no dicen para qué sirve cada carpeta.
+const USUAL: [(FolderKind, &str, &[&str]); 5] = [
+    (
+        FolderKind::Sent,
+        "\\Sent",
+        &[
+            "sent",
+            "enviados",
+            "sent items",
+            "sent messages",
+            "elementos enviados",
+        ],
+    ),
+    (FolderKind::Drafts, "\\Drafts", &["drafts", "borradores"]),
+    (
+        FolderKind::Archive,
+        "\\Archive",
+        &["archive", "archives", "archivo", "archivos"],
+    ),
+    (
+        FolderKind::Junk,
+        "\\Junk",
+        &["junk", "spam", "correo no deseado"],
+    ),
+    (
+        FolderKind::Trash,
+        "\\Trash",
+        &[
+            "trash",
+            "papelera",
+            "deleted items",
+            "deleted messages",
+            "elementos eliminados",
+        ],
+    ),
+];
+
+// Carpetas que guardan mensajes, en el orden en que se enseñan.
+fn folders_in<T: Read + Write>(s: &mut imap::Session<T>) -> Result<Vec<Folder>, String> {
     let names = s.list(Some(""), Some("*")).map_err(|_| NETWORK)?;
-    let mut fallback = None;
-    for name in names.iter() {
-        let path = name.name();
-        if path.contains(['\r', '\n', '\0']) {
+    let mut all = vec![];
+    for item in names.iter() {
+        let path = item.name();
+        let has = |wanted: &str| {
+            item.attributes().iter().any(|a| match a {
+                NameAttribute::NoSelect => wanted == "\\Noselect",
+                NameAttribute::Custom(c) => c.eq_ignore_ascii_case(wanted),
+                _ => false,
+            })
+        };
+        if path.contains(['\r', '\n', '\0']) || has("\\Noselect") || has("\\NonExistent") {
             continue;
         }
-        if name.attributes().iter().any(|a|matches!(a,imap::types::NameAttribute::Custom(c) if c.trim_start_matches('\\').eq_ignore_ascii_case("sent"))){
-            return Ok(path.into());
-        }
-        match path.to_ascii_lowercase().as_str() {
-            "sent" | "inbox.sent" | "inbox/sent" | "enviados" | "sent items" | "sent messages" => {
-                fallback = Some(path.to_owned())
+        let kind = if path.eq_ignore_ascii_case("INBOX") {
+            FolderKind::Inbox
+        } else {
+            let known = USUAL.iter().find(|(_, attribute, _)| has(attribute));
+            known.map_or(FolderKind::Other, |(kind, ..)| *kind)
+        };
+        // Algunos servidores cuelgan todas las carpetas de INBOX: ese prefijo sobra.
+        let mut name = decode_name(path);
+        if let Some(d) = item.delimiter().filter(|d| !d.is_empty()) {
+            if name
+                .get(..5)
+                .is_some_and(|p| p.eq_ignore_ascii_case("INBOX"))
+                && name[5..].starts_with(d)
+            {
+                name.drain(..5 + d.len());
             }
-            _ => (),
+            name = name.replace(d, " / ");
+        }
+        // INBOX vale escrito de cualquier forma; así la interfaz siempre la reconoce.
+        let path = if kind == FolderKind::Inbox { "INBOX" } else { path };
+        all.push(Folder {
+            path: path.into(),
+            name,
+            kind,
+        });
+    }
+    for (kind, _, usual) in USUAL {
+        if all.iter().any(|f| f.kind == kind) {
+            continue;
+        }
+        let same = |f: &&mut Folder| {
+            f.kind == FolderKind::Other && usual.contains(&f.name.to_lowercase().as_str())
+        };
+        if let Some(f) = all.iter_mut().find(same) {
+            f.kind = kind;
         }
     }
-    fallback.ok_or("No se ha identificado la carpeta de enviados.".into())
+    all.sort_by_cached_key(|f| (f.kind, f.name.to_lowercase()));
+    Ok(all)
+}
+
+pub fn folders(user: &str, password: &str) -> Result<Vec<Folder>, String> {
+    let mut s = connect(user, password)?;
+    let all = folders_in(&mut s)?;
+    let _ = s.logout();
+    Ok(all)
+}
+
+// IMAP escribe las tildes de las carpetas en UTF-7 modificado (RFC 3501, 5.1.3).
+// Si el nombre está mal codificado se enseña tal cual.
+fn decode_name(path: &str) -> String {
+    let mut out = String::new();
+    let mut rest = path;
+    while let Some((before, after)) = rest.split_once('&') {
+        out.push_str(before);
+        let Some((code, tail)) = after.split_once('-') else {
+            return path.into();
+        };
+        if code.is_empty() {
+            out.push('&');
+        } else if let Some(text) = decode_utf16(code) {
+            out.push_str(&text);
+        } else {
+            return path.into();
+        }
+        rest = tail;
+    }
+    out + rest
+}
+
+// Base64 con `,` en lugar de `/` y sin relleno, que contiene UTF-16.
+fn decode_utf16(code: &str) -> Option<String> {
+    let (mut bits, mut len, mut units) = (0u32, 0, vec![]);
+    for b in code.bytes() {
+        let value = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b',' => 63,
+            _ => return None,
+        };
+        bits = (bits << 6) | u32::from(value);
+        len += 6;
+        if len >= 16 {
+            len -= 16;
+            units.push((bits >> len) as u16);
+            bits &= (1 << len) - 1;
+        }
+    }
+    String::from_utf16(&units).ok()
 }
 
 // Personas de esas cabeceras, sin las direcciones mal escritas.
@@ -179,9 +304,9 @@ fn new_message_id() -> String {
     format!("<{:016x}{:016x}@educa.madrid.org>", random(), random())
 }
 
-fn summary(raw: &[u8], uid: u32, seen: bool, sent: bool) -> Option<Value> {
+fn summary(raw: &[u8], uid: u32, seen: bool, outgoing: bool) -> Option<Value> {
     let (headers, _) = mailparse::parse_headers(raw).ok()?;
-    let shown: &[&str] = if sent { &["To", "Cc"] } else { &["From"] };
+    let shown: &[&str] = if outgoing { &["To", "Cc"] } else { &["From"] };
     let timestamp = headers
         .get_first_value("Date")
         .and_then(|d| mailparse::dateparse(&d).ok())
@@ -193,15 +318,25 @@ fn summary(raw: &[u8], uid: u32, seen: bool, sent: bool) -> Option<Value> {
     )
 }
 
-pub fn list(user: &str, password: &str, sent: bool) -> Result<String, String> {
+// `outgoing`: carpeta con mensajes propios, donde interesa a quién van y no de quién son.
+pub fn list(user: &str, password: &str, folder: &str, outgoing: bool) -> Result<String, String> {
     let mut s = connect(user, password)?;
-    let path = folder(&mut s, sent)?;
-    let info = s.examine(path).map_err(|_| NETWORK)?;
+    let items = list_in(&mut s, folder, outgoing)?;
+    let _ = s.logout();
+    Ok(items)
+}
+
+fn list_in<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    folder: &str,
+    outgoing: bool,
+) -> Result<String, String> {
+    let info = s.examine(folder).map_err(|_| NETWORK)?;
     let validity = info.uid_validity.ok_or(CHANGED)?;
     let n = info.exists;
     let mut items = vec![];
     if n > 0 {
-        let first = n.saturating_sub(if sent { 99 } else { 49 }).max(1);
+        let first = n.saturating_sub(if outgoing { 99 } else { 49 }).max(1);
         let rows = s
             .fetch(format!("{first}:{n}"), HEADERS)
             .map_err(|_| NETWORK)?;
@@ -211,7 +346,7 @@ pub fn list(user: &str, password: &str, sent: bool) -> Result<String, String> {
                     data,
                     uid,
                     row.flags().contains(&imap::types::Flag::Seen),
-                    sent,
+                    outgoing,
                 ) {
                     items.push(item)
                 }
@@ -221,7 +356,6 @@ pub fn list(user: &str, password: &str, sent: bool) -> Result<String, String> {
             return Err("No se pudieron leer las cabeceras.".into());
         }
     }
-    let _ = s.logout();
     Ok(json!({"validity":validity,"items":items}).to_string())
 }
 
@@ -270,12 +404,12 @@ fn plain(m: &ParsedMail<'_>) -> Option<String> {
 pub fn read(
     user: &str,
     password: &str,
-    sent: bool,
+    folder: &str,
     uid: u32,
     validity: u32,
 ) -> Result<String, String> {
     let mut s = connect(user, password)?;
-    let text = read_in(&mut s, sent, uid, validity)?;
+    let text = read_in(&mut s, folder, uid, validity)?;
     let _ = s.logout();
     Ok(text)
 }
@@ -283,12 +417,11 @@ pub fn read(
 // Abre la carpeta con permiso de escritura y comprueba que el mensaje sigue siendo el mismo.
 fn open<T: Read + Write>(
     s: &mut imap::Session<T>,
-    sent: bool,
+    folder: &str,
     uid: u32,
     validity: u32,
 ) -> Result<(), String> {
-    let path = folder(s, sent)?;
-    if s.select(path).map_err(|_| NETWORK)?.uid_validity != Some(validity) || uid == 0 {
+    if s.select(folder).map_err(|_| NETWORK)?.uid_validity != Some(validity) || uid == 0 {
         return Err(CHANGED.into());
     }
     Ok(())
@@ -296,11 +429,11 @@ fn open<T: Read + Write>(
 
 fn read_in<T: Read + Write>(
     s: &mut imap::Session<T>,
-    sent: bool,
+    folder: &str,
     uid: u32,
     validity: u32,
 ) -> Result<String, String> {
-    open(s, sent, uid, validity)?;
+    open(s, folder, uid, validity)?;
     let rows = s
         .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
         .map_err(|_| NETWORK)?;
@@ -328,20 +461,26 @@ fn read_in<T: Read + Write>(
     Ok(text)
 }
 
-// Solo tiene sentido en la bandeja de entrada.
-pub fn mark_unread(user: &str, password: &str, uid: u32, validity: u32) -> Result<(), String> {
+pub fn mark_unread(
+    user: &str,
+    password: &str,
+    folder: &str,
+    uid: u32,
+    validity: u32,
+) -> Result<(), String> {
     let mut s = connect(user, password)?;
-    mark_unread_in(&mut s, uid, validity)?;
+    mark_unread_in(&mut s, folder, uid, validity)?;
     let _ = s.logout();
     Ok(())
 }
 
 fn mark_unread_in<T: Read + Write>(
     s: &mut imap::Session<T>,
+    folder: &str,
     uid: u32,
     validity: u32,
 ) -> Result<(), String> {
-    open(s, false, uid, validity)?;
+    open(s, folder, uid, validity)?;
     s.uid_store(uid.to_string(), "-FLAGS.SILENT (\\Seen)")
         .map_err(|_| "No se ha podido marcar como no leído. Inténtalo de nuevo.")?;
     Ok(())
@@ -442,8 +581,10 @@ pub fn send(
     let Ok(mut s) = connect(user, password) else {
         return Ok(false);
     };
-    let saved = folder(&mut s, true).is_ok_and(|name| {
-        s.append_with_flags(name, message.formatted(), &[imap::types::Flag::Seen])
+    let all = folders_in(&mut s).unwrap_or_default();
+    let sent = all.iter().find(|f| f.kind == FolderKind::Sent);
+    let saved = sent.is_some_and(|f| {
+        s.append_with_flags(&f.path, message.formatted(), &[imap::types::Flag::Seen])
             .is_ok()
     });
     let _ = s.logout();
@@ -634,6 +775,13 @@ mod tests {
             let (tag, order) = line.split_once(' ')?;
             let data = if order.starts_with("SELECT") || order.starts_with("EXAMINE") {
                 "* 1 EXISTS\r\n* OK [UIDVALIDITY 7] bien\r\n".into()
+            } else if order.starts_with("LIST") {
+                mail.into()
+            } else if order.contains("HEADER.FIELDS") {
+                format!(
+                    "* 1 FETCH (UID 5 FLAGS () BODY[HEADER.FIELDS (SUBJECT)] {{{}}}\r\n{mail})\r\n",
+                    mail.len()
+                )
             } else if order.contains("RFC822.SIZE") {
                 format!("* 1 FETCH (UID 5 RFC822.SIZE {})\r\n", mail.len())
             } else if order.contains("BODY.PEEK[]") {
@@ -650,10 +798,72 @@ mod tests {
         let orders = task.join().unwrap();
         (result, orders)
     }
+    fn carpetas(list: &'static str) -> Vec<(String, String, FolderKind)> {
+        let (all, _) = buzon(list, folders_in);
+        let all = all.unwrap().into_iter();
+        all.map(|f| (f.path, f.name, f.kind)).collect()
+    }
+    fn carpeta(path: &str, name: &str, kind: FolderKind) -> (String, String, FolderKind) {
+        (path.into(), name.into(), kind)
+    }
+    #[test]
+    fn las_carpetas_se_reconocen_por_su_uso() {
+        use FolderKind::*;
+        // El servidor manda: aquí «Enviados» es una carpeta cualquiera.
+        let list = "* LIST (\\HasNoChildren \\Trash) \"/\" \"Basura\"\r\n* LIST () \"/\" \"Enviados\"\r\n* LIST (\\Sent) \"/\" \"Salida\"\r\n* LIST (\\Noselect) \"/\" \"Cursos\"\r\n* LIST () \"/\" \"Cursos/2.&AKo- ESO\"\r\n* LIST () \"/\" \"INBOX\"\r\n";
+        assert_eq!(
+            carpetas(list),
+            [
+                carpeta("INBOX", "INBOX", Inbox),
+                carpeta("Salida", "Salida", Sent),
+                carpeta("Cursos/2.&AKo- ESO", "Cursos / 2.ª ESO", Other),
+                carpeta("Enviados", "Enviados", Other),
+                carpeta("Basura", "Basura", Trash),
+            ]
+        );
+    }
+    #[test]
+    fn sin_ayuda_del_servidor_se_reconocen_por_el_nombre() {
+        use FolderKind::*;
+        let list = "* LIST () \".\" \"INBOX\"\r\n* LIST () \".\" \"INBOX.Papelera\"\r\n* LIST () \".\" \"INBOX.Archivo\"\r\n* LIST () \".\" \"INBOX.Sent\"\r\n* LIST () \".\" \"INBOX.Curso.Archivo\"\r\n";
+        assert_eq!(
+            carpetas(list),
+            [
+                carpeta("INBOX", "INBOX", Inbox),
+                carpeta("INBOX.Sent", "Sent", Sent),
+                carpeta("INBOX.Archivo", "Archivo", Archive),
+                carpeta("INBOX.Curso.Archivo", "Curso / Archivo", Other),
+                carpeta("INBOX.Papelera", "Papelera", Trash),
+            ]
+        );
+    }
+    #[test]
+    fn nombres_con_tildes_y_mal_codificados() {
+        assert_eq!(
+            decode_name("Programaci&APM-n &- actas"),
+            "Programación & actas"
+        );
+        assert_eq!(decode_name("&ZeVnLIqe-"), "日本語");
+        for wrong in ["&sin cerrar", "&*-", "&2D0-"] {
+            assert_eq!(decode_name(wrong), wrong);
+        }
+    }
+    #[test]
+    fn cada_carpeta_se_abre_por_su_ruta() {
+        let (items, orders) = buzon(TEXTO, |s| list_in(s, "Cursos/2.&AKo- ESO", false));
+        assert!(items.unwrap().contains("\"uid\":5"));
+        assert!(
+            orders[1].ends_with("EXAMINE \"Cursos/2.&AKo- ESO\""),
+            "{orders:?}"
+        );
+        let (text, orders) = buzon(TEXTO, |s| read_in(s, "Papelera", 5, 7));
+        assert!(text.is_ok());
+        assert!(orders[1].ends_with("SELECT \"Papelera\""), "{orders:?}");
+    }
     const TEXTO: &str = "Subject: x\r\n\r\nHola\r\n";
     #[test]
     fn abrir_un_mensaje_lo_marca_como_leido() {
-        let (text, orders) = buzon(TEXTO, |s| read_in(s, false, 5, 7));
+        let (text, orders) = buzon(TEXTO, |s| read_in(s, "INBOX", 5, 7));
         assert_eq!(text.unwrap().trim(), "Hola");
         assert!(orders.iter().any(|o| o.contains("SELECT")), "{orders:?}");
         assert!(
@@ -665,7 +875,7 @@ mod tests {
     }
     #[test]
     fn se_puede_volver_a_marcar_como_no_leido() {
-        let (result, orders) = buzon(TEXTO, |s| mark_unread_in(s, 5, 7));
+        let (result, orders) = buzon(TEXTO, |s| mark_unread_in(s, "INBOX", 5, 7));
         assert_eq!(result, Ok(()));
         assert!(
             orders
@@ -673,7 +883,7 @@ mod tests {
                 .any(|o| o.ends_with("UID STORE 5 -FLAGS.SILENT (\\Seen)")),
             "{orders:?}"
         );
-        let (result, orders) = buzon(TEXTO, |s| mark_unread_in(s, 5, 8));
+        let (result, orders) = buzon(TEXTO, |s| mark_unread_in(s, "INBOX", 5, 8));
         assert_eq!(result, Err(CHANGED.into()));
         assert!(!orders.iter().any(|o| o.contains("STORE")), "{orders:?}");
     }
@@ -681,7 +891,7 @@ mod tests {
     fn lo_que_no_se_ha_podido_leer_sigue_sin_leer() {
         let image = "Content-Type: text/html\r\n\r\n<img src='x'>\r\n";
         for (mail, validity) in [(image, 7), (TEXTO, 8)] {
-            let (text, orders) = buzon(mail, |s| read_in(s, false, 5, validity));
+            let (text, orders) = buzon(mail, |s| read_in(s, "INBOX", 5, validity));
             assert!(text.is_err());
             assert!(!orders.iter().any(|o| o.contains("STORE")), "{orders:?}");
         }

@@ -26,11 +26,11 @@ void main() {
     t.view.physicalSize = const Size(1250, 810);
     addTearDown(t.view.reset);
     final a = _Spy();
-    a.inbox = [
+    a.mail[inboxFolder.path] = [
       Note(
         1,
         1,
-        false,
+        inboxFolder,
         true,
         'Claustro',
         DateTime.now(),

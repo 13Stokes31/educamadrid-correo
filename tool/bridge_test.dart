@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:buzon/src/rust/api.dart';
 import 'package:buzon/src/rust/frb_generated.dart';
@@ -12,7 +13,7 @@ Future<void> main() async {
     ),
   );
   try {
-    await mailbox(user: '', password: '', sent: false);
+    await mailbox(user: '', password: '', folder: 'INBOX', outgoing: false);
     throw StateError('La validación no ha rechazado la entrada.');
   } catch (e) {
     if (!e.toString().contains('Comprueba el usuario')) rethrow;

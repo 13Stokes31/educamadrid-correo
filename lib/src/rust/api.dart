@@ -7,26 +7,35 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `cmp`, `eq`, `fmt`, `partial_cmp`
+
+Future<List<Folder>> folders({
+  required String user,
+  required String password,
+}) => RustLib.instance.api.crateApiFolders(user: user, password: password);
+
 Future<String> mailbox({
   required String user,
   required String password,
-  required bool sent,
+  required String folder,
+  required bool outgoing,
 }) => RustLib.instance.api.crateApiMailbox(
   user: user,
   password: password,
-  sent: sent,
+  folder: folder,
+  outgoing: outgoing,
 );
 
 Future<String> readMessage({
   required String user,
   required String password,
-  required bool sent,
+  required String folder,
   required int uid,
   required int validity,
 }) => RustLib.instance.api.crateApiReadMessage(
   user: user,
   password: password,
-  sent: sent,
+  folder: folder,
   uid: uid,
   validity: validity,
 );
@@ -34,11 +43,13 @@ Future<String> readMessage({
 Future<void> markUnread({
   required String user,
   required String password,
+  required String folder,
   required int uid,
   required int validity,
 }) => RustLib.instance.api.crateApiMarkUnread(
   user: user,
   password: password,
+  folder: folder,
   uid: uid,
   validity: validity,
 );
@@ -58,3 +69,27 @@ Future<bool> sendMessage({
   body: body,
   thread: thread,
 );
+
+/// `path` es el nombre en el servidor y `name`, el que se puede leer.
+class Folder {
+  final String path;
+  final String name;
+  final FolderKind kind;
+
+  const Folder({required this.path, required this.name, required this.kind});
+
+  @override
+  int get hashCode => path.hashCode ^ name.hashCode ^ kind.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Folder &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          name == other.name &&
+          kind == other.kind;
+}
+
+/// Para qué sirve cada carpeta, en el orden en que se enseñan.
+enum FolderKind { inbox, sent, drafts, archive, other, junk, trash }

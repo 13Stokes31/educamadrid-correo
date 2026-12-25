@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => -1621908867;
+  int get rustContentHash => 1341046399;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -79,15 +79,22 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<List<Folder>> crateApiFolders({
+    required String user,
+    required String password,
+  });
+
   Future<String> crateApiMailbox({
     required String user,
     required String password,
-    required bool sent,
+    required String folder,
+    required bool outgoing,
   });
 
   Future<void> crateApiMarkUnread({
     required String user,
     required String password,
+    required String folder,
     required int uid,
     required int validity,
   });
@@ -95,7 +102,7 @@ abstract class RustLibApi extends BaseApi {
   Future<String> crateApiReadMessage({
     required String user,
     required String password,
-    required bool sent,
+    required String folder,
     required int uid,
     required int validity,
   });
@@ -119,10 +126,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<String> crateApiMailbox({
+  Future<List<Folder>> crateApiFolders({
     required String user,
     required String password,
-    required bool sent,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -130,7 +136,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(user, serializer);
           sse_encode_String(password, serializer);
-          sse_encode_bool(sent, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -139,27 +144,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
+          decodeSuccessData: sse_decode_list_folder,
           decodeErrorData: sse_decode_String,
         ),
-        constMeta: kCrateApiMailboxConstMeta,
-        argValues: [user, password, sent],
+        constMeta: kCrateApiFoldersConstMeta,
+        argValues: [user, password],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMailboxConstMeta => const TaskConstMeta(
-    debugName: "mailbox",
-    argNames: ["user", "password", "sent"],
-  );
+  TaskConstMeta get kCrateApiFoldersConstMeta =>
+      const TaskConstMeta(debugName: "folders", argNames: ["user", "password"]);
 
   @override
-  Future<void> crateApiMarkUnread({
+  Future<String> crateApiMailbox({
     required String user,
     required String password,
-    required int uid,
-    required int validity,
+    required String folder,
+    required bool outgoing,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -167,8 +170,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(user, serializer);
           sse_encode_String(password, serializer);
-          sse_encode_u_32(uid, serializer);
-          sse_encode_u_32(validity, serializer);
+          sse_encode_String(folder, serializer);
+          sse_encode_bool(outgoing, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -177,26 +180,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_String,
         ),
-        constMeta: kCrateApiMarkUnreadConstMeta,
-        argValues: [user, password, uid, validity],
+        constMeta: kCrateApiMailboxConstMeta,
+        argValues: [user, password, folder, outgoing],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMarkUnreadConstMeta => const TaskConstMeta(
-    debugName: "mark_unread",
-    argNames: ["user", "password", "uid", "validity"],
+  TaskConstMeta get kCrateApiMailboxConstMeta => const TaskConstMeta(
+    debugName: "mailbox",
+    argNames: ["user", "password", "folder", "outgoing"],
   );
 
   @override
-  Future<String> crateApiReadMessage({
+  Future<void> crateApiMarkUnread({
     required String user,
     required String password,
-    required bool sent,
+    required String folder,
     required int uid,
     required int validity,
   }) {
@@ -206,7 +209,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(user, serializer);
           sse_encode_String(password, serializer);
-          sse_encode_bool(sent, serializer);
+          sse_encode_String(folder, serializer);
           sse_encode_u_32(uid, serializer);
           sse_encode_u_32(validity, serializer);
           pdeCallFfi(
@@ -217,11 +220,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiMarkUnreadConstMeta,
+        argValues: [user, password, folder, uid, validity],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMarkUnreadConstMeta => const TaskConstMeta(
+    debugName: "mark_unread",
+    argNames: ["user", "password", "folder", "uid", "validity"],
+  );
+
+  @override
+  Future<String> crateApiReadMessage({
+    required String user,
+    required String password,
+    required String folder,
+    required int uid,
+    required int validity,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(user, serializer);
+          sse_encode_String(password, serializer);
+          sse_encode_String(folder, serializer);
+          sse_encode_u_32(uid, serializer);
+          sse_encode_u_32(validity, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReadMessageConstMeta,
-        argValues: [user, password, sent, uid, validity],
+        argValues: [user, password, folder, uid, validity],
         apiImpl: this,
       ),
     );
@@ -229,7 +272,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiReadMessageConstMeta => const TaskConstMeta(
     debugName: "read_message",
-    argNames: ["user", "password", "sent", "uid", "validity"],
+    argNames: ["user", "password", "folder", "uid", "validity"],
   );
 
   @override
@@ -254,7 +297,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -284,6 +327,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  Folder dco_decode_folder(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return Folder(
+      path: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      kind: dco_decode_folder_kind(arr[2]),
+    );
+  }
+
+  @protected
+  FolderKind dco_decode_folder_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return FolderKind.values[raw as int];
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  List<Folder> dco_decode_list_folder(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_folder).toList();
   }
 
   @protected
@@ -324,6 +398,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Folder sse_decode_folder(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_kind = sse_decode_folder_kind(deserializer);
+    return Folder(path: var_path, name: var_name, kind: var_kind);
+  }
+
+  @protected
+  FolderKind sse_decode_folder_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return FolderKind.values[inner];
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  List<Folder> sse_decode_list_folder(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Folder>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_folder(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -348,12 +456,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
-  }
-
-  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
@@ -363,6 +465,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_folder(Folder self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_folder_kind(self.kind, serializer);
+  }
+
+  @protected
+  void sse_encode_folder_kind(FolderKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_list_folder(List<Folder> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_folder(item, serializer);
+    }
   }
 
   @protected
@@ -390,11 +521,5 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-  }
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
   }
 }
