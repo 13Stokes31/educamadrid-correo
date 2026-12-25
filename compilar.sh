@@ -11,7 +11,7 @@ case "${1:-linux}" in
   android)
     # Requiere el SDK y NDK de Android ya configurados, y cargo-ndk.
     rustup target add aarch64-linux-android
-    (cd rust && cargo ndk -t arm64-v8a -p 24 -o ../android/app/src/main/jniLibs build --locked --release)
+    (cd rust && cargo ndk -t arm64-v8a --platform 24 -o ../android/app/src/main/jniLibs build --locked --release)
     flutter build apk --release --target-platform android-arm64 --no-pub
     echo "APK de pruebas con firma local en build/app/outputs/flutter-apk/app-release.apk"
     ;;
