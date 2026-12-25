@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
@@ -248,9 +249,14 @@ class _Home extends State<Home> {
   List<Person> book = const [];
   final search = TextEditingController();
   bool importing = false, suggestRecent = true;
-  // Carpetas que se están actualizando y el último error de cada una.
-  final loading = <String>{};
+  // Carpetas que se están actualizando, y si se enseña el progreso.
+  final loading = <String, bool>{};
+  // Último error de cada carpeta.
   final errors = <String, String>{};
+  // Actualización automática: cada tres minutos y al volver a la ventana, salvo que
+  // se acabe de actualizar.
+  Timer? every, recent;
+  bool denied = false;
   static const store = FlutterSecureStorage();
   // Do not mix older merged address books with full snapshots.
   String get key => 'buzon.web.v2.${a.user}';
@@ -260,7 +266,11 @@ class _Home extends State<Home> {
   @override
   void initState() {
     super.initState();
+    every = Timer.periodic(const Duration(minutes: 3), (_) => autoRefresh());
     lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!(recent?.isActive ?? false)) autoRefresh();
+      },
       onExitRequested: () async {
         attachmentFiles.clear();
         return AppExitResponse.exit;
@@ -282,6 +292,8 @@ class _Home extends State<Home> {
 
   @override
   void dispose() {
+    every?.cancel();
+    recent?.cancel();
     lifecycle.dispose();
     attachmentFiles.clear();
     search.dispose();
@@ -354,17 +366,35 @@ class _Home extends State<Home> {
     }
   }
 
-  Future<void> load(Folder? f) async {
-    if (f == null || !loading.add(f.path)) return;
-    setState(() {});
+  Future<void> load(Folder? f, {bool quiet = false}) async {
+    if (f == null) return;
+    final running = loading.containsKey(f.path);
+    if (!running || !quiet) setState(() => loading[f.path] = !quiet);
+    if (running) return;
     try {
       await a.refresh(f);
       errors.remove(f.path);
+      denied = false;
     } catch (e) {
-      errors[f.path] = failure(e);
+      final error = errors[f.path] = failure(e);
+      denied = error.contains(deniedText);
     }
     loading.remove(f.path);
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    recent?.cancel();
+    recent = Timer(const Duration(seconds: 30), () {});
+    setState(() {});
+  }
+
+  void autoRefresh() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    // Repetir una contraseña rechazada podría bloquear la cuenta.
+    if (a.demo || denied || loading.isNotEmpty) return;
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      return;
+    }
+    load(current, quiet: true);
   }
 
   // Las carpetas y Enviados, que hace falta para las sugerencias al redactar.
@@ -583,7 +613,7 @@ class _Home extends State<Home> {
           child: rows.isEmpty
               ? Center(
                   child: Text(
-                    loading.contains(current?.path)
+                    (loading[current?.path] ?? false)
                         ? 'Actualizando…'
                         : 'Sin mensajes en la lista',
                   ),
@@ -851,7 +881,7 @@ class _Home extends State<Home> {
           if (current != null)
             IconButton(
               tooltip: 'Actualizar',
-              onPressed: loading.isNotEmpty ? null : refresh,
+              onPressed: loading.containsValue(true) ? null : refresh,
               icon: const Icon(Icons.refresh),
             ),
           IconButton(
@@ -864,7 +894,7 @@ class _Home extends State<Home> {
       body: SafeArea(
         child: Column(
           children: [
-            if (loading.contains(current?.path) || importing)
+            if ((loading[current?.path] ?? false) || importing)
               const LinearProgressIndicator(),
             if (errors[current?.path] case final error?)
               Padding(

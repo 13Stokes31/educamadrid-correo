@@ -832,7 +832,9 @@ mod tests {
     #[test]
     fn el_fallo_al_entrar_dice_su_causa() {
         assert_eq!(entrar(Some("OK dentro"), 0), "");
-        assert!(entrar(Some("NO [AUTHENTICATIONFAILED] no"), 0).contains("contraseña"));
+        // La interfaz busca este texto (`deniedText`) para dejar de intentarlo.
+        assert!(entrar(Some("NO [AUTHENTICATIONFAILED] no"), 0)
+            .contains("ha rechazado el usuario o la contraseña"));
         for (error, expected) in [
             (entrar(None, 0), "cortado"),
             (entrar(None, 600), "tarda"),

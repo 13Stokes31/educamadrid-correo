@@ -10,6 +10,9 @@ import 'contacts.dart';
 
 export 'src/rust/api.dart' show Attachment, Content, Folder, FolderKind;
 
+// Parte fija del aviso de `DENIED` en rust/src/mail.rs, que lo comprueba en sus pruebas.
+const deniedText = 'ha rechazado el usuario o la contraseña';
+
 const inboxFolder = Folder(
   path: 'INBOX',
   name: 'Entrada',
@@ -124,12 +127,22 @@ class Account {
     ];
   }
 
+  // Cuenta los cambios hechos aquí, para no pisarlos con una lista anterior a ellos.
+  int _changes = 0;
+
   Future<void> refresh(Folder f) async {
     if (demo) return;
-    mail[f.path] = await _list(f);
+    for (var tries = 0; tries < 3; tries++) {
+      final before = _changes;
+      final rows = await list(f);
+      if (before == _changes) {
+        mail[f.path] = rows;
+        return;
+      }
+    }
   }
 
-  Future<List<Note>> _list(Folder f) async {
+  Future<List<Note>> list(Folder f) async {
     await start();
     final data = jsonDecode(
       await rust.mailbox(
@@ -169,12 +182,12 @@ class Account {
             uid: n.uid,
             validity: n.validity,
           );
-    _setSeen(n, true);
+    setSeen(n, true);
     return content;
   }
 
   Future<void> markUnread(Note n) async {
-    _setSeen(n, false);
+    setSeen(n, false);
     if (demo) return;
     try {
       await rust.markUnread(
@@ -184,14 +197,17 @@ class Account {
         uid: n.uid,
         validity: n.validity,
       );
+      // El servidor acaba de cambiar: una lista pedida antes ya no vale.
+      _changes++;
     } catch (_) {
-      _setSeen(n, true);
+      setSeen(n, true);
       rethrow;
     }
   }
 
   // Al actualizar llegan objetos nuevos: se cambian también los de la lista.
-  void _setSeen(Note n, bool seen) {
+  void setSeen(Note n, bool seen) {
+    _changes++;
     n.seen = seen;
     for (final m in notes(n.folder).where(n.same)) {
       m.seen = seen;

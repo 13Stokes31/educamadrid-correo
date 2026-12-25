@@ -58,7 +58,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 
 - [x] Ver todas las carpetas, incluidas Archivo y Papelera.
 - [x] Adjuntos recibidos: ver, abrir y guardar. Enviarlos sigue pendiente, en la lista de arriba.
-- [ ] Que la lista se actualice sola: hoy, lo que se marca en la web no cambia hasta pulsar Actualizar.
+- [x] Que la lista se actualice sola. Que los cambios lleguen al momento exige la sesión persistente de la fase 3.
 - [ ] Ver los contactos sin tener que exportar el VCF a mano.
 
 ## Fase 5. Diseño definitivo
