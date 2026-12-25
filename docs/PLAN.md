@@ -49,7 +49,12 @@ Prueba desechable, en una rama aparte.
 - [ ] Bandeja de salida, con unos segundos para deshacer el envío.
 - [x] Responder a todos.
 - [ ] Reenviar.
-- [ ] Correos programados (pedido por el autor el 25-12-2026).
+- [ ] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid. Lo que se sabe:
+  - La web es Roundcube 1.7.3 y usa el complemento `xemail_schedule`. Envía el servidor, así que Buzón puede estar cerrado.
+  - Los programados no se ven por IMAP. Para verlos: `xemail_schedule_get_scheduled_message_list`. Para borrarlos: `xemail_schedule_delete_scheduled_message`, con `message_id`.
+  - Se programan al enviar desde la web. Los campos son `#xschedule-select` (`0` ahora, `X` a una hora concreta) y `#xschedule-time` (fecha en UTC). Falta saber su `name`, que solo sale en la página de redactar, con la sesión iniciada.
+  - Límites: 2048 caracteres entre Para, CC y CCO, días bloqueados que publica la propia web (`xemail_schedule_blocked_dates`) y posibles fallos con adjuntos muy grandes.
+  - Usa la misma entrada que los contactos: primero hay que comprobar esa con una cuenta real.
 - [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
 - [ ] Buscar en todo el correo.
 - [ ] Notificaciones en Linux.
