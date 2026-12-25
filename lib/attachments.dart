@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
 import 'src/rust/api.dart' show Attachment;
@@ -16,7 +17,7 @@ const _documents = {
 extension AttachmentInfo on Attachment {
   bool get damaged => data.isEmpty;
   bool get canOpen =>
-      Platform.isLinux &&
+      (Platform.isLinux || Platform.isAndroid) &&
       !damaged &&
       name.contains('.') &&
       _documents.contains(name.split('.').last.toLowerCase());
@@ -39,9 +40,18 @@ class AttachmentFiles {
   Future<void> Function(String path) launch = (path) =>
       Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
 
+  // En Android lo hace MainActivity.kt, que también tiene su propia carpeta temporal.
+  static const _android = MethodChannel('buzon/adjuntos');
+  Future<bool> saveOnAndroid(Attachment a) async =>
+      await _android.invokeMethod('guardar', {'name': a.name, 'data': a.data});
+
   Directory? _dir;
 
   Future<void> open(Attachment a) async {
+    if (Platform.isAndroid) {
+      await _android.invokeMethod('abrir', {'name': a.name, 'data': a.data});
+      return;
+    }
     final dir = _dir ??= await Directory.systemTemp.createTemp('buzon-');
     final file = File('${(await dir.createTemp()).path}/${a.name}');
     await file.writeAsBytes(a.data);
@@ -51,6 +61,7 @@ class AttachmentFiles {
   }
 
   void clear() {
+    if (Platform.isAndroid) _android.invokeMethod('limpiar').ignore();
     try {
       _dir?.deleteSync(recursive: true);
     } on FileSystemException {
@@ -77,6 +88,11 @@ class AttachmentList extends StatelessWidget {
 
   Future<void> _save(BuildContext context, Attachment a) async {
     try {
+      // Allí el propio diálogo evita pisar otro archivo: le cambia el nombre al nuevo.
+      if (Platform.isAndroid) {
+        if (await attachmentFiles.saveOnAndroid(a)) notify('Adjunto guardado.');
+        return;
+      }
       final path = await attachmentFiles.askPath(a.name);
       if (path == null || !context.mounted) return;
       if (File(path).existsSync()) {
@@ -141,8 +157,7 @@ class AttachmentList extends StatelessWidget {
                   onPressed: () => _open(a),
                   child: const Text('Abrir'),
                 ),
-              // En Android no hay diálogo para elegir dónde guardar.
-              if (!a.damaged && !Platform.isAndroid)
+              if (!a.damaged)
                 TextButton(
                   onPressed: () => _save(context, a),
                   child: const Text('Guardar'),

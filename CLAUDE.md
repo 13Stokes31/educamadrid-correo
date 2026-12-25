@@ -2,7 +2,7 @@
 
 Cliente de correo independiente para EducaMadrid. Interfaz en Flutter y motor en Rust, unidos con flutter_rust_bridge 2.12.0. Nombre provisional. Interfaz y comentarios en español.
 
-Plataformas, por orden: Linux (Arch con KDE Plasma), Android y Windows.
+Plataformas, por orden: Linux (Arch con KDE Plasma), Android y Windows. Buzón debe funcionar de forma idéntica en Linux y Android: cada cambio de interfaz o de archivos se comprueba también en el emulador.
 
 Responde siempre en español, de forma concisa y directa. El autor está aprendiendo a programar: explica en una o dos frases el porqué de cada cambio.
 
@@ -53,7 +53,7 @@ flutter test
 - `lib/main.dart`: toda la interfaz. Pendiente de dividir (ver PLAN, fase 3).
 - `lib/theme.dart`: colores, letra y formas del diseño. Es el único sitio donde se escriben colores.
 - `lib/stamp.dart`: sello, franja y nombre de la aplicación.
-- `lib/attachments.dart`: abrir y guardar adjuntos.
+- `lib/attachments.dart`: abrir y guardar adjuntos. En Android lo hace `MainActivity.kt`.
 - `lib/service.dart`: cuenta, demo y llamadas al motor.
 - `lib/contacts.dart`: lectura del VCF, búsqueda y sugerencias.
 - `rust/src/api.rs`: funciones expuestas a Dart.

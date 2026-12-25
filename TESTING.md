@@ -48,3 +48,11 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Recordar.** Con la casilla marcada, cerrar la ventana y volver a abrir Buzón entra sin pedir la contraseña, con las dos cuentas.
 - [ ] **Recordar.** Tras **Cerrar sesión** en una cuenta, al volver a abrir Buzón esa cuenta ya no está.
 - [ ] **Recordar.** Sin marcar la casilla, al volver a abrir Buzón se pide la contraseña.
+
+## En el móvil Android
+
+- [x] **Demo (emulador, Android 16).** Dos cuentas, carpetas, modo oscuro, aviso al descartar con el botón Atrás, abrir y guardar un adjunto, importar contactos y recordar las cuentas.
+- [ ] En un móvil real: entrar con la cuenta, leer y recibir un mensaje.
+- [ ] Mover un mensaje a Archivo y salir enseguida de Buzón: en la web aparece movido.
+- [ ] Abrir un PDF y una foto adjuntos, y guardar uno.
+- [ ] Con **Recordar en este equipo**, cerrar Buzón del todo y volver a abrirlo: entra sin pedir la contraseña.

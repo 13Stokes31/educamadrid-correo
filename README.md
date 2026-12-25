@@ -35,7 +35,7 @@ Pulsa tu sello, arriba a la derecha, y elige **Añadir cuenta**. Todas tienen qu
 
 Al entrar puedes marcar **Recordar en este equipo**. Viene desmarcada: sin ella, la contraseña solo está en memoria hasta que cierras Buzón.
 
-- Se guarda en el almacén seguro del sistema (KWallet en KDE), solo cuando el servidor la ha aceptado. La próxima vez Buzón se abre directamente con las cuentas guardadas.
+- Se guarda en el almacén seguro del sistema (KWallet en KDE, el almacén de claves en Android), solo cuando el servidor la ha aceptado. La próxima vez Buzón se abre directamente con las cuentas guardadas.
 - **Cerrar sesión** la borra del almacén. Cerrar la ventana no.
 - Si cambias la contraseña en EducaMadrid, Buzón avisará de que el servidor la rechaza: cierra la sesión y vuelve a entrar con la nueva.
 - Quien use tu sesión del ordenador con el almacén abierto puede leer tu correo. No la marques en un equipo compartido.
@@ -54,13 +54,19 @@ Usa el usuario o correo y la contraseña en la aplicación. La contraseña se ma
 
 Un mensaje se puede archivar, mover a la papelera o devolver a Entrada. Durante seis segundos se puede deshacer, y hasta entonces no se cambia nada en el servidor. Al cerrar la sesión o la ventana se completa el movimiento pendiente. Buzón nunca borra mensajes definitivamente. Si el servidor no permite mover un mensaje sin riesgo para los demás, lo avisa y no hace nada.
 
-Los adjuntos se pueden guardar y, en Linux, abrir con el programa del sistema. Solo se abren documentos, imágenes, audio y vídeo de tipos conocidos; los programas y las páginas web solo se guardan. La copia que se abre es de solo lectura y se borra al cerrar la sesión o la aplicación: para modificar un documento, guárdalo antes. Si la aplicación se interrumpe de golpe, la copia queda en la carpeta temporal del sistema, donde solo puede leerla tu usuario.
+Los adjuntos se pueden guardar y, en Linux y Android, abrir con el programa del sistema. Solo se abren documentos, imágenes, audio y vídeo de tipos conocidos; los programas y las páginas web solo se guardan. La copia que se abre es de solo lectura y se borra al cerrar la sesión o la aplicación: para modificar un documento, guárdalo antes. Si la aplicación se interrumpe de golpe, la copia queda en la carpeta temporal del sistema, donde solo puede leerla tu usuario.
 
 El envío real requiere confirmación. Solo se admite un destinatario y texto plano. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
 
 El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No hay notificaciones, trabajo en segundo plano, envío de adjuntos, edición de contactos web ni caché de correo sin conexión en esta versión.
 
 [Clientes de correo](https://ayuda.educa.madrid.org/books/correo/page/clientes-de-correo) · [Exportación de contactos](https://ayuda.educa.madrid.org/books/correo/page/grupos-de-contactos)
+
+## Android
+
+Buzón tiene que comportarse igual en Linux y en Android. El 25-12-2026 se recorrió la demo en un emulador con Android 16: dos cuentas, adjuntos, contactos, recordar la contraseña, modo oscuro y botón Atrás. Sin probar: un móvil real y la conexión con EducaMadrid desde Android.
+
+Dos cosas las decide el sistema y no son idénticas: al guardar un adjunto se usa la pantalla de archivos de Android, y al salir de Buzón se confirma el movimiento que se pudiera deshacer, porque Android puede cerrar la aplicación sin avisar.
 
 ## Compilar desde el paquete de fuentes
 

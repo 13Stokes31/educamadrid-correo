@@ -76,7 +76,8 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [ ] Modo proyector: una tecla oculta remitentes y textos.
 - [ ] Aviso para usar CCO con muchos destinatarios externos.
 - [ ] Aplazar según el horario del docente.
-- [ ] Android: compilación, sincronización periódica y notificaciones.
+- [x] Android: compilación y mismas funciones que en Linux, comprobadas en el emulador.
+- [ ] Android: sincronización periódica y notificaciones.
 - [ ] Windows.
 
 ## Preguntas abiertas para el autor
