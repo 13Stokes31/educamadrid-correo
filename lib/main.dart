@@ -661,7 +661,7 @@ class _Home extends State<Home> {
     textColor: Colors.white,
     iconColor: Colors.white,
     leading: Icon(icon),
-    title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
     onTap: () => change(f),
   );
 
