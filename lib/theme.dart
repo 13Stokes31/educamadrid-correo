@@ -117,7 +117,11 @@ ThemeData airmail(Brightness brightness) {
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(minimumSize: tall, shape: button),
+      style: OutlinedButton.styleFrom(
+        minimumSize: tall,
+        shape: button,
+        textStyle: strong.copyWith(fontWeight: FontWeight.w600),
+      ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: c.primary,

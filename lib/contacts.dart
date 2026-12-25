@@ -30,14 +30,14 @@ String normalize(String text) {
   return value;
 }
 
+bool isAddress(String text) =>
+    RegExp(r'^[^<>@\s,;]+@[^<>@\s,;]+\.[^<>@\s,;]+$').hasMatch(text);
+
 List<Person> merge(Iterable<Person> entries, {String self = ''}) {
   final result = <String, Person>{};
   for (final p in entries) {
     final key = p.email.toLowerCase();
-    if (key == self.toLowerCase() ||
-        !RegExp(r'^[^<>@\s,;]+@[^<>@\s,;]+\.[^<>@\s,;]+$').hasMatch(key)) {
-      continue;
-    }
+    if (key == self.toLowerCase() || !isAddress(key)) continue;
     final old = result[key];
     if (old == null ||
         (p.origin == 'Libreta' && old.origin != 'Libreta') ||

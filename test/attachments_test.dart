@@ -64,18 +64,19 @@ void main() {
     await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
     await t.tap(find.text('Recogida de material'));
     await t.pumpAndSettle();
-    expect(find.textContaining('Material.txt  ·  '), findsOneWidget);
-    await t.tap(find.text('Guardar'));
+    expect(find.text('Material.txt'), findsOneWidget);
+    expect(find.text('TXT  ·  37 bytes'), findsOneWidget);
+    await t.tap(find.byTooltip('Guardar').first);
     await t.pumpAndSettle();
     expect(file.readAsStringSync(), contains('Tizas'));
 
     file.writeAsStringSync('lo mío');
-    await t.tap(find.text('Guardar'));
+    await t.tap(find.byTooltip('Guardar').first);
     await t.pumpAndSettle();
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
     expect(file.readAsStringSync(), 'lo mío');
-    await t.tap(find.text('Guardar'));
+    await t.tap(find.byTooltip('Guardar').first);
     await t.pumpAndSettle();
     await t.tap(find.text('Reemplazar'));
     await t.pumpAndSettle();

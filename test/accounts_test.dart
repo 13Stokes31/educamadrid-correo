@@ -51,13 +51,8 @@ class _Fake extends Account {
   @override
   Future<void> moveOnServer(Note n, Folder to) async => log.add(to.path);
   @override
-  Future<bool> send(
-    String to,
-    String subject,
-    String body, {
-    String thread = '',
-  }) async {
-    log.add('enviar a $to');
+  Future<bool> send(Draft d) async {
+    log.add('enviar a ${d.to.join(', ')}');
     return true;
   }
 }
@@ -137,6 +132,9 @@ void main() {
     await t.tap(find.text('ana@educa.madrid.org'));
     await t.pumpAndSettle();
     await t.tap(find.text('tic@educa.madrid.org').last);
+    await t.pumpAndSettle();
+    // Al volver al campo, las sugerencias son ya de la otra cuenta.
+    await t.tap(find.text('para'));
     await t.pumpAndSettle();
     expect(find.text('para-ana@educa.madrid.org'), findsNothing);
     await t.tap(find.text('para-tic@educa.madrid.org'));

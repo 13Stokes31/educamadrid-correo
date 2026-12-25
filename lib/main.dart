@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_selector/file_selector.dart';
 
+import 'address_field.dart';
 import 'attachments.dart';
 import 'contacts.dart';
 import 'service.dart';
@@ -603,10 +605,14 @@ class _Home extends State<Home> {
         ],
       );
       if (file == null || !mounted) return;
-      if (await file.length() > 5242880) {
+      final bytes = await file.length() > 5242880
+          ? null
+          : await file.readAsBytes();
+      AttachmentFiles.forgetCopy(file);
+      if (bytes == null) {
         throw const FormatException('El archivo supera los 5 MiB.');
       }
-      final snapshot = parseBook(await file.readAsBytes());
+      final snapshot = parseBook(bytes);
       if (!mounted) return;
       final remember = await showDialog<bool>(
         context: context,
@@ -665,7 +671,8 @@ class _Home extends State<Home> {
   // mensaje. Las demás se pueden elegir en el redactor.
   Future<void> compose({
     Account? from,
-    String to = '',
+    List<String> to = const [],
+    List<String> cc = const [],
     String subject = '',
     String thread = '',
   }) async {
@@ -677,8 +684,9 @@ class _Home extends State<Home> {
       MaterialPageRoute(
         builder: (_) => Compose(
           [first, ...accounts.where((a) => a != first)],
-          to,
-          subject,
+          to: to,
+          cc: cc,
+          subject: subject,
           thread: thread,
         ),
       ),
@@ -1446,22 +1454,41 @@ class _Home extends State<Home> {
                     ),
                   ],
                 ),
-                for (final p in rest)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 62, top: 4),
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        SelectableText(
-                          p.label == p.email
-                              ? p.email
-                              : '${p.name}  ·  ${p.email}',
-                          style: soft,
-                        ),
-                        if (!n.outgoing && a.isExternal(p)) const ExternalTag(),
-                      ],
-                    ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 62),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (label, people) in [
+                        ('Para', n.to),
+                        ('CC', n.cc),
+                        ('CCO', n.bcc),
+                      ])
+                        // Si solo va a uno, ya se sabe: es la cuenta o sale arriba.
+                        if (people.isNotEmpty &&
+                            (label != 'Para' || people.length > 1))
+                          RecipientLine(label, people),
+                    ],
                   ),
+                ),
+                if (!n.outgoing || n.to.isEmpty)
+                  for (final p in rest)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 62, top: 4),
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          SelectableText(
+                            p.label == p.email
+                                ? p.email
+                                : '${p.name}  ·  ${p.email}',
+                            style: soft,
+                          ),
+                          if (!n.outgoing && a.isExternal(p))
+                            const ExternalTag(),
+                        ],
+                      ),
+                    ),
                 const SizedBox(height: 26),
                 FutureBuilder<Content>(
                   future: future,
@@ -1496,25 +1523,30 @@ class _Home extends State<Home> {
     );
   }
 
-  // Parece un campo para invitar a responder; abre el redactor de siempre.
   Widget replyBar(Account a, Note n, Person target) {
     final c = Theme.of(context).colorScheme;
-    void reply() => compose(
+    final all = n.replyAll(a.email);
+    final others = {
+      ...all.to,
+      ...all.cc,
+    }.any((e) => e.toLowerCase() != target.email.toLowerCase());
+    void reply(List<String> to, [List<String> cc = const []]) => compose(
       from: a,
-      to: target.email,
+      to: to,
+      cc: cc,
       subject: n.subject.toLowerCase().startsWith('re:')
           ? n.subject
           : 'Re: ${n.subject}',
       thread: n.thread,
     );
     return Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (n.repliesElsewhere)
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              padding: const EdgeInsets.only(bottom: 10),
               child: Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
@@ -1526,39 +1558,22 @@ class _Home extends State<Home> {
                 ],
               ),
             ),
-          Material(
-            color: c.surfaceDim,
-            borderRadius: BorderRadius.circular(14),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: reply,
-              // Con el teclado se llega por el botón, que hace lo mismo.
-              canRequestFocus: false,
-              excludeFromSemantics: true,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: ExcludeSemantics(
-                        child: Text(
-                          'Responder a ${target.label}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.onSurfaceVariant),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.icon(
-                      onPressed: reply,
-                      icon: const Icon(Icons.send_outlined, size: 18),
-                      label: const Text('Responder'),
-                    ),
-                  ],
-                ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: () => reply([target.email]),
+                icon: const Icon(Icons.reply, size: 20),
+                label: const Text('Responder'),
               ),
-            ),
+              if (others)
+                OutlinedButton.icon(
+                  onPressed: () => reply(all.to, all.cc),
+                  icon: const Icon(Icons.reply_all, size: 20),
+                  label: const Text('Responder a todos'),
+                ),
+            ],
           ),
         ],
       ),
@@ -1636,7 +1651,7 @@ class _Home extends State<Home> {
                     title: Text(p.label),
                     subtitle: Text(p.email),
                     trailing: const Icon(Icons.mail_outline),
-                    onTap: () => compose(to: p.email),
+                    onTap: () => compose(to: [p.email]),
                   ),
                 ),
               );
@@ -1853,11 +1868,13 @@ class _Home extends State<Home> {
 class Compose extends StatefulWidget {
   // Cuentas desde las que se puede enviar. Se empieza con la primera.
   final List<Account> accounts;
-  final String to, subject, thread;
+  final List<String> to, cc;
+  final String subject, thread;
   const Compose(
-    this.accounts,
-    this.to,
-    this.subject, {
+    this.accounts, {
+    this.to = const [],
+    this.cc = const [],
+    this.subject = '',
     this.thread = '',
     super.key,
   });
@@ -1868,13 +1885,19 @@ class Compose extends StatefulWidget {
 class _Compose extends State<Compose> {
   late Account a = widget.accounts.first;
   late List<Person> recent = recentFor(a);
-  late final dest = TextEditingController(text: widget.to);
+  late final to = Addresses(widget.to);
+  late final cc = Addresses(widget.cc);
+  final bcc = Addresses(const []);
   late final subject = TextEditingController(text: widget.subject);
   final body = TextEditingController();
-  bool sending = false, editing = false;
+  List<Attachment> files = const [];
+  late bool copies = widget.cc.isNotEmpty;
+  bool sending = false, picking = false;
   @override
   void dispose() {
-    dest.dispose();
+    for (final field in [to, cc, bcc]) {
+      field.dispose();
+    }
     subject.dispose();
     body.dispose();
     super.dispose();
@@ -1885,11 +1908,15 @@ class _Compose extends State<Compose> {
       ? recentOnly(a.book, a.outbox.take(100).expand((m) => m.people), a.email)
       : const [];
 
-  // Al responder, destinatario y asunto ya vienen puestos: no cuentan como texto.
+  // Al responder, destinatarios y asunto ya vienen puestos: no cuentan como texto.
   bool get changed =>
-      dest.text != widget.to ||
+      [to, cc, bcc].any((f) => f.text.text.trim().isNotEmpty) ||
+      !listEquals(to.chosen, widget.to) ||
+      !listEquals(cc.chosen, widget.cc) ||
+      bcc.chosen.isNotEmpty ||
       subject.text != widget.subject ||
-      body.text.trim().isNotEmpty;
+      body.text.trim().isNotEmpty ||
+      files.isNotEmpty;
 
   Future<void> leave() async {
     if (sending) return;
@@ -1916,21 +1943,77 @@ class _Compose extends State<Compose> {
     if (discard && mounted) Navigator.pop(context);
   }
 
-  Future<void> send() async {
-    final email = dest.text.trim();
-    if (sending) return;
-    if (merge([Person('', email, '')]).isEmpty ||
-        subject.text.trim().isEmpty ||
-        body.text.trim().isEmpty) {
-      toast(context, 'Indica un destinatario válido, el asunto y el mensaje.');
-      return;
+  Future<void> attach() async {
+    if (picking || sending) return;
+    setState(() => picking = true);
+    try {
+      final more = await attachmentFiles.pick(
+        files.fold(0, (sum, f) => sum + f.data.length),
+      );
+      if (mounted) setState(() => files = [...files, ...more]);
+    } on String catch (message) {
+      if (mounted) toast(context, message);
+    } catch (_) {
+      if (mounted) toast(context, 'No se ha podido leer el archivo.');
+    } finally {
+      if (mounted) setState(() => picking = false);
     }
+  }
+
+  // El mensaje listo para enviar, sin repetir a nadie. Si falta algo, avisa.
+  Draft? ready() {
+    for (final field in [to, cc, bcc]) {
+      field.commit();
+      final wrong = field.text.text;
+      if (wrong.isNotEmpty) {
+        toast(context, '«$wrong» no es una dirección de correo válida.');
+        return null;
+      }
+    }
+    final seen = <String>{};
+    List<String> once(Addresses field) => [
+      for (final e in field.chosen)
+        if (seen.add(e.toLowerCase())) e,
+    ];
+    final draft = Draft(
+      to: once(to),
+      cc: once(cc),
+      bcc: once(bcc),
+      subject: subject.text.trim(),
+      body: body.text,
+      thread: widget.thread,
+      attachments: files,
+    );
+    if (seen.isEmpty ||
+        draft.subject.isEmpty ||
+        (draft.body.trim().isEmpty && files.isEmpty)) {
+      toast(context, 'Indica un destinatario válido, el asunto y el mensaje.');
+      return null;
+    }
+    return draft;
+  }
+
+  Future<void> send() async {
+    if (sending || picking) return;
+    late final Draft? draft;
+    setState(() => draft = ready());
+    if (draft == null) return;
+    final d = draft!;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(a.demo ? '¿Simular el envío?' : '¿Enviar este correo?'),
         content: Text(
-          '${widget.accounts.length > 1 ? 'De ${a.email}\n' : ''}Para $email\n\n${subject.text}',
+          [
+            if (widget.accounts.length > 1) 'De ${a.email}',
+            if (d.to.isNotEmpty) 'Para ${d.to.join(', ')}',
+            if (d.cc.isNotEmpty) 'CC ${d.cc.join(', ')}',
+            if (d.bcc.isNotEmpty) 'CCO ${d.bcc.join(', ')}',
+            '\n${d.subject}',
+            if (files.isNotEmpty)
+              files.length == 1 ? '1 adjunto' : '${files.length} adjuntos',
+          ].join('\n'),
         ),
         actions: [
           TextButton(
@@ -1947,12 +2030,7 @@ class _Compose extends State<Compose> {
     if (!mounted || ok != true) return;
     setState(() => sending = true);
     try {
-      final saved = await a.send(
-        email,
-        subject.text.trim(),
-        body.text,
-        thread: widget.thread,
-      );
+      final saved = await a.send(d);
       if (!mounted) return;
       Navigator.pop(context, (
         a: a,
@@ -1970,10 +2048,19 @@ class _Compose extends State<Compose> {
     }
   }
 
+  Widget addressField(String label, Addresses field, {Widget? action}) =>
+      AddressField(
+        label,
+        field,
+        key: ValueKey(label),
+        contacts: a.book,
+        recent: recent,
+        enabled: !sending,
+        action: action,
+      );
+
   @override
   Widget build(BuildContext context) {
-    final contacts = a.book.where((p) => p.matches(dest.text)).take(5).toList();
-    final history = recent.where((p) => p.matches(dest.text)).take(4).toList();
     final c = Theme.of(context).colorScheme;
     return PopScope(
       canPop: false,
@@ -1984,6 +2071,19 @@ class _Compose extends State<Compose> {
         appBar: AppBar(
           title: const Text('Redactar'),
           actions: [
+            if (MediaQuery.sizeOf(context).width < 600)
+              IconButton(
+                onPressed: sending || picking ? null : attach,
+                tooltip: 'Adjuntar archivos',
+                icon: const Icon(Icons.attach_file),
+              )
+            else
+              TextButton.icon(
+                onPressed: sending || picking ? null : attach,
+                icon: const Icon(Icons.attach_file, size: 20),
+                label: const Text('Adjuntar'),
+              ),
+            const SizedBox(width: 6),
             FilledButton.icon(
               onPressed: sending ? null : send,
               icon: const Icon(Icons.send_outlined, size: 18),
@@ -2037,60 +2137,52 @@ class _Compose extends State<Compose> {
                             }),
                     ),
                   const SizedBox(height: 16),
-                  TextField(
-                    enabled: !sending,
-                    controller: dest,
-                    keyboardType: TextInputType.emailAddress,
-                    autocorrect: false,
-                    onChanged: (_) => setState(() => editing = true),
-                    onTap: () => setState(() => editing = true),
-                    decoration: const InputDecoration(labelText: 'Para'),
+                  addressField(
+                    'Para',
+                    to,
+                    action: copies
+                        ? null
+                        : TextButton(
+                            onPressed: sending
+                                ? null
+                                : () => setState(() => copies = true),
+                            child: const Text('CC y CCO'),
+                          ),
                   ),
-                  if (editing && dest.text.trim().isNotEmpty)
-                    for (final group in [
-                      ('Contactos', Icons.contacts_outlined, contacts),
-                      ('Enviados recientes', Icons.history, history),
-                    ])
-                      if (group.$3.isNotEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
-                          child: Row(
-                            children: [
-                              Icon(group.$2, size: 17, color: c.primary),
-                              const SizedBox(width: 8),
-                              Text(
-                                group.$1,
-                                style: TextStyle(
-                                  color: c.primary,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        for (final p in group.$3)
-                          ListTile(
-                            title: Text(p.label),
-                            subtitle: p.name.isEmpty ? null : Text(p.email),
-                            onTap: () => setState(() {
-                              dest.text = p.email;
-                              editing = false;
-                            }),
-                          ),
-                      ],
+                  if (copies) ...[
+                    const SizedBox(height: 12),
+                    addressField('CC', cc),
+                    const SizedBox(height: 12),
+                    addressField('CCO (los demás no la ven)', bcc),
+                  ],
                   const SizedBox(height: 12),
                   TextField(
                     enabled: !sending,
                     controller: subject,
-                    onTap: () => setState(() => editing = false),
                     decoration: const InputDecoration(labelText: 'Asunto'),
                   ),
                   const SizedBox(height: 12),
+                  if (files.isNotEmpty) ...[
+                    AttachmentCards(
+                      files,
+                      action: (f) => IconButton(
+                        onPressed: sending
+                            ? null
+                            : () => setState(
+                                () => files = [
+                                  for (final x in files)
+                                    if (!identical(x, f)) x,
+                                ],
+                              ),
+                        tooltip: 'Quitar',
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   TextField(
                     controller: body,
                     enabled: !sending,
-                    onTap: () => setState(() => editing = false),
                     minLines: 9,
                     maxLines: null,
                     decoration: const InputDecoration(

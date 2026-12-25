@@ -9,13 +9,8 @@ class _Spy extends Account {
   _Spy() : super.sample();
   String? thread;
   @override
-  Future<bool> send(
-    String to,
-    String subject,
-    String body, {
-    String thread = '',
-  }) async {
-    this.thread = thread;
+  Future<bool> send(Draft d) async {
+    thread = d.thread;
     return true;
   }
 }
@@ -64,7 +59,7 @@ void main() {
   }
 
   String to(WidgetTester t) =>
-      t.widget<EditableText>(find.byType(EditableText).first).controller.text;
+      (t.widget<InputChip>(find.byType(InputChip)).label as Text).data!;
 
   testWidgets('Responder respeta Reply-To y lo avisa', (t) async {
     await reply(t, 'Nuevas lecturas para el trimestre');

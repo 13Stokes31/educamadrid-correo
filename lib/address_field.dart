@@ -1,0 +1,252 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'contacts.dart';
+
+// Direcciones de un campo: las ya puestas y lo que se está escribiendo.
+class Addresses {
+  final List<String> chosen;
+  final text = TextEditingController();
+  final focus = FocusNode();
+  Addresses(Iterable<String> initial) : chosen = [...initial];
+
+  void add(String email) {
+    if (!chosen.any((e) => e.toLowerCase() == email.toLowerCase())) {
+      chosen.add(email);
+    }
+  }
+
+  // Pasa a la lista las direcciones completas del texto. Lo que no lo sea se queda.
+  void commit() {
+    final rest = <String>[];
+    for (final piece in text.text.split(RegExp(r'[,;\n]'))) {
+      // «Ana <ana@example.org>», como lo copian otros programas.
+      final email = (RegExp('<([^<>]*)>').firstMatch(piece)?[1] ?? piece)
+          .trim();
+      isAddress(email) ? add(email) : rest.add(piece.trim());
+    }
+    text.text = rest.where((r) => r.isNotEmpty).join(', ');
+  }
+
+  void dispose() {
+    text.dispose();
+    focus.dispose();
+  }
+}
+
+// Campo de destinatarios: cada dirección es una ficha que se puede quitar.
+class AddressField extends StatefulWidget {
+  final String label;
+  final Addresses addresses;
+  final List<Person> contacts, recent;
+  final bool enabled;
+  final Widget? action;
+  const AddressField(
+    this.label,
+    this.addresses, {
+    required this.contacts,
+    required this.recent,
+    this.enabled = true,
+    this.action,
+    super.key,
+  });
+  @override
+  State<AddressField> createState() => _AddressField();
+}
+
+class _AddressField extends State<AddressField> {
+  Addresses get at => widget.addresses;
+  @override
+  void initState() {
+    super.initState();
+    at.focus.addListener(focused);
+    at.focus.onKeyEvent = (_, event) {
+      // Borrar con el campo vacío quita la última dirección.
+      if (event is! KeyDownEvent ||
+          event.logicalKey != LogicalKeyboardKey.backspace ||
+          at.text.text.isNotEmpty ||
+          at.chosen.isEmpty) {
+        return KeyEventResult.ignored;
+      }
+      setState(at.chosen.removeLast);
+      return KeyEventResult.handled;
+    };
+  }
+
+  @override
+  void dispose() {
+    at.focus.removeListener(focused);
+    super.dispose();
+  }
+
+  void focused() => setState(() {
+    if (!at.focus.hasFocus) at.commit();
+  });
+
+  void typed(String value) => setState(() {
+    if (value.contains(RegExp(r'[,;\n]')) ||
+        (value.endsWith(' ') && isAddress(value.trim()))) {
+      at.commit();
+    }
+  });
+
+  void pick(Person p) => setState(() {
+    at.add(p.email);
+    at.text.clear();
+    at.focus.requestFocus();
+  });
+
+  List<Person> found(List<Person> people, int limit) => people
+      .where((p) => p.matches(at.text.text) && !at.chosen.contains(p.email))
+      .take(limit)
+      .toList();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final searching = at.focus.hasFocus && at.text.text.trim().isNotEmpty;
+    final groups = [
+      if (searching) ...[
+        ('Contactos', Icons.contacts_outlined, found(widget.contacts, 5)),
+        ('Enviados recientes', Icons.history, found(widget.recent, 4)),
+      ],
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          onTap: widget.enabled ? at.focus.requestFocus : null,
+          child: InputDecorator(
+            isFocused: at.focus.hasFocus,
+            isEmpty: at.chosen.isEmpty && at.text.text.isEmpty,
+            decoration: InputDecoration(
+              labelText: widget.label,
+              suffixIcon: widget.action,
+              enabled: widget.enabled,
+            ),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final email in at.chosen)
+                  InputChip(
+                    label: Text(email),
+                    labelStyle: TextStyle(color: c.onSecondaryContainer),
+                    backgroundColor: c.secondaryContainer,
+                    side: BorderSide.none,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    deleteButtonTooltipMessage: 'Quitar',
+                    onDeleted: widget.enabled
+                        ? () => setState(() => at.chosen.remove(email))
+                        : null,
+                  ),
+                IntrinsicWidth(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 90),
+                    child: TextField(
+                      controller: at.text,
+                      focusNode: at.focus,
+                      enabled: widget.enabled,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      // El borde es el del campo entero.
+                      decoration: const InputDecoration(
+                        isCollapsed: true,
+                        filled: false,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                      ),
+                      onChanged: typed,
+                      // Intro pone la dirección o, si no está completa, la primera sugerencia.
+                      onSubmitted: (value) {
+                        final first = groups.expand((g) => g.$3).firstOrNull;
+                        if (!isAddress(value.trim()) && first != null) {
+                          pick(first);
+                        } else {
+                          setState(at.commit);
+                          at.focus.requestFocus();
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        // Pulsar una sugerencia no cuenta como salir del campo.
+        TextFieldTapRegion(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (title, icon, people) in groups)
+                if (people.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 17, color: c.primary),
+                        const SizedBox(width: 8),
+                        Text(
+                          title,
+                          style: TextStyle(
+                            color: c.primary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (final p in people)
+                    ListTile(
+                      title: Text(p.label),
+                      subtitle: p.name.isEmpty ? null : Text(p.email),
+                      onTap: () => pick(p),
+                    ),
+                ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// A quién más iba un mensaje. Se enseñan unos pocos y, al pulsar, todos.
+class RecipientLine extends StatefulWidget {
+  final String label;
+  final List<Person> people;
+  const RecipientLine(this.label, this.people, {super.key});
+  @override
+  State<RecipientLine> createState() => _RecipientLine();
+}
+
+class _RecipientLine extends State<RecipientLine> {
+  bool all = false;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final soft = TextStyle(fontSize: 14, color: c.onSurfaceVariant);
+    final short = widget.people.take(3).map((p) => p.label).join(', ');
+    final more = widget.people.length - 3;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: all
+          ? SelectableText(
+              '${widget.label}:\n${[for (final p in widget.people) p.label == p.email ? p.email : '${p.name}  ·  ${p.email}'].join('\n')}',
+              style: soft,
+            )
+          : InkWell(
+              onTap: () => setState(() => all = true),
+              borderRadius: BorderRadius.circular(6),
+              child: Text(
+                '${widget.label}: $short${more > 0 ? ' y $more más' : ''}',
+                style: soft,
+              ),
+            ),
+    );
+  }
+}

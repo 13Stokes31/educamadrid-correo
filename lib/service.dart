@@ -5,11 +5,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'src/rust/api.dart' as rust;
-import 'src/rust/api.dart' show Attachment, Content, Folder, FolderKind;
+import 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
 import 'src/rust/frb_generated.dart';
 import 'contacts.dart';
 
-export 'src/rust/api.dart' show Attachment, Content, Folder, FolderKind;
+export 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
 
 // Parte fija del aviso de `DENIED` en rust/src/mail.rs, que lo comprueba en sus pruebas.
 const deniedText = 'ha rechazado el usuario o la contraseña';
@@ -40,7 +40,7 @@ class Note {
   bool seen;
   final String subject;
   final DateTime date;
-  final List<Person> people, replyTo;
+  final List<Person> people, replyTo, to, cc, bcc;
   // Identificadores de la conversación, para que la respuesta no quede suelta.
   final String thread;
   final String? demoBody;
@@ -54,6 +54,9 @@ class Note {
     this.date,
     this.people, {
     this.replyTo = const [],
+    this.to = const [],
+    this.cc = const [],
+    this.bcc = const [],
     this.thread = '',
     this.demoBody,
     this.demoFiles = const [],
@@ -68,6 +71,9 @@ class Note {
     date,
     people,
     replyTo: replyTo,
+    to: this.to,
+    cc: cc,
+    bcc: bcc,
     thread: thread,
     demoBody: demoBody,
     demoFiles: demoFiles,
@@ -86,6 +92,20 @@ class Note {
       !people.any(
         (p) => p.email.toLowerCase() == replyTo.first.email.toLowerCase(),
       );
+  // A quién se responde con «Responder a todos»: a quien escribe y a los demás, sin
+  // repetir a nadie ni incluir la cuenta propia.
+  ({List<String> to, List<String> cc}) replyAll(String self) {
+    final seen = {self.toLowerCase()};
+    List<String> others(Iterable<Person> people) => [
+      for (final p in people)
+        if (seen.add(p.email.toLowerCase())) p.email,
+    ];
+    return (
+      to: others([...replyTo.isEmpty ? people : replyTo, ...to]),
+      cc: others(cc),
+    );
+  }
+
   String get title => subject.isEmpty ? '(Sin asunto)' : subject;
   String get sender => people.isNotEmpty
       ? people.first.label
@@ -251,6 +271,9 @@ class Account {
               Person.from(a, f.outgoing ? 'Enviados' : 'Remitente'),
           ],
           replyTo: [for (final a in m['reply_to']) Person.from(a, 'Remitente')],
+          to: [for (final a in m['to']) Person.from(a, 'Para')],
+          cc: [for (final a in m['cc']) Person.from(a, 'CC')],
+          bcc: [for (final a in m['bcc']) Person.from(a, 'CCO')],
           thread: m['thread'],
         ),
     ];
@@ -324,30 +347,32 @@ class Account {
     }
   }
 
-  Future<bool> send(
-    String to,
-    String subject,
-    String body, {
-    String thread = '',
-  }) async {
+  Future<bool> send(Draft d) async {
     if (!demo) {
-      return await rust.sendMessage(
-        user: user,
-        password: _password,
-        to: to,
-        subject: subject,
-        body: body,
-        thread: thread,
-      );
+      return await rust.sendMessage(user: user, password: _password, draft: d);
     }
     final f = sentFolder!;
+    List<Person> people(List<String> emails) => [
+      for (final e in emails) Person('', e, 'Enviados'),
+    ];
     mail
         .putIfAbsent(f.path, () => [])
         .insert(
           0,
-          Note(100 + outbox.length, 1, f, true, subject, DateTime.now(), [
-            Person('', to, 'Enviados'),
-          ], demoBody: body),
+          Note(
+            100 + outbox.length,
+            1,
+            f,
+            true,
+            d.subject,
+            DateTime.now(),
+            people([...d.to, ...d.cc]),
+            to: people(d.to),
+            cc: people(d.cc),
+            bcc: people(d.bcc),
+            demoBody: d.body,
+            demoFiles: d.attachments,
+          ),
         );
     return true;
   }
@@ -377,6 +402,8 @@ class Account {
       Folder folder = inboxFolder,
       String domain = 'example.org',
       String? replyTo,
+      List<Person> to = const [],
+      List<Person> cc = const [],
       List<Attachment> files = const [],
     }) {
       mail
@@ -397,6 +424,8 @@ class Account {
                 ),
               ],
               replyTo: [if (replyTo != null) Person('', replyTo, 'Remitente')],
+              to: to,
+              cc: cc,
               demoBody: body,
               demoFiles: files,
             ),
@@ -441,6 +470,12 @@ class Account {
       'Reunión de coordinación',
       'Buenos días,\n\nNos vemos el jueves a las 11:15 en la biblioteca para cerrar el calendario de evaluaciones.\n\nGracias por traer vuestras propuestas.\n\nUn saludo,\nJefatura de estudios',
       12,
+      to: [
+        Person('', email, 'Para'),
+        const Person('Clara Ríos', 'clara@example.org', 'Para'),
+        const Person('Marcos Ruiz', 'marcos@example.org', 'Para'),
+      ],
+      cc: const [Person('Coordinación TIC', 'tic@example.org', 'CC')],
     );
     example(
       2,
@@ -487,6 +522,10 @@ class Account {
         Attachment(
           name: 'Material.txt',
           data: utf8.encode('Ejemplo de adjunto:\n- Tizas\n- Folios\n'),
+        ),
+        Attachment(
+          name: 'Reparto por departamentos.csv',
+          data: utf8.encode('Departamento;Tizas\nMatemáticas;4\nLengua;4\n'),
         ),
       ],
     );
