@@ -666,7 +666,9 @@ class _Home extends State<Home> {
     selectedColor: const Color(0xff9aeee0),
     textColor: Colors.white,
     iconColor: Colors.white,
-    leading: Icon(icon),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+    horizontalTitleGap: 8,
+    leading: Icon(icon, size: 20),
     title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
     onTap: () => change(f),
   );
@@ -1011,9 +1013,9 @@ class _Home extends State<Home> {
                 children: [
                   if (desktop)
                     Ink(
-                      width: 208,
+                      width: 164,
                       color: ink,
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -1052,7 +1054,10 @@ class _Home extends State<Home> {
                           sideTile(Icons.people_outline, 'Contactos', null),
                           const SizedBox(height: 10),
                           Text(
-                            a.email,
+                            a.user,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 12,

@@ -123,6 +123,9 @@ void main() {
     await a.refresh(inboxFolder);
     await t.pumpWidget(MaterialApp(home: Home(a)));
     await t.pumpAndSettle();
+    // En el lateral basta el usuario: el dominio es siempre el mismo.
+    expect(find.text('ficticio'), findsOneWidget);
+    expect(find.textContaining('ficticio@'), findsNothing);
     final before = t.getTopLeft(find.text('En INBOX'));
     a.wait = Completer();
     await t.tap(find.widgetWithText(ListTile, 'Entrada'));
