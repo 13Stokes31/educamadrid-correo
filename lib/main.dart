@@ -1013,7 +1013,7 @@ class _Home extends State<Home> {
                 children: [
                   if (desktop)
                     Ink(
-                      width: 164,
+                      width: 188,
                       color: ink,
                       padding: const EdgeInsets.all(8),
                       child: Column(
