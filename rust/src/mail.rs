@@ -563,6 +563,55 @@ fn mark_unread_in<T: Read + Write>(
     Ok(())
 }
 
+pub fn move_message(
+    user: &str,
+    password: &str,
+    folder: &str,
+    uid: u32,
+    validity: u32,
+    to: &str,
+) -> Result<(), String> {
+    let mut s = connect(user, password)?;
+    move_in(&mut s, folder, uid, validity, to)?;
+    let _ = s.logout();
+    Ok(())
+}
+
+fn move_in<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    folder: &str,
+    uid: u32,
+    validity: u32,
+    to: &str,
+) -> Result<(), String> {
+    let failed = |_| "No se ha podido mover el mensaje. Actualiza la lista antes de repetirlo.";
+    if to.is_empty() || to == folder || to.contains(['\r', '\n', '\0']) {
+        return Err("Carpeta de destino no válida.".into());
+    }
+    open(s, folder, uid, validity)?;
+    let (can_move, can_expunge) = {
+        let c = s.capabilities().map_err(|_| NETWORK)?;
+        (c.has_str("MOVE"), c.has_str("UIDPLUS"))
+    };
+    let uid = uid.to_string();
+    if can_move {
+        s.uid_mv(uid, to).map_err(failed)?;
+    } else if can_expunge {
+        // Copiar y borrar el original. `uid_copy` no entrecomilla el destino.
+        let quoted = to.replace('\\', "\\\\").replace('"', "\\\"");
+        s.uid_copy(&uid, format!("\"{quoted}\"")).map_err(failed)?;
+        s.uid_store(&uid, "+FLAGS.SILENT (\\Deleted)")
+            .map_err(failed)?;
+        s.uid_expunge(&uid).map_err(failed)?;
+    } else {
+        // Un EXPUNGE sin UID borraría también otros mensajes marcados.
+        return Err(
+            "El servidor no permite mover mensajes desde Buzón. Hazlo en el correo web.".into(),
+        );
+    }
+    Ok(())
+}
+
 // Mensaje completo, listo para enviar y para guardar en Enviados.
 fn build(
     user: &str,
@@ -850,10 +899,19 @@ mod tests {
         mail: &'static str,
         work: impl FnOnce(&mut imap::Session<TcpStream>) -> R,
     ) -> (R, Vec<String>) {
+        buzon_que_sabe("MOVE UIDPLUS", mail, work)
+    }
+    fn buzon_que_sabe<R>(
+        capabilities: &'static str,
+        mail: &'static str,
+        work: impl FnOnce(&mut imap::Session<TcpStream>) -> R,
+    ) -> (R, Vec<String>) {
         let (addr, task) = servidor("* OK listo\r\n", move |line| {
             let (tag, order) = line.split_once(' ')?;
             let data = if order.starts_with("SELECT") || order.starts_with("EXAMINE") {
                 "* 1 EXISTS\r\n* OK [UIDVALIDITY 7] bien\r\n".into()
+            } else if order == "CAPABILITY" {
+                format!("* CAPABILITY IMAP4rev1 {capabilities}\r\n")
             } else if order.starts_with("LIST") {
                 mail.into()
             } else if order.contains("HEADER.FIELDS") {
@@ -995,6 +1053,47 @@ mod tests {
             content.attachments[0].data.len(),
             start.elapsed()
         );
+    }
+    #[test]
+    fn mover_no_borra_nada_mas() {
+        let work = |s: &mut imap::Session<TcpStream>| move_in(s, "INBOX", 5, 7, "Mis \"cosas\"");
+        let (result, orders) = buzon(TEXTO, work);
+        assert_eq!(result, Ok(()));
+        assert!(
+            orders[3].ends_with(r#"UID MOVE 5 "Mis \"cosas\"""#),
+            "{orders:?}"
+        );
+        assert!(!orders.iter().any(|o| o.contains("EXPUNGE")));
+
+        let (result, orders) = buzon_que_sabe("UIDPLUS", TEXTO, work);
+        assert_eq!(result, Ok(()));
+        let orders: Vec<_> = orders.iter().filter_map(|o| o.split_once(' ')).collect();
+        let orders: Vec<_> = orders.iter().map(|(_, order)| *order).collect();
+        assert_eq!(
+            orders[3..6],
+            [
+                r#"UID COPY 5 "Mis \"cosas\"""#,
+                "UID STORE 5 +FLAGS.SILENT (\\Deleted)",
+                "UID EXPUNGE 5",
+            ]
+        );
+    }
+    #[test]
+    fn si_no_se_puede_mover_con_seguridad_no_se_toca() {
+        let safe = |orders: Vec<String>| {
+            !orders.iter().any(|o| {
+                ["MOVE", "COPY", "STORE", "EXPUNGE"]
+                    .iter()
+                    .any(|w| o.contains(w))
+            })
+        };
+        let (result, orders) =
+            buzon_que_sabe("IDLE", TEXTO, |s| move_in(s, "INBOX", 5, 7, "Trash"));
+        assert!(result.unwrap_err().contains("correo web") && safe(orders));
+        let (result, orders) = buzon(TEXTO, |s| move_in(s, "INBOX", 5, 8, "Trash"));
+        assert!(result == Err(CHANGED.into()) && safe(orders));
+        let (result, orders) = buzon(TEXTO, |s| move_in(s, "INBOX", 5, 7, "INBOX"));
+        assert!(result.is_err() && safe(orders));
     }
     const TEXTO: &str = "Subject: x\r\n\r\nHola\r\n";
     #[test]

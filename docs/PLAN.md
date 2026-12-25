@@ -48,7 +48,8 @@ Prueba desechable, en una rama aparte.
 - [ ] Borradores.
 - [ ] Bandeja de salida, con unos segundos para deshacer el envío.
 - [ ] Responder a todos y reenviar.
-- [ ] Archivar, eliminar y buscar en todo el correo.
+- [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
+- [ ] Buscar en todo el correo.
 - [ ] Notificaciones en Linux.
 - [ ] Atajos de teclado.
 

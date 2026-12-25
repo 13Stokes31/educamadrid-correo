@@ -57,6 +57,20 @@ class Note {
     this.demoBody,
     this.demoFiles = const [],
   });
+  // Como en el servidor: en la otra carpeta es otro mensaje, con otro número.
+  Note copyTo(Folder to, int uid) => Note(
+    uid,
+    validity,
+    to,
+    seen,
+    subject,
+    date,
+    people,
+    replyTo: replyTo,
+    thread: thread,
+    demoBody: demoBody,
+    demoFiles: demoFiles,
+  );
   bool get outgoing => folder.outgoing;
   // Al actualizar llegan objetos nuevos del mismo mensaje.
   bool same(Note? n) =>
@@ -112,9 +126,15 @@ class Account {
   List<Folder> folders = const [inboxFolder];
   // Mensajes descargados de cada carpeta, por su ruta.
   final mail = <String, List<Note>>{};
-  List<Note> notes(Folder? f) => mail[f?.path] ?? const [];
-  Folder? get sentFolder =>
-      folders.where((f) => f.kind == FolderKind.sent).firstOrNull;
+  // Mensajes que se están moviendo: ya no se enseñan, pero se puede deshacer.
+  final hidden = <Note>[];
+  List<Note> notes(Folder? f) => [
+    for (final n in mail[f?.path] ?? const <Note>[])
+      if (!hidden.any(n.same)) n,
+  ];
+  Folder? folderFor(FolderKind kind) =>
+      folders.where((f) => f.kind == kind).firstOrNull;
+  Folder? get sentFolder => folderFor(FolderKind.sent);
   List<Note> get outbox => notes(sentFolder);
 
   Future<void> loadFolders() async {
@@ -203,6 +223,31 @@ class Account {
       setSeen(n, true);
       rethrow;
     }
+  }
+
+  Future<void> move(Note n, Folder to) async {
+    _changes++;
+    await moveOnServer(n, to);
+    _changes++;
+    mail[n.folder.path] = [
+      for (final m in mail[n.folder.path] ?? const <Note>[])
+        if (!m.same(n)) m,
+    ];
+    if (demo) {
+      mail[to.path] = [n.copyTo(to, 1000 + _changes), ...?mail[to.path]];
+    }
+  }
+
+  Future<void> moveOnServer(Note n, Folder to) async {
+    if (demo) return;
+    await rust.moveMessage(
+      user: user,
+      password: _password,
+      folder: n.folder.path,
+      uid: n.uid,
+      validity: n.validity,
+      to: to.path,
+    );
   }
 
   // Al actualizar llegan objetos nuevos: se cambian también los de la lista.

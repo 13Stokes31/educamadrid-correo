@@ -54,6 +54,22 @@ Future<void> markUnread({
   validity: validity,
 );
 
+Future<void> moveMessage({
+  required String user,
+  required String password,
+  required String folder,
+  required int uid,
+  required int validity,
+  required String to,
+}) => RustLib.instance.api.crateApiMoveMessage(
+  user: user,
+  password: password,
+  folder: folder,
+  uid: uid,
+  validity: validity,
+  to: to,
+);
+
 Future<bool> sendMessage({
   required String user,
   required String password,

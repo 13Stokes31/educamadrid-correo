@@ -60,6 +60,16 @@ pub fn mark_unread(
 ) -> Result<(), String> {
     crate::mail::mark_unread(&user, &password, &folder, uid, validity)
 }
+pub fn move_message(
+    user: String,
+    password: String,
+    folder: String,
+    uid: u32,
+    validity: u32,
+    to: String,
+) -> Result<(), String> {
+    crate::mail::move_message(&user, &password, &folder, uid, validity, &to)
+}
 pub fn send_message(
     user: String,
     password: String,

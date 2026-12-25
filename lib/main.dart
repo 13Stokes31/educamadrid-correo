@@ -256,6 +256,11 @@ class _Home extends State<Home> {
   // Actualización automática: cada tres minutos y al volver a la ventana, salvo que
   // se acabe de actualizar.
   Timer? every, recent;
+  // Último mensaje movido, mientras se pueda deshacer.
+  ({Note note, Folder to})? moving;
+  Timer? undoTimer;
+  // Movimientos enviados al servidor: al cerrar se espera a que terminen.
+  Future<void> working = Future.value();
   bool denied = false;
   static const store = FlutterSecureStorage();
   // Do not mix older merged address books with full snapshots.
@@ -273,6 +278,8 @@ class _Home extends State<Home> {
       },
       onExitRequested: () async {
         attachmentFiles.clear();
+        commitMove();
+        await working.timeout(const Duration(seconds: 10), onTimeout: () {});
         return AppExitResponse.exit;
       },
     );
@@ -293,6 +300,7 @@ class _Home extends State<Home> {
   @override
   void dispose() {
     every?.cancel();
+    undoTimer?.cancel();
     recent?.cancel();
     lifecycle.dispose();
     attachmentFiles.clear();
@@ -520,6 +528,89 @@ class _Home extends State<Home> {
     return body;
   }
 
+  // El servidor no se toca hasta que pasa el tiempo de deshacer. Así, deshacer no
+  // depende de encontrar después el mensaje en la otra carpeta.
+  void move(Note n, Folder to) {
+    commitMove();
+    setState(() {
+      a.hidden.add(n);
+      moving = (note: n, to: to);
+    });
+    undoTimer = Timer(const Duration(seconds: 6), commitMove);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 6),
+          content: Text(switch (to.kind) {
+            FolderKind.archive => 'Mensaje archivado.',
+            FolderKind.trash => 'Mensaje movido a la papelera.',
+            _ => 'Mensaje movido a ${to.label}.',
+          }),
+          action: SnackBarAction(label: 'Deshacer', onPressed: undoMove),
+        ),
+      );
+  }
+
+  void undoMove() {
+    undoTimer?.cancel();
+    final m = moving;
+    if (m == null) return;
+    moving = null;
+    setState(() => a.hidden.remove(m.note));
+  }
+
+  void commitMove() {
+    undoTimer?.cancel();
+    final m = moving;
+    if (m == null) return;
+    moving = null;
+    // Ya no se puede deshacer: se retira el aviso que lo ofrece.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    working = Future.wait([working, send(m.note, m.to)]).then((_) {});
+  }
+
+  Future<void> send(Note n, Folder to) async {
+    String? error;
+    try {
+      await a.move(n, to);
+    } catch (e) {
+      error = failure(e);
+    }
+    a.hidden.remove(n);
+    if (!mounted) return;
+    setState(() {});
+    if (error != null) {
+      toast(context, error);
+    } else if (!a.demo && current == to) {
+      load(current, quiet: true);
+    }
+  }
+
+  Widget moveButtons(Note n, VoidCallback close) {
+    Widget button(IconData icon, String label, Folder to) => TextButton.icon(
+      icon: Icon(icon),
+      label: Text(label),
+      onPressed: () {
+        close();
+        move(n, to);
+      },
+    );
+    final kind = n.folder.kind;
+    final archive = a.folderFor(FolderKind.archive);
+    final trash = a.folderFor(FolderKind.trash);
+    return Wrap(
+      children: [
+        if (!n.outgoing && kind != FolderKind.archive && archive != null)
+          button(Icons.archive_outlined, 'Archivar', archive),
+        if (!n.outgoing && kind != FolderKind.inbox)
+          button(Icons.inbox_outlined, 'Mover a Entrada', a.folders.first),
+        if (kind != FolderKind.trash && trash != null)
+          button(Icons.delete_outline, 'Mover a la papelera', trash),
+      ],
+    );
+  }
+
   Future<void> markUnread(Note n) async {
     try {
       final done = a.markUnread(n);
@@ -575,6 +666,7 @@ class _Home extends State<Home> {
   );
 
   void logout() {
+    commitMove();
     ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.pushReplacement(
       context,
@@ -726,7 +818,9 @@ class _Home extends State<Home> {
             if (!n.outgoing && a.isExternal(p)) const ExternalTag(),
           ],
         ),
-      const Divider(height: 36),
+      const SizedBox(height: 8),
+      moveButtons(n, close),
+      const Divider(height: 28),
       FutureBuilder<Content>(
         key: ObjectKey(future),
         future: future,

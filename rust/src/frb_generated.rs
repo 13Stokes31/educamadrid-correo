@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1341046399;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1416627535;
 
 // Section: executor
 
@@ -153,6 +153,51 @@ fn wire__crate__api__mark_unread_impl(
                         api_folder,
                         api_uid,
                         api_validity,
+                    )?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__move_message_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "move_message",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_user = <String>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            let api_folder = <String>::sse_decode(&mut deserializer);
+            let api_uid = <u32>::sse_decode(&mut deserializer);
+            let api_validity = <u32>::sse_decode(&mut deserializer);
+            let api_to = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::move_message(
+                        api_user,
+                        api_password,
+                        api_folder,
+                        api_uid,
+                        api_validity,
+                        api_to,
                     )?;
                     Ok(output_ok)
                 })())
@@ -395,8 +440,9 @@ fn pde_ffi_dispatcher_primary_impl(
         1 => wire__crate__api__folders_impl(port, ptr, rust_vec_len, data_len),
         2 => wire__crate__api__mailbox_impl(port, ptr, rust_vec_len, data_len),
         3 => wire__crate__api__mark_unread_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__read_message_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__send_message_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__move_message_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__read_message_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__send_message_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

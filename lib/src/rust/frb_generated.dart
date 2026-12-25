@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 1341046399;
+  int get rustContentHash => 1416627535;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -97,6 +97,15 @@ abstract class RustLibApi extends BaseApi {
     required String folder,
     required int uid,
     required int validity,
+  });
+
+  Future<void> crateApiMoveMessage({
+    required String user,
+    required String password,
+    required String folder,
+    required int uid,
+    required int validity,
+    required String to,
   });
 
   Future<Content> crateApiReadMessage({
@@ -236,6 +245,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiMoveMessage({
+    required String user,
+    required String password,
+    required String folder,
+    required int uid,
+    required int validity,
+    required String to,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(user, serializer);
+          sse_encode_String(password, serializer);
+          sse_encode_String(folder, serializer);
+          sse_encode_u_32(uid, serializer);
+          sse_encode_u_32(validity, serializer);
+          sse_encode_String(to, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiMoveMessageConstMeta,
+        argValues: [user, password, folder, uid, validity, to],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMoveMessageConstMeta => const TaskConstMeta(
+    debugName: "move_message",
+    argNames: ["user", "password", "folder", "uid", "validity", "to"],
+  );
+
+  @override
   Future<Content> crateApiReadMessage({
     required String user,
     required String password,
@@ -255,7 +306,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -297,7 +348,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
