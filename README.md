@@ -43,6 +43,14 @@ Al entrar puedes marcar **Recordar en este equipo**. Viene desmarcada: sin ella,
 - Si cambias la contraseña en EducaMadrid, Buzón avisará de que el servidor la rechaza: cierra la sesión y vuelve a entrar con la nueva.
 - Quien use tu sesión del ordenador con el almacén abierto puede leer tu correo. No la marques en un equipo compartido.
 
+## Envíos programados
+
+Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: dentro de una hora, mañana, el lunes o el día y la hora que elijas. **Programados**, en el lateral o en **Carpetas** en el móvil, enseña los pendientes y permite cancelarlos.
+
+- Usa el envío programado de la web de EducaMadrid: **el mensaje sale de su servidor aunque Buzón esté cerrado**, y la copia queda en Enviados. También se ve en la web, en **Más → Envíos programados**. Para editar uno, usa la web.
+- Límites de la web: 10 MB por adjunto, 2048 caracteres en cada campo de destinatarios y algunos días bloqueados por mantenimiento.
+- Buzón comprueba que la web siga ofreciendo la opción antes de mandarle nada. Si cambia, avisa y no envía.
+
 ## Autocompletado
 
 - La libreta se consulta primero. Las sugerencias de Enviados usan los campos Para y CC de hasta 100 mensajes recientes. Se excluyen CCO, la propia cuenta del historial y las direcciones repetidas, sin distinguir mayúsculas. Se muestran hasta cinco coincidencias de la libreta y cuatro del historial.
@@ -61,7 +69,7 @@ Los adjuntos se pueden guardar y, en Linux y Android, abrir con el programa del 
 
 El envío real requiere confirmación y va en texto plano. Admite varios destinatarios, CC y CCO: la copia oculta no aparece en el mensaje que reciben los demás, solo en tu copia de Enviados. Si el servidor rechaza una dirección, no se envía a nadie. Se pueden adjuntar archivos, hasta 25 MB en total; es un tope de Buzón, porque no se ha encontrado publicado el de EducaMadrid, que puede ser menor. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación, y «Responder a todos» añade a los demás de Para y CC, sin tu propia dirección. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
 
-El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No hay notificaciones, trabajo en segundo plano, reenvío, envío programado, edición de contactos web ni caché de correo sin conexión en esta versión.
+El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No hay notificaciones, trabajo en segundo plano, reenvío, edición de contactos web ni caché de correo sin conexión en esta versión.
 
 [Clientes de correo](https://ayuda.educa.madrid.org/books/correo/page/clientes-de-correo) · [Exportación de contactos](https://ayuda.educa.madrid.org/books/correo/page/grupos-de-contactos)
 

@@ -51,8 +51,11 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Responder a todos.** En un mensaje con más destinatarios, la respuesta los incluye a todos y no a tu propia cuenta.
 - [ ] **CC y CCO.** Enviar un mensaje a una cuenta propia y poner la otra en CCO: llega a las dos, en la recibida no se ve la copia oculta y en Enviados sí.
 - [ ] **Adjuntar.** Enviarse un PDF y una foto: llegan completos, también vistos desde la web.
-- [ ] **Contactos.** **Sincronizar con la web** trae los mismos que se ven en la web del correo, en cada cuenta.
+- [x] **Contactos.** **Sincronizar con la web** trae los mismos que hay en la web (26-12-2026, una cuenta, 88 fichas).
+- [ ] **Contactos.** Lo mismo con la segunda cuenta.
 - [ ] **Contactos.** Al día siguiente se actualizan solos: un contacto añadido en la web aparece en Buzón.
+- [x] **Programados.** Un mensaje programado llega a su hora, con tildes y adjunto, y queda en Enviados (26-12-2026, sin pasar por la pantalla).
+- [ ] **Programados.** Programa uno desde la pantalla, míralo en **Programados** y en la web, y cancélalo.
 
 ## En el móvil Android
 

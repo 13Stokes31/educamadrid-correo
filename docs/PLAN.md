@@ -49,12 +49,7 @@ Prueba desechable, en una rama aparte.
 - [ ] Bandeja de salida, con unos segundos para deshacer el envío.
 - [x] Responder a todos.
 - [ ] Reenviar.
-- [ ] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid. Lo que se sabe:
-  - La web es Roundcube 1.7.3 y usa el complemento `xemail_schedule`. Envía el servidor, así que Buzón puede estar cerrado.
-  - Los programados no se ven por IMAP. Para verlos: `xemail_schedule_get_scheduled_message_list`. Para borrarlos: `xemail_schedule_delete_scheduled_message`, con `message_id`.
-  - Se programan al enviar desde la web, con estos campos en el formulario: `_xschedule-select` (minutos: `0` ahora, `5`, `10`, `15`, `30`, `60`, `120`, `360`; `X` a una hora concreta), `_xschedule-time` (con `X`, la fecha en UTC como la da `toUTCString()` de JavaScript), `_xschedule-timezone` (`auto`) y `_xschedule-input` (la fecha que se ve, `25-12-2026 23:40`).
-  - Límites: 2048 caracteres entre Para, CC y CCO, días bloqueados que publica la propia web (`xemail_schedule_blocked_dates`) y posibles fallos con adjuntos muy grandes.
-  - Usa la misma entrada que los contactos: primero hay que comprobar esa con una cuenta real.
+- [x] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid (Roundcube 1.7.3 con el complemento `xemail_schedule`). Se programan, se ven y se cancelan. Editarlos, solo en la web.
 - [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
 - [ ] Buscar en todo el correo.
 - [ ] Notificaciones en Linux.
@@ -69,7 +64,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Que la lista se actualice sola. Que los cambios lleguen al momento exige la sesión persistente de la fase 3.
 - [x] Varias cuentas de EducaMadrid a la vez, con todas las entradas juntas.
 - [x] Recordar las cuentas y sus contraseñas en el almacén seguro del sistema, solo si se marca al entrar.
-- [x] Ver los contactos sin tener que exportar el VCF a mano. Falta probarlo con una cuenta real.
+- [x] Ver los contactos sin tener que exportar el VCF a mano.
 
 ## Fase 5. Diseño definitivo
 

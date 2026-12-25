@@ -56,7 +56,9 @@ flutter test
 - `lib/address_field.dart`: campo de destinatarios y a quién iba un mensaje.
 - `lib/attachments.dart`: elegir, enseñar, abrir y guardar adjuntos. En Android lo hace `MainActivity.kt`.
 - `lib/service.dart`: cuenta, demo y llamadas al motor.
-- `lib/web_contacts.dart`: descarga de la libreta desde la web del correo.
+- `lib/webmail.dart`: sesión en la web del correo, para lo que no dan IMAP ni SMTP.
+- `lib/web_contacts.dart`: descarga de la libreta desde la web.
+- `lib/web_schedule.dart`: programar envíos en la web, verlos y cancelarlos. `lib/scheduled.dart`: sus pantallas.
 - `lib/contacts.dart`: lectura del VCF, búsqueda y sugerencias.
 - `rust/src/api.rs`: funciones expuestas a Dart.
 - `rust/src/mail.rs`: conexión, lectura y envío.
