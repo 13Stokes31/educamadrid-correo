@@ -135,4 +135,26 @@ void main() {
     await t.binding.handleRequestAppExit();
     expect(a.moved, ['INBOX/1 -> Trash']);
   });
+  testWidgets('Al salir de la aplicación en el móvil tampoco', (t) async {
+    final a = await open(t);
+    await t.tap(find.text('Mover a la papelera'));
+    await t.pump();
+    // Android puede cerrarla después sin avisar.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(state);
+    }
+    await t.pump();
+    expect(a.moved, ['INBOX/1 -> Trash']);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(state);
+    }
+  });
 }

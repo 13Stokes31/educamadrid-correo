@@ -405,6 +405,9 @@ class _Home extends State<Home> {
       onResume: () {
         if (!(recent?.isActive ?? false)) autoRefresh();
       },
+      // Android puede cerrar después la aplicación sin avisar. En el ordenador esto no
+      // ocurre al minimizar, solo se usa lo de abajo.
+      onPause: commitMove,
       onExitRequested: () async {
         attachmentFiles.clear();
         commitMove();
