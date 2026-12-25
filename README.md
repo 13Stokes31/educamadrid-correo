@@ -10,7 +10,7 @@ En Linux x86-64, descomprime el paquete binario completo y abre la carpeta desde
    En la lista hay un ejemplo de suplantación: se muestra la dirección real y la etiqueta «Externo», que aparece cuando el remitente no es del dominio de tu cuenta. La etiqueta orienta, pero no garantiza que un remitente interno sea auténtico.
 2. En **Contactos**, busca «Mar». María García figura en la agenda. Marcos Ruiz solo está en el historial y no aparece aquí.
 3. Pulsa **Redactar** y escribe «Mar» en **Para**. Verás primero a María en **Contactos** y después a Marcos en **Enviados recientes**. Selecciona a Marcos, completa el asunto y el texto y pulsa **Simular**. Tras confirmar, vuelve a Contactos para comprobar que la libreta sigue igual.
-4. Abre el icono de ajustes **Autocompletado** en la barra superior. Selecciona **Solo contactos** y vuelve a redactar. Al teclear «Mar» solo aparecerá María. Se puede escribir cualquier dirección válida a mano, aunque no esté en la agenda.
+4. Pulsa tu sello, arriba a la derecha, y elige **Autocompletado**. Selecciona **Solo contactos** y vuelve a redactar. Al teclear «Mar» solo aparecerá María. Se puede escribir cualquier dirección válida a mano, aunque no esté en la agenda.
 
 ## Contactos de solo lectura
 
