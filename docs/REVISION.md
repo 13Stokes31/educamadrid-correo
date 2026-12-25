@@ -56,6 +56,8 @@ Cada hallazgo indica su base:
 
 ### E5. «Responder» puede dirigirse a otra persona
 
+- **Estado:** corregido. Pruebas: `test/reply_test.dart` y `rust/src/mail.rs`. Si `Reply-To` trae varias direcciones se usa la primera, porque la aplicación solo admite un destinatario.
+
 - **Dónde:** `lib/main.dart:595`. Las cabeceras pedidas están en `rust/src/mail.rs:126`.
 - **Base:** reproducido en Rust con la prueba `reply_to_llega_a_la_interfaz`. El botón se ha comprobado leyendo.
 - **Arreglo:** pedir `REPLY-TO` y usarlo al responder. Si difiere del remitente, avisarlo en pantalla.

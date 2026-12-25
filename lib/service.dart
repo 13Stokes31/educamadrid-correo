@@ -12,7 +12,7 @@ class Note {
   final bool sent, seen;
   final String subject;
   final DateTime date;
-  final List<Person> people;
+  final List<Person> people, replyTo;
   final String? demoBody;
   Note(
     this.uid,
@@ -21,9 +21,17 @@ class Note {
     this.seen,
     this.subject,
     this.date,
-    this.people, [
+    this.people, {
+    this.replyTo = const [],
     this.demoBody,
-  ]);
+  });
+  // Quien escribe puede pedir que se le conteste en otra dirección (Reply-To).
+  Person? get replyTarget => replyTo.firstOrNull ?? people.firstOrNull;
+  bool get repliesElsewhere =>
+      replyTo.isNotEmpty &&
+      !people.any(
+        (p) => p.email.toLowerCase() == replyTo.first.email.toLowerCase(),
+      );
   String get title => subject.isEmpty ? '(Sin asunto)' : subject;
   String get sender => people.isEmpty ? 'Sin dirección' : people.first.label;
   String get shortDate {
@@ -76,6 +84,7 @@ class Account {
             for (final a in m['people'])
               Person.from(a, sent ? 'Enviados' : 'Remitente'),
           ],
+          replyTo: [for (final a in m['reply_to']) Person.from(a, 'Remitente')],
         ),
     ];
   }
@@ -103,7 +112,7 @@ class Account {
       0,
       Note(outbox.length + 1, 1, true, true, subject, DateTime.now(), [
         Person('', to, 'Enviados'),
-      ], body),
+      ], demoBody: body),
     );
     return true;
   }
@@ -121,6 +130,7 @@ class Account {
       int minutes, {
       bool sent = false,
       String domain = 'example.org',
+      String? replyTo,
     }) {
       (sent ? outbox : inbox).add(
         Note(
@@ -131,7 +141,8 @@ class Account {
           subject,
           DateTime.now().subtract(Duration(minutes: minutes)),
           [Person(name, '$alias@$domain', sent ? 'Enviados' : 'Remitente')],
-          body,
+          replyTo: [if (replyTo != null) Person('', replyTo, 'Remitente')],
+          demoBody: body,
         ),
       );
     }
@@ -159,6 +170,7 @@ class Account {
       'Nuevas lecturas para el trimestre',
       'Ya podéis reservar los nuevos ejemplares en el recreo.',
       185,
+      replyTo: 'prestamos@example.org',
     );
     example(
       4,

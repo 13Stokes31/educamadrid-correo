@@ -610,13 +610,26 @@ class _Home extends State<Home> {
         },
       ),
       const SizedBox(height: 24),
-      if (!n.sent && n.people.isNotEmpty)
+      if (!n.sent && n.repliesElsewhere)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'La respuesta irá a ${n.replyTarget!.email}, no a la dirección del remitente.',
+              ),
+              if (a.isExternal(n.replyTarget!)) const ExternalTag(),
+            ],
+          ),
+        ),
+      if (!n.sent && n.replyTarget != null)
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             icon: const Icon(Icons.reply),
             onPressed: () => compose(
-              n.people.first.email,
+              n.replyTarget!.email,
               n.subject.toLowerCase().startsWith('re:')
                   ? n.subject
                   : 'Re: ${n.subject}',

@@ -2,7 +2,7 @@ use lettre::{
     message::header::ContentType, transport::smtp::authentication::Credentials, Message,
     SmtpTransport, Transport,
 };
-use mailparse::{MailAddr, MailHeaderMap, ParsedMail};
+use mailparse::{MailAddr, MailHeader, MailHeaderMap, ParsedMail};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{json, Value};
 use std::{
@@ -15,6 +15,7 @@ type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
 const HOST: &str = "imap.educa.madrid.org";
 const NETWORK: &str = "No se pudo acceder al buzón. Comprueba la red y el acceso desde España.";
 const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
+const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC REPLY-TO)])";
 const LIMIT: u32 = 8 * 1024 * 1024;
 // Anchura sin límite práctico: las líneas las parte la pantalla, no el motor.
 const LINE: usize = 100_000;
@@ -83,10 +84,10 @@ fn folder(s: &mut Session, sent: bool) -> Result<String, String> {
     fallback.ok_or("No se ha identificado la carpeta de enviados.".into())
 }
 
-fn summary(raw: &[u8], uid: u32, seen: bool, sent: bool) -> Option<Value> {
-    let (headers, _) = mailparse::parse_headers(raw).ok()?;
+// Personas de esas cabeceras, sin las direcciones mal escritas.
+fn people(headers: &[MailHeader<'_>], keys: &[&str]) -> Vec<Value> {
     let mut people = vec![];
-    for key in if sent { vec!["To", "Cc"] } else { vec!["From"] } {
+    for key in keys {
         for h in headers.get_all_headers(key) {
             if let Ok(addrs) = mailparse::addrparse_header(h) {
                 for addr in addrs.iter() {
@@ -103,12 +104,19 @@ fn summary(raw: &[u8], uid: u32, seen: bool, sent: bool) -> Option<Value> {
             }
         }
     }
+    people
+}
+
+fn summary(raw: &[u8], uid: u32, seen: bool, sent: bool) -> Option<Value> {
+    let (headers, _) = mailparse::parse_headers(raw).ok()?;
+    let shown: &[&str] = if sent { &["To", "Cc"] } else { &["From"] };
     let timestamp = headers
         .get_first_value("Date")
         .and_then(|d| mailparse::dateparse(&d).ok())
         .unwrap_or_default();
     Some(
-        json!({"uid":uid,"seen":seen,"people":people,"time":timestamp,
+        json!({"uid":uid,"seen":seen,"people":people(&headers, shown),
+        "reply_to":people(&headers, &["Reply-To"]),"time":timestamp,
         "subject":headers.get_first_value("Subject").unwrap_or_default()}),
     )
 }
@@ -123,10 +131,7 @@ pub fn list(user: &str, password: &str, sent: bool) -> Result<String, String> {
     if n > 0 {
         let first = n.saturating_sub(if sent { 99 } else { 49 }).max(1);
         let rows = s
-            .fetch(
-                format!("{first}:{n}"),
-                "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC)])",
-            )
+            .fetch(format!("{first}:{n}"), HEADERS)
             .map_err(|_| NETWORK)?;
         for row in rows.iter().rev() {
             if let (Some(data), Some(uid)) = (row.header(), row.uid) {
@@ -321,6 +326,14 @@ mod tests {
         assert!(validate("maria", "x\r\n").is_err());
     }
 
+    #[test]
+    fn reply_to_llega_a_la_interfaz() {
+        let raw = b"From: A <a@example.org>\r\nReply-To: B <b@example.org>\r\nSubject: x\r\n\r\n";
+        let a = summary(raw, 1, false, false).unwrap();
+        assert_eq!(a["reply_to"][0]["email"], "b@example.org");
+        assert_eq!(a["people"][0]["email"], "a@example.org");
+        assert!(HEADERS.contains("REPLY-TO"));
+    }
     fn cuerpo(raw: &[u8]) -> Option<String> {
         plain(&mailparse::parse_mail(raw).unwrap())
     }
