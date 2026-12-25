@@ -6,6 +6,8 @@ use mailparse::{MailAddr, MailHeader, MailHeaderMap, ParsedMail};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{json, Value};
 use std::{
+    collections::hash_map::RandomState,
+    hash::{BuildHasher, Hasher},
     net::{TcpStream, ToSocketAddrs},
     sync::Arc,
     time::Duration,
@@ -15,7 +17,9 @@ type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
 const HOST: &str = "imap.educa.madrid.org";
 const NETWORK: &str = "No se pudo acceder al buzón. Comprueba la red y el acceso desde España.";
 const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
-const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC REPLY-TO)])";
+const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
+// Mensajes anteriores que se citan como mucho al responder.
+const THREAD: usize = 20;
 const LIMIT: u32 = 8 * 1024 * 1024;
 // Anchura sin límite práctico: las líneas las parte la pantalla, no el motor.
 const LINE: usize = 100_000;
@@ -107,6 +111,36 @@ fn people(headers: &[MailHeader<'_>], keys: &[&str]) -> Vec<Value> {
     people
 }
 
+// Identificadores `<...>` de una cabecera. Vienen de un correo ajeno: se descarta todo
+// lo demás para que no puedan colar otras cabeceras en el mensaje que se envía.
+fn message_ids(text: &str) -> Vec<String> {
+    text.split('<')
+        .filter_map(|t| t.split_once('>'))
+        .filter(|(id, _)| id.contains('@') && id.bytes().all(|b| b.is_ascii_graphic()))
+        .map(|(id, _)| format!("<{id}>"))
+        .collect()
+}
+
+// Conversación a la que se une una respuesta: los mensajes anteriores y, al final, este.
+fn thread(headers: &[MailHeader<'_>]) -> String {
+    let ids = |key| message_ids(&headers.get_first_value(key).unwrap_or_default());
+    let Some(own) = ids("Message-ID").pop() else {
+        return String::new();
+    };
+    let mut all = ids("References");
+    if all.is_empty() {
+        all = ids("In-Reply-To");
+    }
+    all.push(own);
+    all[all.len().saturating_sub(THREAD)..].join(" ")
+}
+
+fn new_message_id() -> String {
+    // Cada `RandomState` trae claves aleatorias: basta para que no se repita.
+    let random = || RandomState::new().build_hasher().finish();
+    format!("<{:016x}{:016x}@educa.madrid.org>", random(), random())
+}
+
 fn summary(raw: &[u8], uid: u32, seen: bool, sent: bool) -> Option<Value> {
     let (headers, _) = mailparse::parse_headers(raw).ok()?;
     let shown: &[&str] = if sent { &["To", "Cc"] } else { &["From"] };
@@ -116,7 +150,7 @@ fn summary(raw: &[u8], uid: u32, seen: bool, sent: bool) -> Option<Value> {
         .unwrap_or_default();
     Some(
         json!({"uid":uid,"seen":seen,"people":people(&headers, shown),
-        "reply_to":people(&headers, &["Reply-To"]),"time":timestamp,
+        "reply_to":people(&headers, &["Reply-To"]),"thread":thread(&headers),"time":timestamp,
         "subject":headers.get_first_value("Subject").unwrap_or_default()}),
     )
 }
@@ -233,14 +267,14 @@ pub fn read(
     Ok(text)
 }
 
-pub fn send(
+// Mensaje completo, listo para enviar y para guardar en Enviados.
+fn build(
     user: &str,
-    password: &str,
     to: &str,
     subject: &str,
     body: String,
-) -> Result<bool, String> {
-    validate(user, password)?;
+    thread: &str,
+) -> Result<Message, String> {
     if subject.contains(['\r', '\n', '\0']) || subject.trim().is_empty() || body.trim().is_empty() {
         return Err("Revisa el asunto y el texto.".into());
     }
@@ -251,13 +285,33 @@ pub fn send(
         .trim()
         .parse::<lettre::Address>()
         .map_err(|_| "Usa una sola dirección de correo válida.")?;
-    let message = Message::builder()
+    let ids = message_ids(thread);
+    let mut message = Message::builder().message_id(Some(new_message_id()));
+    if let Some(parent) = ids.last() {
+        message = message
+            .in_reply_to(parent.clone())
+            .references(ids.join(" "));
+    }
+    message
         .from(from)
         .to(dest.into())
         .subject(subject)
         .header(ContentType::TEXT_PLAIN)
         .body(body)
-        .map_err(|_| "Revisa el mensaje.")?;
+        .map_err(|_| "Revisa el mensaje.".into())
+}
+
+// `thread` son los identificadores de la conversación a la que se responde.
+pub fn send(
+    user: &str,
+    password: &str,
+    to: &str,
+    subject: &str,
+    body: String,
+    thread: &str,
+) -> Result<bool, String> {
+    validate(user, password)?;
+    let message = build(user, to, subject, body, thread)?;
     let transport = SmtpTransport::relay("smtp01.educa.madrid.org")
         .map_err(|_| NETWORK)?
         .port(465)
@@ -333,6 +387,66 @@ mod tests {
         assert_eq!(a["reply_to"][0]["email"], "b@example.org");
         assert_eq!(a["people"][0]["email"], "a@example.org");
         assert!(HEADERS.contains("REPLY-TO"));
+    }
+    fn enviado(thread: &str) -> String {
+        let m = build("ficticio", "b@example.org", "x", "hola".into(), thread).unwrap();
+        String::from_utf8(m.formatted()).unwrap()
+    }
+    fn cabecera(message: &str, name: &str) -> Option<String> {
+        let (headers, _) = mailparse::parse_headers(message.as_bytes()).unwrap();
+        headers.get_first_value(name)
+    }
+    #[test]
+    fn cada_mensaje_lleva_su_identificador() {
+        let id = |m: &str| cabecera(m, "Message-ID").expect("falta Message-ID");
+        let (a, b) = (enviado(""), enviado(""));
+        assert!(id(&a).starts_with('<') && id(&a).ends_with("@educa.madrid.org>"));
+        assert_ne!(id(&a), id(&b));
+        assert_eq!(cabecera(&a, "In-Reply-To"), None);
+        assert_eq!(cabecera(&a, "References"), None);
+    }
+    #[test]
+    fn responder_conserva_el_hilo() {
+        let raw = b"From: A <a@example.org>\r\nMessage-ID: <dos@example.org>\r\nReferences: <cero@example.org>\r\n <uno@example.org>\r\nSubject: x\r\n\r\n";
+        let a = summary(raw, 1, false, false).unwrap();
+        let thread = a["thread"].as_str().unwrap();
+        assert_eq!(
+            thread,
+            "<cero@example.org> <uno@example.org> <dos@example.org>"
+        );
+        let m = enviado(thread);
+        assert_eq!(cabecera(&m, "In-Reply-To").unwrap(), "<dos@example.org>");
+        assert_eq!(cabecera(&m, "References").unwrap(), thread);
+        assert!(HEADERS.contains("MESSAGE-ID") && HEADERS.contains("REFERENCES"));
+    }
+    #[test]
+    fn un_hilo_largo_se_recorta_y_cabe_en_las_lineas() {
+        let refs: Vec<_> = (0..200).map(|i| format!("<{i:060}@example.org>")).collect();
+        let raw = format!(
+            "Message-ID: <fin@example.org>\r\nReferences: {}\r\n\r\n",
+            refs.join("\r\n ")
+        );
+        let a = summary(raw.as_bytes(), 1, false, false).unwrap();
+        let m = enviado(a["thread"].as_str().unwrap());
+        assert_eq!(
+            message_ids(&cabecera(&m, "References").unwrap()).len(),
+            THREAD
+        );
+        assert!(m.lines().all(|l| l.len() < 998));
+    }
+    #[test]
+    fn sin_identificador_no_se_inventa_un_hilo() {
+        let raw = b"References: <uno@example.org>\r\nSubject: x\r\n\r\n";
+        assert_eq!(summary(raw, 1, false, false).unwrap()["thread"], "");
+    }
+    #[test]
+    fn un_hilo_malicioso_no_anade_cabeceras() {
+        let m = enviado("<a@example.org>\r\nBcc: malo@example.net\r\n\r\ntexto <b@example.org>");
+        assert_eq!(cabecera(&m, "Bcc"), None);
+        assert_eq!(
+            cabecera(&m, "References").unwrap(),
+            "<a@example.org> <b@example.org>"
+        );
     }
     fn cuerpo(raw: &[u8]) -> Option<String> {
         plain(&mailparse::parse_mail(raw).unwrap())

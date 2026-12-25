@@ -64,6 +64,8 @@ Cada hallazgo indica su base:
 
 ### E6. Envía sin `Message-ID` ni cabeceras de hilo
 
+- **Estado:** corregido. Pruebas: `rust/src/mail.rs` y `test/reply_test.dart`. Falta comprobar con el servicio real que EducaMadrid respeta el identificador.
+
 - **Dónde:** `rust/src/mail.rs:215`.
 - **Base:** reproducido con el mismo código de construcción. El mensaje generado lleva `Date`, pero no `Message-ID`.
 - **Qué pasa:** complica los hilos y puede perjudicar la entrega. Si el servidor añade el identificador, la copia de Enviados no coincidirá con el mensaje enviado.

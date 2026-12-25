@@ -17,6 +17,7 @@ pub fn send_message(
     to: String,
     subject: String,
     body: String,
+    thread: String,
 ) -> Result<bool, String> {
-    crate::mail::send(&user, &password, &to, &subject, body)
+    crate::mail::send(&user, &password, &to, &subject, body, &thread)
 }

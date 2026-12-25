@@ -4,11 +4,14 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -96,6 +99,7 @@ abstract class RustLibApi extends BaseApi {
     required String to,
     required String subject,
     required String body,
+    required String thread,
   });
 }
 
@@ -190,6 +194,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String to,
     required String subject,
     required String body,
+    required String thread,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -200,6 +205,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(to, serializer);
           sse_encode_String(subject, serializer);
           sse_encode_String(body, serializer);
+          sse_encode_String(thread, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -212,7 +218,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSendMessageConstMeta,
-        argValues: [user, password, to, subject, body],
+        argValues: [user, password, to, subject, body, thread],
         apiImpl: this,
       ),
     );
@@ -220,7 +226,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiSendMessageConstMeta => const TaskConstMeta(
     debugName: "send_message",
-    argNames: ["user", "password", "to", "subject", "body"],
+    argNames: ["user", "password", "to", "subject", "body", "thread"],
   );
 
   @protected

@@ -151,6 +151,7 @@ fn wire__crate__api__send_message_impl(
             let api_to = <String>::sse_decode(&mut deserializer);
             let api_subject = <String>::sse_decode(&mut deserializer);
             let api_body = <String>::sse_decode(&mut deserializer);
+            let api_thread = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -160,6 +161,7 @@ fn wire__crate__api__send_message_impl(
                         api_to,
                         api_subject,
                         api_body,
+                        api_thread,
                     )?;
                     Ok(output_ok)
                 })())

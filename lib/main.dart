@@ -434,7 +434,11 @@ class _Home extends State<Home> {
     }
   }
 
-  Future<void> compose([String to = '', String subject = '']) async {
+  Future<void> compose({
+    String to = '',
+    String subject = '',
+    String thread = '',
+  }) async {
     await loaded;
     if (!mounted) return;
     final recent = suggestRecent
@@ -443,7 +447,8 @@ class _Home extends State<Home> {
     final status = await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (_) => Compose(a, book, to, subject, recent: recent),
+        builder: (_) =>
+            Compose(a, book, to, subject, thread: thread, recent: recent),
       ),
     );
     if (mounted && status != null) {
@@ -629,10 +634,11 @@ class _Home extends State<Home> {
           child: OutlinedButton.icon(
             icon: const Icon(Icons.reply),
             onPressed: () => compose(
-              n.replyTarget!.email,
-              n.subject.toLowerCase().startsWith('re:')
+              to: n.replyTarget!.email,
+              subject: n.subject.toLowerCase().startsWith('re:')
                   ? n.subject
                   : 'Re: ${n.subject}',
+              thread: n.thread,
             ),
             label: const Text('Responder'),
           ),
@@ -689,7 +695,7 @@ class _Home extends State<Home> {
                 title: Text(p.label),
                 subtitle: Text(p.email),
                 trailing: const Icon(Icons.mail_outline),
-                onTap: () => compose(p.email),
+                onTap: () => compose(to: p.email),
               );
             },
           ),
@@ -840,13 +846,14 @@ class _Home extends State<Home> {
 class Compose extends StatefulWidget {
   final Account a;
   final List<Person> people;
-  final String to, subject;
+  final String to, subject, thread;
   final List<Person> recent;
   const Compose(
     this.a,
     this.people,
     this.to,
     this.subject, {
+    this.thread = '',
     this.recent = const [],
     super.key,
   });
@@ -929,7 +936,12 @@ class _Compose extends State<Compose> {
     if (!mounted || ok != true) return;
     setState(() => sending = true);
     try {
-      final saved = await widget.a.send(email, subject.text.trim(), body.text);
+      final saved = await widget.a.send(
+        email,
+        subject.text.trim(),
+        body.text,
+        thread: widget.thread,
+      );
       if (!mounted) return;
       Navigator.pop(
         context,

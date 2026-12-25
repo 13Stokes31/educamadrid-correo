@@ -13,6 +13,8 @@ class Note {
   final String subject;
   final DateTime date;
   final List<Person> people, replyTo;
+  // Identificadores de la conversación, para que la respuesta no quede suelta.
+  final String thread;
   final String? demoBody;
   Note(
     this.uid,
@@ -23,6 +25,7 @@ class Note {
     this.date,
     this.people, {
     this.replyTo = const [],
+    this.thread = '',
     this.demoBody,
   });
   // Quien escribe puede pedir que se le conteste en otra dirección (Reply-To).
@@ -85,6 +88,7 @@ class Account {
               Person.from(a, sent ? 'Enviados' : 'Remitente'),
           ],
           replyTo: [for (final a in m['reply_to']) Person.from(a, 'Remitente')],
+          thread: m['thread'],
         ),
     ];
   }
@@ -98,7 +102,12 @@ class Account {
           uid: n.uid,
           validity: n.validity,
         );
-  Future<bool> send(String to, String subject, String body) async {
+  Future<bool> send(
+    String to,
+    String subject,
+    String body, {
+    String thread = '',
+  }) async {
     if (!demo) {
       return await rust.sendMessage(
         user: user,
@@ -106,6 +115,7 @@ class Account {
         to: to,
         subject: subject,
         body: body,
+        thread: thread,
       );
     }
     outbox.insert(
