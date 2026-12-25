@@ -97,7 +97,8 @@ void main() {
       await t.tap(find.text('Probar con datos ficticios'));
       await t.pumpAndSettle();
       expect(find.text('Hoy'), findsNothing);
-      expect(find.textContaining('Hoy'), findsOneWidget);
+      // Recién pasada la medianoche, los mensajes de la demo son de ayer.
+      expect(find.textContaining(RegExp('^(Hoy|Ayer)')), findsWidgets);
       await t.tap(find.byTooltip('Cuenta'));
       await t.pumpAndSettle();
       await t.tap(find.text('Añadir cuenta'));
