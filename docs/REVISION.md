@@ -80,6 +80,8 @@ Cada hallazgo indica su base:
 
 ### E8. Un corte de red parece una contraseña incorrecta
 
+- **Estado:** corregido. Pruebas con un servidor falso local en `rust/src/mail.rs`. Si la red falla mientras se entrega el mensaje, se sigue avisando de que puede haber llegado.
+
 - **Dónde:** `rust/src/mail.rs:57`.
 - **Base:** leído. Cualquier error durante `login` devuelve el mismo texto.
 - **Arreglo:** distinguir rechazo del servidor, tiempo agotado y conexión cortada. Hacer lo mismo en el envío (`mail.rs:228`): un fallo anterior a la entrega del mensaje sí permite reintentar.

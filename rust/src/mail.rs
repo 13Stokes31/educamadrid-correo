@@ -1,6 +1,11 @@
 use lettre::{
-    message::header::ContentType, transport::smtp::authentication::Credentials, Message,
-    SmtpTransport, Transport,
+    message::header::ContentType,
+    transport::smtp::{
+        authentication::{Credentials, DEFAULT_MECHANISMS},
+        client::{SmtpConnection, TlsParameters},
+        extension::ClientId,
+    },
+    Message,
 };
 use mailparse::{MailAddr, MailHeader, MailHeaderMap, ParsedMail};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
@@ -8,6 +13,7 @@ use serde_json::{json, Value};
 use std::{
     collections::hash_map::RandomState,
     hash::{BuildHasher, Hasher},
+    io::{Read, Write},
     net::{TcpStream, ToSocketAddrs},
     sync::Arc,
     time::Duration,
@@ -15,7 +21,13 @@ use std::{
 
 type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
 const HOST: &str = "imap.educa.madrid.org";
+const SMTP_HOST: &str = "smtp01.educa.madrid.org";
 const NETWORK: &str = "No se pudo acceder al buzón. Comprueba la red y el acceso desde España.";
+const DENIED: &str =
+    "El servidor ha rechazado el usuario o la contraseña. Revísalos y comprueba que el acceso IMAP está activado.";
+const SLOW: &str = "El servidor tarda demasiado en responder. Inténtalo de nuevo más tarde.";
+const CUT: &str =
+    "Se ha cortado la conexión con el servidor. Comprueba la red e inténtalo de nuevo.";
 const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
 const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
 // Mensajes anteriores que se citan como mucho al responder.
@@ -57,11 +69,37 @@ fn connect(user: &str, password: &str) -> Result<Session, String> {
             .with_no_client_auth();
     let tls = ClientConnection::new(Arc::new(config), HOST.try_into().map_err(|_| NETWORK)?)
         .map_err(|_| NETWORK)?;
-    let mut client = imap::Client::new(StreamOwned::new(tls, socket));
-    client.read_greeting().map_err(|_| NETWORK)?;
+    login(StreamOwned::new(tls, socket), user, password)
+}
+
+// Causa del fallo al entrar. Solo un «NO» del servidor habla de la contraseña.
+fn access_error(e: &imap::Error) -> &'static str {
+    use std::io::ErrorKind::*;
+    match e {
+        // El servidor avisa así de que el fallo es suyo y pasajero (RFC 5530).
+        imap::Error::No(text) if text.contains("[UNAVAILABLE]") => SLOW,
+        imap::Error::No(_) => DENIED,
+        imap::Error::ConnectionLost => CUT,
+        imap::Error::Io(e) => match e.kind() {
+            TimedOut | WouldBlock => SLOW,
+            UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe => CUT,
+            _ => NETWORK,
+        },
+        _ => NETWORK,
+    }
+}
+
+// Separado de `connect` para poder probarlo con un servidor falso local.
+fn login<T: Read + Write>(
+    stream: T,
+    user: &str,
+    password: &str,
+) -> Result<imap::Session<T>, String> {
+    let mut client = imap::Client::new(stream);
+    client.read_greeting().map_err(|e| access_error(&e))?;
     client
         .login(user, password)
-        .map_err(|_| "No se pudo iniciar sesión. Revisa las credenciales y el acceso IMAP.".into())
+        .map_err(|(e, _)| access_error(&e).into())
 }
 
 fn folder(s: &mut Session, sent: bool) -> Result<String, String> {
@@ -301,6 +339,50 @@ fn build(
         .map_err(|_| "Revisa el mensaje.".into())
 }
 
+// Fallo con la certeza de que el mensaje no ha salido: se puede repetir el envío.
+fn not_sent(e: &lettre::transport::smtp::Error, rejected: &str) -> String {
+    let cause = if e.is_permanent() {
+        rejected
+    } else if e.is_transient() {
+        "el servidor no puede atenderlo ahora. Inténtalo más tarde."
+    } else {
+        "no se pudo conectar con el servidor. Comprueba la red e inténtalo de nuevo."
+    };
+    format!("No se ha enviado: {cause}")
+}
+
+// Entrega por SMTP. `tls` solo falta en las pruebas con el servidor falso local.
+fn deliver(
+    server: impl ToSocketAddrs,
+    tls: Option<&TlsParameters>,
+    user: &str,
+    password: &str,
+    message: &Message,
+) -> Result<(), String> {
+    let mut conn = SmtpConnection::connect(server, Some(WAIT), &ClientId::default(), tls, None)
+        .map_err(|e| not_sent(&e, "el servidor ha rechazado la conexión."))?;
+    conn.auth(
+        DEFAULT_MECHANISMS,
+        &Credentials::new(user.into(), password.into()),
+    )
+    .map_err(|e| not_sent(&e, "el servidor ha rechazado el usuario o la contraseña."))?;
+    conn.send(message.envelope(), &message.formatted())
+        .map_err(|e| {
+            if e.is_permanent() || e.is_transient() || e.is_client() {
+                not_sent(
+                    &e,
+                    "el servidor ha rechazado el mensaje. Revisa el destinatario.",
+                )
+            } else {
+                // Sin respuesta no se sabe si el mensaje llegó a salir.
+                "El servidor no ha confirmado el envío. Comprueba el buzón antes de repetirlo."
+                    .into()
+            }
+        })?;
+    conn.abort();
+    Ok(())
+}
+
 // `thread` son los identificadores de la conversación a la que se responde.
 pub fn send(
     user: &str,
@@ -312,15 +394,8 @@ pub fn send(
 ) -> Result<bool, String> {
     validate(user, password)?;
     let message = build(user, to, subject, body, thread)?;
-    let transport = SmtpTransport::relay("smtp01.educa.madrid.org")
-        .map_err(|_| NETWORK)?
-        .port(465)
-        .timeout(Some(WAIT))
-        .credentials(Credentials::new(user.into(), password.into()))
-        .build();
-    transport.send(&message).map_err(|_| {
-        "El servidor no ha confirmado el envío. Comprueba el buzón antes de repetirlo."
-    })?;
+    let tls = TlsParameters::new(SMTP_HOST.into()).map_err(|_| NETWORK)?;
+    deliver((SMTP_HOST, 465), Some(&tls), user, password, &message)?;
     // The SMTP transaction has succeeded. Never signal that it should be retried if APPEND fails.
     let Ok(mut s) = connect(user, password) else {
         return Ok(false);
@@ -336,6 +411,11 @@ pub fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        io::{BufRead, BufReader},
+        net::{SocketAddr, TcpListener},
+        thread::{self, JoinHandle},
+    };
     #[test]
     fn headers() {
         let raw=b"From: Uno <uno@example.org>\r\nTo: =?UTF-8?Q?Jos=C3=A9?= <dos@example.org>\r\nCc: a@example.org\r\nBcc: oculto@example.org\r\nSubject: Prueba\r\n\r\n";
@@ -447,6 +527,107 @@ mod tests {
             cabecera(&m, "References").unwrap(),
             "<a@example.org> <b@example.org>"
         );
+    }
+    // Servidor falso en este equipo. `reply` contesta a cada línea; con `None` corta.
+    fn servidor(
+        greeting: &'static str,
+        mut reply: impl FnMut(&str) -> Option<String> + Send + 'static,
+    ) -> (SocketAddr, JoinHandle<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let task = thread::spawn(move || {
+            let (mut out, _) = listener.accept().unwrap();
+            let input = BufReader::new(out.try_clone().unwrap());
+            let mut seen = vec![];
+            out.write_all(greeting.as_bytes()).unwrap();
+            for line in input.lines().map_while(Result::ok) {
+                let answer = reply(&line);
+                seen.push(line);
+                let Some(answer) = answer else { break };
+                if out.write_all(answer.as_bytes()).is_err() {
+                    break;
+                }
+            }
+            seen
+        });
+        (addr, task)
+    }
+    // Respuesta al inicio de sesión IMAP; con `None` se corta la conexión.
+    fn entrar(answer: Option<&'static str>, delay: u64) -> String {
+        let (addr, task) = servidor("* OK listo\r\n", move |line| {
+            thread::sleep(Duration::from_millis(delay));
+            let tag = line.split(' ').next()?;
+            answer.map(|a| format!("{tag} {a}\r\n"))
+        });
+        let stream = TcpStream::connect(addr).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+        let error = login(stream, "ficticio", "ficticia")
+            .err()
+            .unwrap_or_default();
+        task.join().unwrap();
+        error
+    }
+    #[test]
+    fn el_fallo_al_entrar_dice_su_causa() {
+        assert_eq!(entrar(Some("OK dentro"), 0), "");
+        assert!(entrar(Some("NO [AUTHENTICATIONFAILED] no"), 0).contains("contraseña"));
+        for (error, expected) in [
+            (entrar(None, 0), "cortado"),
+            (entrar(None, 600), "tarda"),
+            (entrar(Some("NO [UNAVAILABLE] luego"), 0), "tarda"),
+        ] {
+            assert!(error.contains(expected), "{expected}: {error}");
+            assert!(!error.contains("contraseña") && !error.contains("credenciales"));
+        }
+    }
+    // Entrega un mensaje a un servidor SMTP falso que falla en `step`.
+    fn entregar(step: &'static str, answer: Option<&'static str>) -> String {
+        let mut data = false;
+        let (addr, task) = servidor("220 falso\r\n", move |line| {
+            let now = match line {
+                "." if data => "FIN",
+                _ if data => return Some(String::new()),
+                _ => line.split([' ', ':']).next()?,
+            };
+            data = now == "DATA";
+            if now == step {
+                return answer.map(|a| format!("{a}\r\n"));
+            }
+            Some(
+                match now {
+                    "EHLO" => "250-falso\r\n250 AUTH PLAIN\r\n",
+                    "AUTH" => "235 dentro\r\n",
+                    "DATA" => "354 sigue\r\n",
+                    _ => "250 bien\r\n",
+                }
+                .into(),
+            )
+        });
+        let message = build("ficticio", "b@example.org", "x", "hola".into(), "").unwrap();
+        let error = deliver(addr, None, "ficticio", "ficticia", &message)
+            .err()
+            .unwrap_or_default();
+        task.join().unwrap();
+        error
+    }
+    #[test]
+    fn solo_se_puede_repetir_un_envio_que_no_ha_salido() {
+        assert_eq!(entregar("nunca", None), "");
+        for (error, expected) in [
+            (entregar("EHLO", None), "conectar"),
+            (entregar("AUTH", None), "conectar"),
+            (entregar("AUTH", Some("535 no")), "contraseña"),
+            (entregar("AUTH", Some("454 luego")), "más tarde"),
+            (entregar("RCPT", Some("550 no existe")), "destinatario"),
+            (entregar("FIN", Some("451 luego")), "más tarde"),
+        ] {
+            assert!(error.starts_with("No se ha enviado"), "{expected}: {error}");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+        // El mensaje ya había salido: puede que haya llegado.
+        assert!(entregar("FIN", None).contains("antes de repetirlo"));
     }
     fn cuerpo(raw: &[u8]) -> Option<String> {
         plain(&mailparse::parse_mail(raw).unwrap())
