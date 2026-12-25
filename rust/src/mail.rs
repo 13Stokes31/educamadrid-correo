@@ -146,14 +146,34 @@ pub fn list(user: &str, password: &str, sent: bool) -> Result<String, String> {
     Ok(json!({"validity":validity,"items":items}).to_string())
 }
 
+// Una parte con nombre de archivo es un adjunto, aunque venga marcada como `inline`.
+fn is_attachment(m: &ParsedMail<'_>) -> bool {
+    let d = m.get_content_disposition();
+    d.disposition == mailparse::DispositionType::Attachment
+        || d.params.contains_key("filename")
+        || m.ctype.params.contains_key("name")
+}
+
+// Texto que hay que mostrar, o `None` si la parte no aporta ninguno.
 fn plain(m: &ParsedMail<'_>) -> Option<String> {
-    if m.get_content_disposition().disposition == mailparse::DispositionType::Attachment {
+    if is_attachment(m) {
         return None;
     }
-    if m.ctype.mimetype == "text/plain" {
-        return m.get_body().ok();
+    match m.ctype.mimetype.as_str() {
+        "text/plain" => m.get_body().ok().filter(|t| !t.trim().is_empty()),
+        // Versiones del mismo contenido: basta la primera que tenga texto.
+        "multipart/alternative" => m.subparts.iter().find_map(plain),
+        // La primera parte es el cuerpo; las demás son recursos suyos, como imágenes.
+        "multipart/related" => m.subparts.first().and_then(plain),
+        t if t.starts_with("multipart/") => {
+            let parts: Vec<_> = m.subparts.iter().filter_map(plain).collect();
+            (!parts.is_empty()).then(|| {
+                let parts: Vec<_> = parts.iter().map(|t| t.trim_end()).collect();
+                parts.join("\n\n")
+            })
+        }
+        _ => None,
     }
-    m.subparts.iter().find_map(plain)
 }
 
 pub fn read(
@@ -265,5 +285,31 @@ mod tests {
     fn bad_input() {
         assert!(validate("a@b", "123").is_err());
         assert!(validate("maria", "x\r\n").is_err());
+    }
+
+    fn cuerpo(raw: &[u8]) -> Option<String> {
+        plain(&mailparse::parse_mail(raw).unwrap())
+    }
+    #[test]
+    fn txt_incrustado_no_es_el_cuerpo() {
+        let raw = b"Content-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>El examen es el jueves</p>\r\n--x\r\nContent-Type: text/plain; name=notas.txt\r\nContent-Disposition: inline; filename=notas.txt\r\n\r\nLISTA\r\n--x--\r\n";
+        assert!(!cuerpo(raw).unwrap_or_default().contains("LISTA"));
+    }
+    #[test]
+    fn alternativa_vacia_no_se_muestra_en_blanco() {
+        let raw = b"Content-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\n \r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Hola</p>\r\n--x--\r\n";
+        assert!(cuerpo(raw).is_none_or(|t| !t.trim().is_empty()));
+    }
+    #[test]
+    fn se_leen_todas_las_partes_de_texto() {
+        let raw = b"Content-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nPrimera\r\n--x\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nxx\r\n--x\r\nContent-Type: text/plain\r\n\r\nSegunda\r\n--x--\r\n";
+        assert_eq!(cuerpo(raw).unwrap(), "Primera\n\nSegunda");
+    }
+    #[test]
+    fn alternativa_y_related_muestran_una_sola_version() {
+        let raw = b"Content-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nHola\r\n--x\r\nContent-Type: text/plain\r\n\r\nHola otra vez\r\n--x--\r\n";
+        assert_eq!(cuerpo(raw).unwrap(), "Hola");
+        let raw = b"Content-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nCuerpo\r\n--x\r\nContent-Type: text/plain\r\nContent-ID: <estilo>\r\n\r\nRecurso\r\n--x--\r\n";
+        assert_eq!(cuerpo(raw).unwrap(), "Cuerpo");
     }
 }

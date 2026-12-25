@@ -26,6 +26,7 @@ Cada hallazgo indica su base:
 
 ### E2. Muestra un texto que no es el mensaje
 
+- **Estado:** corregido. Pruebas en `rust/src/mail.rs`.
 - **Dónde:** `rust/src/mail.rs:149`, función `plain`.
 - **Base:** reproducido. Pruebas `txt_incrustado_no_es_el_cuerpo`, `alternativa_vacia_no_se_muestra_en_blanco` y `se_leen_todas_las_partes_de_texto`.
 - **Qué pasa:** se queda con la primera parte `text/plain` que encuentra. Tiene tres consecuencias:
