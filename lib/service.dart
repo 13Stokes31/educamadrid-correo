@@ -9,7 +9,8 @@ import 'contacts.dart';
 
 class Note {
   final int uid, validity;
-  final bool sent, seen;
+  final bool sent;
+  bool seen;
   final String subject;
   final DateTime date;
   final List<Person> people, replyTo;
@@ -93,15 +94,46 @@ class Account {
     ];
   }
 
-  Future<String> read(Note n) async => demo
-      ? n.demoBody!
-      : await rust.readMessage(
-          user: user,
-          password: _password,
-          sent: n.sent,
-          uid: n.uid,
-          validity: n.validity,
-        );
+  // Leer un mensaje también lo marca como leído en el servidor.
+  Future<String> read(Note n) async {
+    final text = demo
+        ? n.demoBody!
+        : await rust.readMessage(
+            user: user,
+            password: _password,
+            sent: n.sent,
+            uid: n.uid,
+            validity: n.validity,
+          );
+    _setSeen(n, true);
+    return text;
+  }
+
+  Future<void> markUnread(Note n) async {
+    _setSeen(n, false);
+    if (demo) return;
+    try {
+      await rust.markUnread(
+        user: user,
+        password: _password,
+        uid: n.uid,
+        validity: n.validity,
+      );
+    } catch (_) {
+      _setSeen(n, true);
+      rethrow;
+    }
+  }
+
+  // Al actualizar llegan objetos nuevos: se cambian también los de la lista.
+  void _setSeen(Note n, bool seen) {
+    for (final m in [n, ...inbox, ...outbox]) {
+      if (m.sent == n.sent && m.uid == n.uid && m.validity == n.validity) {
+        m.seen = seen;
+      }
+    }
+  }
+
   Future<bool> send(
     String to,
     String subject,

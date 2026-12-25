@@ -102,7 +102,7 @@ fn login<T: Read + Write>(
         .map_err(|(e, _)| access_error(&e).into())
 }
 
-fn folder(s: &mut Session, sent: bool) -> Result<String, String> {
+fn folder<T: Read + Write>(s: &mut imap::Session<T>, sent: bool) -> Result<String, String> {
     if !sent {
         return Ok("INBOX".into());
     }
@@ -275,10 +275,32 @@ pub fn read(
     validity: u32,
 ) -> Result<String, String> {
     let mut s = connect(user, password)?;
-    let path = folder(&mut s, sent)?;
-    if s.examine(path).map_err(|_| NETWORK)?.uid_validity != Some(validity) || uid == 0 {
+    let text = read_in(&mut s, sent, uid, validity)?;
+    let _ = s.logout();
+    Ok(text)
+}
+
+// Abre la carpeta con permiso de escritura y comprueba que el mensaje sigue siendo el mismo.
+fn open<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    sent: bool,
+    uid: u32,
+    validity: u32,
+) -> Result<(), String> {
+    let path = folder(s, sent)?;
+    if s.select(path).map_err(|_| NETWORK)?.uid_validity != Some(validity) || uid == 0 {
         return Err(CHANGED.into());
     }
+    Ok(())
+}
+
+fn read_in<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    sent: bool,
+    uid: u32,
+    validity: u32,
+) -> Result<String, String> {
+    open(s, sent, uid, validity)?;
     let rows = s
         .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
         .map_err(|_| NETWORK)?;
@@ -301,8 +323,28 @@ pub fn read(
     let parsed = mailparse::parse_mail(bytes).map_err(|_| "Formato de mensaje desconocido.")?;
     let text = plain(&parsed)
         .ok_or("Este mensaje no tiene texto que mostrar. Puede contener solo imágenes o adjuntos. Ábrelo en el correo web.")?;
-    let _ = s.logout();
+    // Solo cuando ya hay texto que enseñar. Si falla, el mensaje se puede leer igual.
+    let _ = s.uid_store(uid.to_string(), "+FLAGS.SILENT (\\Seen)");
     Ok(text)
+}
+
+// Solo tiene sentido en la bandeja de entrada.
+pub fn mark_unread(user: &str, password: &str, uid: u32, validity: u32) -> Result<(), String> {
+    let mut s = connect(user, password)?;
+    mark_unread_in(&mut s, uid, validity)?;
+    let _ = s.logout();
+    Ok(())
+}
+
+fn mark_unread_in<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    uid: u32,
+    validity: u32,
+) -> Result<(), String> {
+    open(s, false, uid, validity)?;
+    s.uid_store(uid.to_string(), "-FLAGS.SILENT (\\Seen)")
+        .map_err(|_| "No se ha podido marcar como no leído. Inténtalo de nuevo.")?;
+    Ok(())
 }
 
 // Mensaje completo, listo para enviar y para guardar en Enviados.
@@ -580,6 +622,68 @@ mod tests {
         ] {
             assert!(error.contains(expected), "{expected}: {error}");
             assert!(!error.contains("contraseña") && !error.contains("credenciales"));
+        }
+    }
+    // Buzón falso con un único mensaje, UID 5, en una carpeta con UIDVALIDITY 7.
+    // Devuelve el resultado y las órdenes que ha recibido el servidor.
+    fn buzon<R>(
+        mail: &'static str,
+        work: impl FnOnce(&mut imap::Session<TcpStream>) -> R,
+    ) -> (R, Vec<String>) {
+        let (addr, task) = servidor("* OK listo\r\n", move |line| {
+            let (tag, order) = line.split_once(' ')?;
+            let data = if order.starts_with("SELECT") || order.starts_with("EXAMINE") {
+                "* 1 EXISTS\r\n* OK [UIDVALIDITY 7] bien\r\n".into()
+            } else if order.contains("RFC822.SIZE") {
+                format!("* 1 FETCH (UID 5 RFC822.SIZE {})\r\n", mail.len())
+            } else if order.contains("BODY.PEEK[]") {
+                format!("* 1 FETCH (UID 5 BODY[] {{{}}}\r\n{mail})\r\n", mail.len())
+            } else {
+                String::new()
+            };
+            Some(format!("{data}{tag} OK bien\r\n"))
+        });
+        let mut s = login(TcpStream::connect(addr).unwrap(), "ficticio", "ficticia").unwrap();
+        let result = work(&mut s);
+        s.logout().unwrap();
+        drop(s);
+        let orders = task.join().unwrap();
+        (result, orders)
+    }
+    const TEXTO: &str = "Subject: x\r\n\r\nHola\r\n";
+    #[test]
+    fn abrir_un_mensaje_lo_marca_como_leido() {
+        let (text, orders) = buzon(TEXTO, |s| read_in(s, false, 5, 7));
+        assert_eq!(text.unwrap().trim(), "Hola");
+        assert!(orders.iter().any(|o| o.contains("SELECT")), "{orders:?}");
+        assert!(
+            orders
+                .iter()
+                .any(|o| o.ends_with("UID STORE 5 +FLAGS.SILENT (\\Seen)")),
+            "{orders:?}"
+        );
+    }
+    #[test]
+    fn se_puede_volver_a_marcar_como_no_leido() {
+        let (result, orders) = buzon(TEXTO, |s| mark_unread_in(s, 5, 7));
+        assert_eq!(result, Ok(()));
+        assert!(
+            orders
+                .iter()
+                .any(|o| o.ends_with("UID STORE 5 -FLAGS.SILENT (\\Seen)")),
+            "{orders:?}"
+        );
+        let (result, orders) = buzon(TEXTO, |s| mark_unread_in(s, 5, 8));
+        assert_eq!(result, Err(CHANGED.into()));
+        assert!(!orders.iter().any(|o| o.contains("STORE")), "{orders:?}");
+    }
+    #[test]
+    fn lo_que_no_se_ha_podido_leer_sigue_sin_leer() {
+        let image = "Content-Type: text/html\r\n\r\n<img src='x'>\r\n";
+        for (mail, validity) in [(image, 7), (TEXTO, 8)] {
+            let (text, orders) = buzon(mail, |s| read_in(s, false, 5, validity));
+            assert!(text.is_err());
+            assert!(!orders.iter().any(|o| o.contains("STORE")), "{orders:?}");
         }
     }
     // Entrega un mensaje a un servidor SMTP falso que falla en `step`.

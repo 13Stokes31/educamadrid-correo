@@ -11,6 +11,14 @@ pub fn read_message(
 ) -> Result<String, String> {
     crate::mail::read(&user, &password, sent, uid, validity)
 }
+pub fn mark_unread(
+    user: String,
+    password: String,
+    uid: u32,
+    validity: u32,
+) -> Result<(), String> {
+    crate::mail::mark_unread(&user, &password, uid, validity)
+}
 pub fn send_message(
     user: String,
     password: String,

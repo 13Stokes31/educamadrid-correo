@@ -457,6 +457,27 @@ class _Home extends State<Home> {
     }
   }
 
+  Future<String> open(Note n) {
+    final body = a.read(n);
+    // Actualiza el punto de no leído. Si falla, el error ya sale en el mensaje.
+    body.then((_) {
+      if (mounted) setState(() {});
+    }, onError: (_) {});
+    return body;
+  }
+
+  Future<void> markUnread(Note n) async {
+    try {
+      final done = a.markUnread(n);
+      setState(() {});
+      await done;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {});
+      toast(context, failure(e));
+    }
+  }
+
   void change(int i) => setState(() {
     page = i;
     selected = null;
@@ -553,7 +574,7 @@ class _Home extends State<Home> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       onTap: () {
-                        final body = a.read(n);
+                        final body = open(n);
                         if (wide) {
                           setState(() {
                             selected = n;
@@ -565,7 +586,13 @@ class _Home extends State<Home> {
                             MaterialPageRoute(
                               builder: (_) => Scaffold(
                                 appBar: AppBar(title: Text(labels[page])),
-                                body: SafeArea(child: reader(n, body)),
+                                body: SafeArea(
+                                  child: reader(
+                                    n,
+                                    body,
+                                    close: () => Navigator.pop(context),
+                                  ),
+                                ),
                               ),
                             ),
                           );
@@ -579,7 +606,11 @@ class _Home extends State<Home> {
     );
   }
 
-  Widget reader(Note n, Future<String> future) => ListView(
+  Widget reader(
+    Note n,
+    Future<String> future, {
+    required VoidCallback close,
+  }) => ListView(
     padding: const EdgeInsets.all(24),
     children: [
       Text(
@@ -642,6 +673,25 @@ class _Home extends State<Home> {
             ),
             label: const Text('Responder'),
           ),
+        ),
+      // Hasta que no se ha leído no hay nada que deshacer.
+      if (!n.sent)
+        FutureBuilder<String>(
+          key: ValueKey(future),
+          future: future,
+          builder: (_, snap) => !snap.hasData
+              ? const SizedBox.shrink()
+              : Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.mark_email_unread_outlined),
+                    onPressed: () {
+                      close();
+                      markUnread(n);
+                    },
+                    label: const Text('Marcar como no leído'),
+                  ),
+                ),
         ),
     ],
   );
@@ -812,7 +862,11 @@ class _Home extends State<Home> {
                                 style: TextStyle(color: Colors.blueGrey),
                               ),
                             )
-                          : reader(selected!, reading!),
+                          : reader(
+                              selected!,
+                              reading!,
+                              close: () => setState(() => selected = null),
+                            ),
                     ),
                   ] else
                     Expanded(child: list(false)),

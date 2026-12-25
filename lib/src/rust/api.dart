@@ -31,6 +31,18 @@ Future<String> readMessage({
   validity: validity,
 );
 
+Future<void> markUnread({
+  required String user,
+  required String password,
+  required int uid,
+  required int validity,
+}) => RustLib.instance.api.crateApiMarkUnread(
+  user: user,
+  password: password,
+  uid: uid,
+  validity: validity,
+);
+
 Future<bool> sendMessage({
   required String user,
   required String password,

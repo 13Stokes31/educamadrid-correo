@@ -73,6 +73,8 @@ Cada hallazgo indica su base:
 
 ### E7. Nada pasa a leído
 
+- **Estado:** corregido. Pruebas: `test/read_state_test.dart` y, con un servidor falso local, `rust/src/mail.rs`. Un mensaje que no se ha podido mostrar sigue sin leer.
+
 - **Dónde:** `rust/src/mail.rs:117`, `168` y `183`. Se abre la carpeta con `EXAMINE` y se lee con `BODY.PEEK`.
 - **Base:** leído. El README lo describe como algo intencionado.
 - **Qué pasa:** los puntos de no leído no desaparecen nunca.
