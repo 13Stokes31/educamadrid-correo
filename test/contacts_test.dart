@@ -135,4 +135,19 @@ void main() {
       expect(find.text('Enviados recientes'), findsNothing);
     });
   }
+
+  // Roundcube une líneas al exportar algunas fichas y deja el final pegado a la anterior.
+  test('Lee una ficha con el final pegado a la línea anterior', () {
+    final book = parseBook(
+      utf8.encode(
+        'BEGIN:VCARD\r\nFN:Ana\r\nEMAIL:ana@example.orgEND:VCARD\r\n'
+        'BEGIN:VCARD\r\nFN:Luis\r\nEMAIL:luis@example.org\r\nNOTE:Tutor END:VCARD\r\n'
+        'BEGIN:VCARD\r\nFN:Eva\r\nEMAIL:eva@example.org\r\nEND:VCARD\r\n',
+      ),
+    );
+    expect(
+      [for (final p in book) '${p.name} ${p.email}'],
+      ['Ana ana@example.org', 'Eva eva@example.org', 'Luis luis@example.org'],
+    );
+  });
 }

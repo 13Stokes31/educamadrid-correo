@@ -56,7 +56,14 @@ List<Person> parseBook(List<int> bytes) {
   if (bytes.length > 5 * 1024 * 1024) {
     throw const FormatException('El archivo supera los 5 MiB.');
   }
-  final text = utf8.decode(bytes).replaceAll(RegExp(r'\r?\n[ \t]'), '');
+  final text = utf8
+      .decode(bytes)
+      .replaceAll(RegExp(r'\r?\n[ \t]'), '')
+      // Roundcube exporta algunas fichas con el final pegado a la línea anterior.
+      .replaceAll(
+        RegExp(r'END:VCARD[ \t]*$', multiLine: true, caseSensitive: false),
+        '\nEND:VCARD',
+      );
   final out = <Person>[];
   var active = false;
   String fn = '', fallback = '';
