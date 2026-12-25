@@ -389,6 +389,10 @@ fn html_text(html: &str) -> Option<String> {
 }
 
 // Texto que hay que mostrar, o `None` si la parte no aporta ninguno.
+// Algunos boletines meten código HTML en la versión de texto.
+fn has_markup(text: &str) -> bool {
+    text.matches("</").count() >= 3
+}
 fn plain(m: &ParsedMail<'_>) -> Option<String> {
     if is_attachment(m) {
         return None;
@@ -396,8 +400,15 @@ fn plain(m: &ParsedMail<'_>) -> Option<String> {
     match m.ctype.mimetype.as_str() {
         "text/plain" => m.get_body().ok().filter(|t| !t.trim().is_empty()),
         "text/html" => html_text(&m.get_body().ok()?).filter(|t| !t.trim().is_empty()),
-        // Versiones del mismo contenido: basta la primera que tenga texto.
-        "multipart/alternative" => m.subparts.iter().find_map(plain),
+        // Versiones del mismo contenido: basta la primera que tenga texto legible.
+        "multipart/alternative" => {
+            let mut versions = m.subparts.iter().filter_map(plain);
+            let first = versions.next()?;
+            let better = has_markup(&first)
+                .then(|| versions.find(|t| !has_markup(t)))
+                .flatten();
+            Some(better.unwrap_or(first))
+        }
         // La primera parte es el cuerpo; las demás son recursos suyos, como imágenes.
         "multipart/related" => m.subparts.first().and_then(plain),
         t if t.starts_with("multipart/") => {
@@ -1195,6 +1206,22 @@ mod tests {
     fn se_leen_todas_las_partes_de_texto() {
         let raw = b"Content-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nPrimera\r\n--x\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nxx\r\n--x\r\nContent-Type: text/plain\r\n\r\nSegunda\r\n--x--\r\n";
         assert_eq!(cuerpo(raw).unwrap(), "Primera\n\nSegunda");
+    }
+    #[test]
+    fn un_boletin_con_codigo_en_la_version_de_texto_usa_la_otra() {
+        let mail = |html: &str| {
+            let plain = "Novedades <table><tr><td>Uno</td></tr></table><p>Dos</p>";
+            format!("Content-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\n{plain}\r\n--x\r\nContent-Type: text/html\r\n\r\n{html}\r\n--x--\r\n")
+        };
+        let text = |m: String| plain(&mailparse::parse_mail(m.as_bytes()).unwrap()).unwrap();
+        assert_eq!(
+            text(mail("<p>Novedades</p><p>Uno</p>")).trim(),
+            "Novedades\n\nUno"
+        );
+        // Si el mensaje trata de código o la otra versión no sirve, no se cambia nada.
+        for html in ["", "<pre>&lt;b>a&lt;/b>&lt;i>b&lt;/i>&lt;u>c&lt;/u></pre>"] {
+            assert!(text(mail(html)).starts_with("Novedades <table>"));
+        }
     }
     #[test]
     fn alternativa_y_related_muestran_una_sola_version() {

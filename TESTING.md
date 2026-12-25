@@ -21,19 +21,21 @@ Hazlo tú: ninguna prueba automática se conecta a EducaMadrid. Usa mensajes sin
 
 Primera prueba del autor con su cuenta: 25-12-2026, Linux.
 
-Ese mismo día, con permiso expreso del autor y solo por esa vez, se probó el motor (sin la interfaz) contra su cuenta: carpetas, 34 mensajes ya leídos, mover un mensaje de prueba y marcarlo como no leído. No hubo errores. Lo que sigue sin marcar es lo que hay que ver en la pantalla.
+Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa manejó el motor y la interfaz con su cuenta, sin mostrar datos: carpetas, 52 mensajes ya leídos y un mensaje de prueba movido y marcado. Apareció un boletín con código HTML en la versión de texto, ya corregido. Lo marcado como «automático» se comprobó así, preguntando al servidor por otra conexión; nadie lo ha mirado en la pantalla.
 
 - [x] Se puede entrar y se ven Entrada y Enviados.
-- [ ] **E2 y E3.** Un mensaje con formato, un boletín y uno con un `.txt` adjunto muestran el texto correcto. Los boletines que el autor tiene en la papelera ya se pueden abrir.
+- [x] **E2 y E3 (automático).** Mensajes con formato y boletines de la papelera salen con texto, sin restos de HTML.
+- [ ] **E2 y E3.** Un boletín se lee con comodidad y un mensaje con un `.txt` adjunto muestra el cuerpo, no el adjunto.
 - [x] **E4.** Los remitentes de fuera llevan «Externo».
 - [x] **E6.** Enviarse un mensaje y responderlo: los dos salen en la misma conversación y la copia aparece una sola vez en Enviados.
 - [x] **E6.** El `Message-ID` del mensaje recibido y el de la copia de Enviados coinciden (en Thunderbird, Ctrl+U en cada uno).
 - [x] **E7.** Un mensaje abierto en Buzón aparece leído en la web, y «Marcar como no leído» también se refleja allí.
 - [x] **E8.** Con la contraseña mal escrita, el aviso habla de la contraseña. Sin red, habla de la conexión.
 - [x] **Carpetas (motor).** Entrada, Enviados, Borradores, Archivo, Correo no deseado y Papelera se reconocen y no hay rutas repetidas.
-- [ ] **Carpetas.** Salen las mismas que en la web y la que está abierta queda resaltada.
-- [ ] **Adjuntos.** Un PDF y una foto recibidos se abren y se guardan bien.
-- [ ] **Actualización.** Un mensaje marcado como leído en la web cambia en Buzón al volver a la ventana, sin pulsar Actualizar (si ha pasado medio minuto desde la última vez).
+- [x] **Carpetas (automático).** Se abren todas, también en estrecho, y la abierta queda resaltada.
+- [x] **Adjuntos (automático).** Un PDF se guarda completo y se prepara una copia de solo lectura para abrirlo, que se borra al cerrar.
+- [ ] **Adjuntos.** Al pulsar **Abrir** en un PDF y en una foto, los enseña el programa del sistema.
+- [x] **Actualización (automático).** Un cambio hecho por otra conexión aparece al volver a la ventana, sin pulsar Actualizar (si ha pasado medio minuto desde la última vez).
 - [x] **Mover (motor).** Un mensaje de prueba pasa por Archivo y Papelera y vuelve a Entrada: siempre hay una sola copia y los demás mensajes siguen igual.
-- [ ] **Mover.** Lo mismo desde los botones, y **Deshacer** a tiempo no cambia nada en la web.
-- [ ] **Cerrar.** Mover un mensaje de prueba y cerrar la ventana enseguida: la web refleja el cambio.
+- [x] **Mover (automático).** Lo mismo desde los botones, y **Deshacer** a tiempo no cambia nada en el servidor.
+- [x] **Cerrar (automático).** Si se cierra la ventana justo después de mover un mensaje, el cambio llega al servidor.
