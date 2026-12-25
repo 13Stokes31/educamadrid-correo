@@ -37,6 +37,7 @@ Cada hallazgo indica su base:
 
 ### E3. No abre mensajes que solo tienen HTML
 
+- **Estado:** corregido el primer paso, convertir a texto con `html2text`. Mostrarlo con formato sigue pendiente (PLAN, fase 1). Pruebas en `rust/src/mail.rs`.
 - **Dónde:** `rust/src/mail.rs:149` y el error que devuelve `read`.
 - **Base:** reproducido. La prueba original `no_html` fija este comportamiento.
 - **Qué pasa:** pide abrir el mensaje en la web.
@@ -90,6 +91,7 @@ Cada hallazgo indica su base:
 | M7 | `contacts.dart` | Un VCF que no sea UTF-8 muestra un error técnico en inglés | Leído |
 | M8 | `contacts.dart:14` | La búsqueda encuentra trozos en mitad de palabra y no ordena por parecido | Leído |
 | M9 | `contacts.dart` | Se ignoran los grupos de contactos de la agenda | Leído |
+| M10 | `mail.rs`, `html_text` | Un HTML malicioso con decenas de miles de etiquetas anidadas tarda mucho en convertirse (20 000, unos 4 s; 50 000, unos 23 s). La interfaz sigue respondiendo, pero ese mensaje no se abre. Convendría un límite de tiempo o de anidamiento | Reproducido |
 
 ## Arquitectura
 

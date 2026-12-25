@@ -29,7 +29,7 @@ Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias dir
 
 Esta versión es experimental. Se ha probado sin credenciales reales. Para una prueba piloto utiliza una cuenta autorizada de pruebas desde España, en un equipo personal y sin datos del alumnado. No compartas contraseñas ni archivos VCF reales con el desarrollador.
 
-Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión. La entrada muestra hasta 50 mensajes. El botón de actualización recarga las listas. Se comprueba UIDVALIDITY y se lee sin modificar el indicador de leído. Solo se muestra la versión de texto de mensajes que pesen como máximo 8 MiB en total. No se ejecuta HTML ni se cargan imágenes remotas.
+Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión. La entrada muestra hasta 50 mensajes. El botón de actualización recarga las listas. Se comprueba UIDVALIDITY y se lee sin modificar el indicador de leído. Se muestra solo el texto de mensajes que pesen como máximo 8 MiB en total. Si un mensaje solo trae HTML, se convierte a texto sin formato, con los enlaces numerados al final. No se ejecuta HTML ni se cargan imágenes remotas.
 
 El envío real requiere confirmación. Solo se admite un destinatario y texto plano. «Responder» prepara un mensaje al remitente con asunto Re:, sin conservar el hilo ni resolver Reply-To. Verifica siempre la dirección antes de enviar. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
 

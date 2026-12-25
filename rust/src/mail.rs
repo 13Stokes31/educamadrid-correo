@@ -16,6 +16,8 @@ const HOST: &str = "imap.educa.madrid.org";
 const NETWORK: &str = "No se pudo acceder al buzón. Comprueba la red y el acceso desde España.";
 const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
 const LIMIT: u32 = 8 * 1024 * 1024;
+// Anchura sin límite práctico: las líneas las parte la pantalla, no el motor.
+const LINE: usize = 100_000;
 const WAIT: Duration = Duration::from_secs(20);
 
 fn validate(user: &str, password: &str) -> Result<(), String> {
@@ -154,6 +156,17 @@ fn is_attachment(m: &ParsedMail<'_>) -> bool {
         || m.ctype.params.contains_key("name")
 }
 
+// Solo extrae el texto: no ejecuta scripts ni pide imágenes. Los enlaces quedan
+// numerados al final, para que se vea a dónde llevan de verdad.
+fn html_text(html: &str) -> Option<String> {
+    html2text::config::plain_no_decorate()
+        .raw_mode(true)
+        .link_footnotes(true)
+        .empty_img_mode(html2text::config::ImageRenderMode::IgnoreEmpty)
+        .string_from_read(html.as_bytes(), LINE)
+        .ok()
+}
+
 // Texto que hay que mostrar, o `None` si la parte no aporta ninguno.
 fn plain(m: &ParsedMail<'_>) -> Option<String> {
     if is_attachment(m) {
@@ -161,6 +174,7 @@ fn plain(m: &ParsedMail<'_>) -> Option<String> {
     }
     match m.ctype.mimetype.as_str() {
         "text/plain" => m.get_body().ok().filter(|t| !t.trim().is_empty()),
+        "text/html" => html_text(&m.get_body().ok()?).filter(|t| !t.trim().is_empty()),
         // Versiones del mismo contenido: basta la primera que tenga texto.
         "multipart/alternative" => m.subparts.iter().find_map(plain),
         // La primera parte es el cuerpo; las demás son recursos suyos, como imágenes.
@@ -209,7 +223,7 @@ pub fn read(
         .ok_or(CHANGED)?;
     let parsed = mailparse::parse_mail(bytes).map_err(|_| "Formato de mensaje desconocido.")?;
     let text = plain(&parsed)
-        .ok_or("Este mensaje no contiene una versión de texto. Ábrelo en el correo web.")?;
+        .ok_or("Este mensaje no tiene texto que mostrar. Puede contener solo imágenes o adjuntos. Ábrelo en el correo web.")?;
     let _ = s.logout();
     Ok(text)
 }
@@ -275,11 +289,31 @@ mod tests {
         );
     }
     #[test]
-    fn no_html() {
-        assert!(plain(
-            &mailparse::parse_mail(b"Content-Type: text/html\r\n\r\n<img src='x'>").unwrap()
-        )
-        .is_none());
+    fn html_se_convierte_en_texto_legible() {
+        let raw = b"Content-Type: text/html; charset=iso-8859-1\r\n\r\n<style>p{color:red}</style><script>alert(1)</script><p>La reuni\xf3n es el <b>jueves</b></p><img src='https://example.org/espia.png'><table><tr><td>Aula<td>Hora</table><a href='https://example.org/acta'>Acta</a>";
+        let text = cuerpo(raw).unwrap();
+        for expected in [
+            "La reunión es el jueves",
+            "Aula",
+            "Hora",
+            "Acta",
+            "https://example.org/acta",
+        ] {
+            assert!(text.contains(expected), "falta {expected}: {text}");
+        }
+        for hidden in ["alert", "color", "espia", "<", "─"] {
+            assert!(!text.contains(hidden), "sobra {hidden}: {text}");
+        }
+    }
+    #[test]
+    fn html_no_parte_los_parrafos() {
+        let long = "palabra ".repeat(300);
+        let raw = format!("Content-Type: text/html\r\n\r\n<p>{long}</p>");
+        assert_eq!(cuerpo(raw.as_bytes()).unwrap().trim(), long.trim());
+    }
+    #[test]
+    fn html_solo_con_imagenes_no_tiene_texto() {
+        assert!(cuerpo(b"Content-Type: text/html\r\n\r\n<img src='x'>").is_none());
     }
     #[test]
     fn bad_input() {
