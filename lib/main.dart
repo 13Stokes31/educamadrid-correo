@@ -2212,7 +2212,10 @@ class _Compose extends State<Compose> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Redactar'),
+          // En estrecho no cabe entero junto a los botones.
+          title: MediaQuery.sizeOf(context).width < 600
+              ? null
+              : const Text('Redactar'),
           actions: [
             if (MediaQuery.sizeOf(context).width < 600)
               IconButton(
