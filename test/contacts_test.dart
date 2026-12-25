@@ -75,6 +75,7 @@ void main() {
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetDevicePixelRatio);
       await t.pumpWidget(const Buzon());
+      await t.pump();
       await t.tap(find.text('Probar con datos ficticios'));
       await t.pumpAndSettle();
       expect(find.text('Reunión de coordinación'), findsOneWidget);

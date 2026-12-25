@@ -101,23 +101,54 @@ class Buzon extends StatelessWidget {
     title: 'Buzón',
     theme: airmail(Brightness.light),
     darkTheme: airmail(Brightness.dark),
-    home: const Login(),
+    home: const Start(),
+  );
+}
+
+// Con cuentas guardadas se entra directamente; si no, se pide una.
+class Start extends StatefulWidget {
+  const Start({super.key});
+  @override
+  State<Start> createState() => _Start();
+}
+
+class _Start extends State<Start> {
+  final saved = Account.saved();
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: saved,
+    builder: (_, snap) => switch (snap) {
+      AsyncSnapshot(hasError: true) => const Login(
+        notice: 'No se pudo consultar el almacén seguro del sistema. Escribe tu contraseña.',
+      ),
+      AsyncSnapshot(data: []) => const Login(),
+      AsyncSnapshot(data: final accounts?) => Home(accounts),
+      _ => const Scaffold(),
+    },
   );
 }
 
 class Login extends StatefulWidget {
   // Cuentas ya abiertas, si se entra para añadir otra.
   final List<Account> open;
-  const Login({this.open = const [], super.key});
+  final String notice;
+  // Se cambia en las pruebas, donde no hay servidor.
+  final Account Function(String user, String password) create;
+  const Login({
+    this.open = const [],
+    this.notice = '',
+    this.create = Account.new,
+    super.key,
+  });
   @override
   State<Login> createState() => _Login();
 }
 
 class _Login extends State<Login> {
   final user = TextEditingController(), pass = TextEditingController();
-  bool busy = false, show = false;
+  bool busy = false, show = false, remember = false;
   bool get adding => widget.open.isNotEmpty;
-  String error = '';
+  late String error = widget.notice;
   @override
   void dispose() {
     user.dispose();
@@ -145,12 +176,25 @@ class _Login extends State<Login> {
       busy = true;
       error = '';
     });
-    final a = demo ? Account.sample() : Account(id, pass.text);
+    final a = demo ? Account.sample() : widget.create(id, pass.text);
     try {
       if (demo) {
         a.fill();
       } else {
         await a.refresh(inboxFolder);
+      }
+      // El servidor ya la ha aceptado: una contraseña mal escrita no se guarda.
+      if (remember && !demo && mounted) {
+        try {
+          await a.save();
+        } catch (_) {
+          if (mounted) {
+            toast(
+              context,
+              'No se pudo guardar la contraseña. Tendrás que escribirla la próxima vez.',
+            );
+          }
+        }
       }
       if (!mounted) return;
       pass.clear();
@@ -231,6 +275,20 @@ class _Login extends State<Login> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 4),
+                      // Para que se vea la reacción al pulsar, sobre la ficha de color.
+                      Material(
+                        type: MaterialType.transparency,
+                        child: CheckboxListTile(
+                          value: remember,
+                          onChanged: busy
+                              ? null
+                              : (v) => setState(() => remember = v!),
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: const Text('Recordar en este equipo'),
+                        ),
+                      ),
                       if (error.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
@@ -260,9 +318,9 @@ class _Login extends State<Login> {
                           child: const Text('Probar con datos ficticios'),
                         ),
                       Text(
-                        adding
-                            ? 'La contraseña solo se usa durante la sesión.'
-                            : 'La contraseña solo se usa durante la sesión. La demo funciona sin conexión.',
+                        remember
+                            ? 'La contraseña se guardará en el almacén seguro del sistema hasta que uses «Cerrar sesión». No la recuerdes en un equipo compartido.'
+                            : 'La contraseña solo se usa hasta que cierres Buzón.${adding ? '' : ' La demo funciona sin conexión.'}',
                         style: TextStyle(
                           fontSize: 13,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -370,7 +428,8 @@ class _Home extends State<Home> {
       ];
     } else {
       a.loaded = loadBook(a);
-      loadRest(a);
+      // Las cuentas guardadas llegan sin haberse conectado todavía.
+      a.mail.isEmpty ? update(a, inboxFolder) : loadRest(a);
     }
   }
 
@@ -485,7 +544,12 @@ class _Home extends State<Home> {
       return;
     }
     for (final (a, f) in boxes) {
-      if (!a.denied) load(a, f, quiet: true);
+      if (a.denied) continue;
+      load(a, f, quiet: true).then((_) {
+        // Si se abrió sin red, faltan por pedir las carpetas.
+        final failed = errors.containsKey((a, f.path));
+        if (mounted && !failed && a.folders.length < 2) loadRest(a);
+      });
     }
   }
 
@@ -505,12 +569,14 @@ class _Home extends State<Home> {
   }
 
   // Todas las cuentas a la vez: una lenta o caída no hace esperar a las demás.
-  Future<void> refresh() => Future.wait([
-    for (final (a, f) in boxes)
-      load(a, f).then((_) async {
-        if (mounted && !a.denied) await loadRest(a);
-      }),
-  ]);
+  Future<void> refresh() =>
+      Future.wait([for (final (a, f) in boxes) update(a, f)]);
+
+  Future<void> update(Account a, Folder f) async {
+    await load(a, f);
+    // Con la contraseña rechazada, seguir probando podría bloquear la cuenta.
+    if (mounted && !a.denied) await loadRest(a);
+  }
 
   Future<void> readExport(Account a) async {
     if (importing || a.demo) return;
@@ -915,7 +981,18 @@ class _Home extends State<Home> {
 
   void logout(Account a) {
     commitMove();
-    ScaffoldMessenger.of(context).clearSnackBars();
+    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
+    if (!a.demo) {
+      a.forget().catchError((_) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No se pudo comprobar el almacén seguro. Si habías guardado la contraseña, puede seguir en él.',
+            ),
+          ),
+        );
+      });
+    }
     if (!several) {
       Navigator.pushReplacement(
         context,

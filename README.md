@@ -29,7 +29,16 @@ Pulsa tu sello, arriba a la derecha, y elige **Añadir cuenta**. Todas tienen qu
 - Cada cuenta tiene su propia agenda en **Contactos**. No se mezclan.
 - El menú del sello enseña las cuentas abiertas. Al pulsar una se cambia su nombre corto, su autocompletado o se cierra su sesión.
 - Si una cuenta falla, las demás siguen y el aviso dice cuál es.
-- Las cuentas no se recuerdan: al abrir Buzón hay que volver a escribir cada contraseña. No se pueden mover mensajes de una cuenta a otra.
+- No se pueden mover mensajes de una cuenta a otra.
+
+## Recordar la contraseña
+
+Al entrar puedes marcar **Recordar en este equipo**. Viene desmarcada: sin ella, la contraseña solo está en memoria hasta que cierras Buzón.
+
+- Se guarda en el almacén seguro del sistema (KWallet en KDE), solo cuando el servidor la ha aceptado. La próxima vez Buzón se abre directamente con las cuentas guardadas.
+- **Cerrar sesión** la borra del almacén. Cerrar la ventana no.
+- Si cambias la contraseña en EducaMadrid, Buzón avisará de que el servidor la rechaza: cierra la sesión y vuelve a entrar con la nueva.
+- Quien use tu sesión del ordenador con el almacén abierto puede leer tu correo. No la marques en un equipo compartido.
 
 ## Autocompletado
 
@@ -41,7 +50,7 @@ Pulsa tu sello, arriba a la derecha, y elige **Añadir cuenta**. Todas tienen qu
 
 Esta versión es experimental. Se ha probado sin credenciales reales. Para una prueba piloto utiliza una cuenta autorizada de pruebas desde España, en un equipo personal y sin datos del alumnado. No compartas contraseñas ni archivos VCF reales con el desarrollador.
 
-Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera, con los 50 mensajes más recientes de cada una (100 en Enviados y Borradores). Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. En pantallas estrechas están en **Carpetas**. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestra el texto y la lista de adjuntos de mensajes que pesen como máximo 40 MiB en total. Si un mensaje solo trae HTML, se convierte a texto sin formato, con los enlaces numerados al final. No se ejecuta HTML ni se cargan imágenes remotas. Las imágenes incrustadas aparecen como adjuntos.
+Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión, salvo que pidas recordarla. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera, con los 50 mensajes más recientes de cada una (100 en Enviados y Borradores). Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. En pantallas estrechas están en **Carpetas**. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestra el texto y la lista de adjuntos de mensajes que pesen como máximo 40 MiB en total. Si un mensaje solo trae HTML, se convierte a texto sin formato, con los enlaces numerados al final. No se ejecuta HTML ni se cargan imágenes remotas. Las imágenes incrustadas aparecen como adjuntos.
 
 Un mensaje se puede archivar, mover a la papelera o devolver a Entrada. Durante seis segundos se puede deshacer, y hasta entonces no se cambia nada en el servidor. Al cerrar la sesión o la ventana se completa el movimiento pendiente. Buzón nunca borra mensajes definitivamente. Si el servidor no permite mover un mensaje sin riesgo para los demás, lo avisa y no hace nada.
 

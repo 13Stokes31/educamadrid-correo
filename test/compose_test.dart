@@ -8,6 +8,7 @@ Future<void> openCompose(WidgetTester t) async {
   t.view.physicalSize = const Size(1250, 810);
   addTearDown(t.view.reset);
   await t.pumpWidget(const Buzon());
+  await t.pump();
   await t.tap(find.text('Probar con datos ficticios'));
   await t.pumpAndSettle();
   await t.tap(find.text('Redactar'));

@@ -31,6 +31,7 @@ void main() {
       t.view.physicalSize = Size(width.toDouble(), 810);
       addTearDown(t.view.reset);
       await t.pumpWidget(const Buzon());
+      await t.pump();
       await t.tap(find.text('Probar con datos ficticios'));
       await t.pumpAndSettle();
       expect(find.text('Externo'), findsOneWidget);

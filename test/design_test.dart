@@ -46,6 +46,7 @@ void main() {
       t.platformDispatcher.platformBrightnessTestValue = b;
       addTearDown(t.platformDispatcher.clearAllTestValues);
       await t.pumpWidget(const Buzon());
+      await t.pump();
       final context = t.element(find.text('Buzón'));
       final c = airmail(b).colorScheme;
       expect(Theme.of(context).scaffoldBackgroundColor, c.surfaceDim);
@@ -91,6 +92,7 @@ void main() {
       addTearDown(t.view.reset);
       addTearDown(t.platformDispatcher.clearAllTestValues);
       await t.pumpWidget(const Buzon());
+      await t.pump();
       await t.ensureVisible(find.text('Probar con datos ficticios'));
       await t.tap(find.text('Probar con datos ficticios'));
       await t.pumpAndSettle();

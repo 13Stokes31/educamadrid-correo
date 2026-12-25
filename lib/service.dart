@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'src/rust/api.dart' as rust;
 import 'src/rust/api.dart' show Attachment, Content, Folder, FolderKind;
@@ -138,6 +139,42 @@ class Account {
   Future<void> loaded = Future.value();
   // El servidor ha rechazado la contraseña: insistir podría bloquear la cuenta.
   bool denied = false;
+
+  // Cuentas que se recuerdan, con su contraseña, en el almacén seguro del sistema
+  // (KWallet en KDE). Solo si se pide al entrar, y hasta que se cierra su sesión.
+  static const _store = FlutterSecureStorage();
+  static const _savedKey = 'buzon.accounts.v1';
+  static Future<List<Account>> saved() async {
+    final raw = await _store.read(key: _savedKey);
+    return [
+      if (raw != null)
+        for (final e in jsonDecode(raw) as List)
+          Account(e['user'], e['password']),
+    ];
+  }
+
+  static Future<void> _write(List<Account> all) => all.isEmpty
+      ? _store.delete(key: _savedKey)
+      : _store.write(
+          key: _savedKey,
+          value: jsonEncode([
+            for (final a in all) {'user': a.user, 'password': a._password},
+          ]),
+        );
+
+  Future<void> save() async {
+    final all = await saved();
+    final i = all.indexWhere((a) => a.user == user);
+    i < 0 ? all.add(this) : all[i] = this;
+    await _write(all);
+  }
+
+  Future<void> forget() async {
+    final all = await saved();
+    final rest = all.where((a) => a.user != user).toList();
+    if (rest.length < all.length) await _write(rest);
+  }
+
   // Orienta, pero no demuestra que un remitente interno sea auténtico.
   bool isExternal(Person p) => p.domain != email.split('@').last;
   static Future<void>? _ready;

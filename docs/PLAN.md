@@ -61,7 +61,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Adjuntos recibidos: ver, abrir y guardar. Enviarlos sigue pendiente, en la lista de arriba.
 - [x] Que la lista se actualice sola. Que los cambios lleguen al momento exige la sesión persistente de la fase 3.
 - [x] Varias cuentas de EducaMadrid a la vez, con todas las entradas juntas.
-- [ ] Recordar las cuentas y sus contraseñas en el almacén seguro del sistema. Hoy no se guardan; falta que el autor lo decida.
+- [x] Recordar las cuentas y sus contraseñas en el almacén seguro del sistema, solo si se marca al entrar.
 - [ ] Ver los contactos sin tener que exportar el VCF a mano.
 
 ## Fase 5. Diseño definitivo

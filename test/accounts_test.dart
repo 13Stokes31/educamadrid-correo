@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/main.dart';
 import 'package:buzon/service.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _sent = Folder(path: 'Sent', name: 'Sent', kind: FolderKind.sent);
@@ -71,8 +70,6 @@ void _size(WidgetTester t, double width) {
 
 Future<(_Fake, _Fake)> _open(WidgetTester t, {double width = 1250}) async {
   _size(t, width);
-  // El almacén seguro no existe en las pruebas: sin esto no contestaría nunca.
-  FlutterSecureStorage.setMockInitialValues({});
   final one = _Fake('ana', 30), two = _Fake('tic', 5);
   await one.refresh(inboxFolder);
   await two.refresh(inboxFolder);
@@ -241,6 +238,7 @@ void main() {
     testWidgets('La demo añade una segunda cuenta a $width px', (t) async {
       _size(t, width);
       await t.pumpWidget(const Buzon());
+      await t.pump();
       await t.tap(find.text('Probar con datos ficticios'));
       await t.pumpAndSettle();
       expect(find.byType(AccountTag), findsNothing);
