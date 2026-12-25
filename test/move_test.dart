@@ -42,7 +42,7 @@ void main() {
   for (final width in [390.0, 1250.0]) {
     testWidgets('Archivar, deshacer y recuperar a $width px', (t) async {
       size(t, width);
-      await t.pumpWidget(MaterialApp(home: Home(Account.sample()..fill())));
+      await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
       // En estrecho son iconos con descripción.
       Finder button(String label) =>
           width < 760 ? find.byTooltip(label) : find.text(label);
@@ -92,7 +92,7 @@ void main() {
     size(t, 1250);
     final a = _Fake();
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpWidget(MaterialApp(home: Home([a])));
     await t.pumpAndSettle();
     await t.tap(find.text('Claustro'));
     await t.pumpAndSettle();

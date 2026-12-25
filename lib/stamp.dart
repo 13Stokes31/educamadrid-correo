@@ -19,11 +19,13 @@ String initials(String name) {
   return letters.join().toUpperCase();
 }
 
-// El remitente como un sello de borde dentado. Cada nombre tiene siempre el mismo color.
+// El remitente como un sello de borde dentado. Cada nombre tiene siempre el mismo color,
+// salvo las cuentas propias, que llevan el suyo en `tint`.
 class Stamp extends StatelessWidget {
   final String name;
   final double size;
-  const Stamp(this.name, {this.size = 40, super.key});
+  final int? tint;
+  const Stamp(this.name, {this.size = 40, this.tint, super.key});
   @override
   Widget build(BuildContext context) {
     final inks = stampColors(Theme.of(context).brightness);
@@ -32,7 +34,7 @@ class Stamp extends StatelessWidget {
     return ExcludeSemantics(
       child: CustomPaint(
         size: Size.square(size),
-        painter: _StampPainter(inks[sum % inks.length]),
+        painter: _StampPainter(inks[(tint ?? sum) % inks.length]),
         child: SizedBox.square(
           dimension: size,
           child: Center(

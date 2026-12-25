@@ -96,6 +96,18 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Hoy'), findsNothing);
       expect(find.textContaining('Hoy'), findsOneWidget);
+      await t.tap(find.byTooltip('Cuenta'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Añadir cuenta'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      await t.tap(
+        width < 760 ? find.byTooltip('Redactar') : find.text('Redactar'),
+      );
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
       await t.tap(find.byType(Stamp).at(width < 760 ? 1 : 2));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);

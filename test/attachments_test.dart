@@ -61,7 +61,7 @@ void main() {
     addTearDown(() => attachmentFiles.askPath = before);
     attachmentFiles.askPath = (name) async => '${dir.path}/$name';
 
-    await t.pumpWidget(MaterialApp(home: Home(Account.sample()..fill())));
+    await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
     await t.tap(find.text('Recogida de material'));
     await t.pumpAndSettle();
     expect(find.textContaining('Material.txt  ·  '), findsOneWidget);

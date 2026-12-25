@@ -16,7 +16,7 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await t.pumpWidget(MaterialApp(home: Home(Account.sample()..fill())));
+      await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
       expect(unread(), 2);
       await t.tap(find.text('Reunión de coordinación'));
       await t.pumpAndSettle();

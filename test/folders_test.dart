@@ -14,12 +14,12 @@ class _Fake extends Account {
   _Fake() : super('ficticio', '');
   final asked = <String>[];
   Folder inbox = inboxFolder;
-  bool denied = false;
+  bool rejects = false;
   int logins = 0;
   Completer<void>? wait;
   void _login() {
     logins++;
-    if (denied) throw 'El servidor $deniedText.';
+    if (rejects) throw 'El servidor $deniedText.';
   }
 
   @override
@@ -52,7 +52,7 @@ void main() {
   for (final width in [390.0, 1250.0]) {
     testWidgets('Se abren todas las carpetas a $width px', (t) async {
       _size(t, width);
-      await t.pumpWidget(MaterialApp(home: Home(Account.sample()..fill())));
+      await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
       Future<void> open(String folder) async {
         if (width < 760) {
           await t.tap(find.text('Carpetas'));
@@ -75,7 +75,7 @@ void main() {
     _size(t, 1250);
     final a = _Fake();
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpWidget(MaterialApp(home: Home([a])));
     await t.pumpAndSettle();
     expect(a.asked, ['INBOX', 'Sent']);
     await t.tap(find.text('Papelera'));
@@ -98,7 +98,7 @@ void main() {
         kind: FolderKind.inbox,
       );
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpWidget(MaterialApp(home: Home([a])));
     await t.pumpAndSettle();
     final tile = t.widget<ListTile>(find.widgetWithText(ListTile, 'Entrada'));
     expect(tile.selected, isTrue);
@@ -109,10 +109,10 @@ void main() {
     _size(t, 1250);
     final a = _Fake();
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpWidget(MaterialApp(home: Home([a])));
     await t.pumpAndSettle();
     a.logins = 0;
-    a.denied = true;
+    a.rejects = true;
     await t.tap(find.byTooltip('Actualizar'));
     await t.pumpAndSettle();
     expect(a.logins, 1);
@@ -121,7 +121,7 @@ void main() {
     _size(t, 1250);
     final a = _Fake();
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpWidget(MaterialApp(home: Home([a])));
     await t.pumpAndSettle();
     // En el lateral basta el usuario: el dominio es siempre el mismo.
     expect(find.text('ficticio'), findsOneWidget);

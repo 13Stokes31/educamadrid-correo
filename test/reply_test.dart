@@ -39,7 +39,7 @@ void main() {
         demoBody: 'Hola',
       ),
     ];
-    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpWidget(MaterialApp(home: Home([a])));
     await t.tap(find.text('Claustro'));
     await t.pumpAndSettle();
     await t.tap(find.text('Responder'));

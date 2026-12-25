@@ -41,7 +41,7 @@ void main() {
   Future<_Fake> open(WidgetTester t) async {
     final a = _Fake()..server = [_note(1, 'Primero')];
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home(a)));
+    await t.pumpWidget(MaterialApp(home: Home([a])));
     await t.pumpAndSettle();
     a.asked = 0;
     return a;

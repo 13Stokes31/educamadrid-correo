@@ -20,6 +20,17 @@ La app no permite crear, editar ni borrar fichas. Ninguna operación escribe en 
 
 Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias direcciones por ficha y líneas plegadas. No se importan fotos, grupos ni campos codificados en base64 o quoted-printable.
 
+## Varias cuentas
+
+Pulsa tu sello, arriba a la derecha, y elige **Añadir cuenta**. Todas tienen que ser de EducaMadrid. En la demo se añade una segunda cuenta ficticia.
+
+- **Todas las entradas** junta los mensajes de todas las cuentas por fecha, y cada uno lleva el nombre de la suya. Debajo están las carpetas de cada cuenta, que se pliegan. En estrecho, **Entrada** y **Enviados** las juntan y **Carpetas** las separa.
+- Se responde desde la cuenta que recibió el mensaje. Al redactar, la cuenta se elige en **De**, y las sugerencias son solo de esa cuenta.
+- Cada cuenta tiene su propia agenda en **Contactos**. No se mezclan.
+- El menú del sello enseña las cuentas abiertas. Al pulsar una se cambia su nombre corto, su autocompletado o se cierra su sesión.
+- Si una cuenta falla, las demás siguen y el aviso dice cuál es.
+- Las cuentas no se recuerdan: al abrir Buzón hay que volver a escribir cada contraseña. No se pueden mover mensajes de una cuenta a otra.
+
 ## Autocompletado
 
 - La libreta se consulta primero. Las sugerencias de Enviados usan los campos Para y CC de hasta 100 mensajes recientes. Se excluyen CCO, la propia cuenta del historial y las direcciones repetidas, sin distinguir mayúsculas. Se muestran hasta cinco coincidencias de la libreta y cuatro del historial.

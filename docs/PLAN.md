@@ -32,8 +32,8 @@ Prueba desechable, en una rama aparte.
 - [ ] Servidor, puertos y certificados como configuración.
 - [ ] Servidor IMAP y SMTP falso para las pruebas.
 - [ ] Tipos propios en el puente, en lugar de JSON.
-- [ ] Sesión persistente con reconexión.
-- [ ] SQLite cifrado para cabeceras, textos y estados.
+- [ ] Sesión persistente con reconexión, una por cuenta y con límite de inicios de sesión.
+- [ ] SQLite cifrado para cabeceras, textos y estados. Una base por cuenta: al quitar la cuenta se borra entera.
 - [ ] Sincronización por UID: altas, bajas y cambios de estado.
 - [ ] Rust avisa a Flutter de los cambios. La interfaz lee solo de la copia local.
 - [ ] Modo de equipo compartido, sin nada en disco.
@@ -60,6 +60,8 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Ver todas las carpetas, incluidas Archivo y Papelera.
 - [x] Adjuntos recibidos: ver, abrir y guardar. Enviarlos sigue pendiente, en la lista de arriba.
 - [x] Que la lista se actualice sola. Que los cambios lleguen al momento exige la sesión persistente de la fase 3.
+- [x] Varias cuentas de EducaMadrid a la vez, con todas las entradas juntas.
+- [ ] Recordar las cuentas y sus contraseñas en el almacén seguro del sistema. Hoy no se guardan; falta que el autor lo decida.
 - [ ] Ver los contactos sin tener que exportar el VCF a mano.
 
 ## Fase 5. Diseño definitivo

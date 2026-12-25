@@ -122,8 +122,22 @@ class Account {
   final String _password;
   final bool demo;
   Account(this.user, this._password) : demo = false;
-  Account.sample() : user = 'demo', _password = '', demo = true;
-  String get email => demo ? 'docente@example.org' : '$user@educa.madrid.org';
+  Account.sample([this.user = 'demo']) : _password = '', demo = true;
+  String get email => !demo
+      ? '$user@educa.madrid.org'
+      : user == 'demo'
+      ? 'docente@example.org'
+      : '$user@example.org';
+  // Nombre corto y color que la distinguen de las otras cuentas abiertas.
+  late String label = user;
+  int tint = 0;
+  // Agenda de la web, y si al redactar se sugieren también los enviados recientes.
+  List<Person> book = const [];
+  bool suggestRecent = true;
+  // Termina cuando se han leído la agenda y los ajustes guardados.
+  Future<void> loaded = Future.value();
+  // El servidor ha rechazado la contraseña: insistir podría bloquear la cuenta.
+  bool denied = false;
   // Orienta, pero no demuestra que un remitente interno sea auténtico.
   bool isExternal(Person p) => p.domain != email.split('@').last;
   static Future<void>? _ready;
@@ -352,6 +366,37 @@ class Account {
           );
     }
 
+    // La segunda cuenta de la demo, para ver cómo se juntan.
+    if (user != 'demo') {
+      label = 'Coordinación';
+      example(
+        1,
+        'Soporte de aulas',
+        'soporte',
+        'Portátiles del carro 2',
+        'Hola,\n\nLos portátiles del carro 2 ya están revisados.\n\nSoporte de aulas',
+        34,
+      );
+      example(
+        3,
+        'Secretaría',
+        'secretaria',
+        'Pedido de cables',
+        'El pedido de cables llega el martes.',
+        1500,
+      );
+      example(
+        1,
+        'Soporte de aulas',
+        'soporte',
+        'Revisión de los portátiles',
+        '¿Podéis revisar los del carro 2?',
+        2000,
+        folder: sent,
+      );
+      return;
+    }
+    label = 'Docente';
     example(
       1,
       'Jefatura de estudios',

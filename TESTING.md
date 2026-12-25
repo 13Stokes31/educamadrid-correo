@@ -14,6 +14,7 @@ Compila con `./compilar.sh linux`, abre `build/linux/x64/release/bundle/buzon` y
 - [ ] **Adjuntos.** En «Recogida de material», **Abrir** enseña `Material.txt` en el editor del sistema y **Guardar** lo deja donde elijas. Al guardarlo otra vez en el mismo sitio, pregunta antes de reemplazar.
 - [ ] **Mover.** **Archivar** quita el mensaje de Entrada y **Deshacer** lo devuelve. Sin deshacer, a los seis segundos está en Archivo.
 - [ ] **Diseño.** Se parece a las capturas de `docs/diseno/`, en claro y en oscuro (cambia el tema de Plasma). El menú del sello, arriba a la derecha, abre **Autocompletado** y **Cerrar sesión**.
+- [ ] **Varias cuentas.** En el menú del sello, **Añadir cuenta** abre una segunda cuenta ficticia. **Todas las entradas** las junta, cada mensaje dice de qué cuenta es y las carpetas de cada una se pliegan. **Responder** en «Portátiles del carro 2» pone `coordinacion@example.org` en **De**.
 - [ ] Todo lo anterior con la ventana estrecha, como en un móvil.
 
 ## Con una cuenta de pruebas autorizada
@@ -40,3 +41,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Mover (motor).** Un mensaje de prueba pasa por Archivo y Papelera y vuelve a Entrada: siempre hay una sola copia y los demás mensajes siguen igual.
 - [x] **Mover (automático).** Lo mismo desde los botones, y **Deshacer** a tiempo no cambia nada en el servidor.
 - [x] **Cerrar (automático).** Si se cierra la ventana justo después de mover un mensaje, el cambio llega al servidor.
+- [ ] **Varias cuentas.** Con dos cuentas de EducaMadrid, las entradas se juntan y las carpetas de cada una son las suyas.
+- [ ] **Varias cuentas.** Responder a un mensaje de la segunda cuenta: sale desde ella y la copia queda en sus Enviados, no en los de la primera.
+- [ ] **Varias cuentas.** Archivar un mensaje de la segunda cuenta lo mueve en ella, y la primera no cambia.
+- [ ] **Varias cuentas.** Al cerrar la sesión de una, la otra sigue funcionando.
