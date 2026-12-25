@@ -23,10 +23,10 @@ Future<void> scheduleMessage(
 }) => WebSession.run(user, password, web: web, limit: const Duration(minutes: 4), (
   session,
 ) async {
-    // La web enviaría en el momento un mensaje con la hora pasada.
-    if (!date.isAfter(DateTime.now())) {
-      throw 'Esa hora ya ha pasado. No se ha enviado nada.';
-    }
+  // La web enviaría en el momento un mensaje con la hora pasada.
+  if (!date.isAfter(DateTime.now())) {
+    throw 'Esa hora ya ha pasado. No se ha enviado nada.';
+  }
   final (to, cc, bcc) = (d.to.join(', '), d.cc.join(', '), d.bcc.join(', '));
   if ([to, cc, bcc].any((s) => s.length > maxAddresses)) {
     throw 'Son demasiados destinatarios para un envío programado.';
