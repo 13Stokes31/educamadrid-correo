@@ -76,7 +76,11 @@ Future<void> main() async {
         engine.read(folder: 'INBOX', uid: uid, validity: validity);
     check((await read()).text.trim() == 'Texto de Mensaje 3', 'el texto');
 
+    // Preguntaría a los 20 segundos: como al volver a la aplicación, se adelanta.
+    engine.rest(resting: true);
     fake.stdin.writeln('nuevo Recién llegado');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    engine.rest(resting: false);
     await until('el correo nuevo', () async {
       list = await engine.listing(folder: 'INBOX');
       return list.items.first.subject == 'Recién llegado';

@@ -1805,7 +1805,7 @@ class EngineImpl extends RustOpaque implements Engine {
     validity: validity,
   );
 
-  /// En segundo plano no se espera correo.
+  /// En segundo plano no se pregunta por el correo.
   Future<void> rest({required bool resting}) =>
       RustLib.instance.api.crateApiEngineRest(that: this, resting: resting);
 

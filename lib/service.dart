@@ -302,14 +302,14 @@ class Account {
     return null;
   }
 
-  // Avisa de los cambios de la copia y empieza a esperar correo nuevo.
+  // Avisa de los cambios de la copia y empieza a preguntar por el correo nuevo.
   StreamSubscription<News>? _news;
   Future<void> listen(void Function(News) told) async {
     if (demo) return;
     _news = (await engine).news().listen(told);
   }
 
-  // En segundo plano no hace falta esperar correo.
+  // En segundo plano no hace falta preguntar por el correo.
   void rest(bool resting) => _engine?.rest(resting: resting).ignore();
 
   // Corta las conexiones y borra la copia de este equipo.

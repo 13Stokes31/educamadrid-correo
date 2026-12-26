@@ -59,7 +59,7 @@ abstract class Engine implements RustOpaqueInterface {
     required int validity,
   });
 
-  /// En segundo plano no se espera correo.
+  /// En segundo plano no se pregunta por el correo.
   Future<void> rest({required bool resting});
 
   /// Dice si la copia ha quedado en Enviados.

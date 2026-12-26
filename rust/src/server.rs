@@ -1,6 +1,5 @@
 // Conexión con el servidor de correo: dónde está, en qué certificados se confía y qué
 // ha pasado cuando algo falla.
-use imap::extensions::idle::SetReadTimeout;
 use rustls::{
     pki_types::{pem::PemObject, CertificateDer},
     ClientConfig, ClientConnection, RootCertStore, StreamOwned,
@@ -83,15 +82,6 @@ impl Write for Line {
     fn flush(&mut self) -> io::Result<()> {
         let result = self.stream.flush();
         self.watch(result)
-    }
-}
-
-impl SetReadTimeout for Line {
-    // La biblioteca quita el límite al terminar de esperar correo. Aquí nunca se quita:
-    // se vuelve al de siempre.
-    fn set_read_timeout(&mut self, timeout: Option<Duration>) -> imap::error::Result<()> {
-        let timeout = Some(timeout.unwrap_or(WAIT));
-        Ok(self.stream.sock.set_read_timeout(timeout)?)
     }
 }
 

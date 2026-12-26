@@ -109,7 +109,7 @@ Cada hallazgo indica su base:
 
 ### A1. El motor no guarda estado
 
-- **Estado:** corregido. Una sesión para las órdenes y otra que espera correo nuevo (`rust/src/engine.rs`).
+- **Estado:** corregido. Una sola sesión por cuenta, que también pregunta por el correo nuevo (`rust/src/engine.rs`).
 
 `list`, `read` y `send` abren cada uno su conexión (`mail.rs:35`). Al entrar se hacen dos sesiones completas, una para Entrada y otra para Enviados. Abrir un mensaje exige otra, y reabrirlo la repite.
 

@@ -1,6 +1,7 @@
 // Motor de una cuenta. Mantiene una sesión abierta para las órdenes y otra a la espera de
 // correo nuevo, y guarda lo descargado en la copia local, que es lo único que lee la
 // interfaz. Cuando la copia cambia, avisa.
+use imap::types::UnsolicitedResponse;
 use std::{
     collections::VecDeque,
     net::{Shutdown, TcpStream},
@@ -23,19 +24,19 @@ const WINDOW: u32 = 200;
 const BATCH: usize = 50;
 // Como mucho, estas entradas en este tiempo. Los servidores bloquean a quien abusa. La
 // aplicación sola se queda antes, para no gastar las de quien la usa.
-const LOGINS: usize = 12;
-const ALONE: usize = 8;
+const LOGINS: usize = 40;
+const ALONE: usize = 20;
 const PERIOD: Duration = Duration::from_secs(600);
 // Con la contraseña rechazada solo se prueba si se pide, y no antes de este tiempo.
 const PENANCE: Duration = Duration::from_secs(30);
+// Cada cuánto se pregunta si hay correo nuevo. EducaMadrid corta la conexión a los 30 s de
+// silencio y no avisa antes aunque se espere con IDLE (medido el 26-12-2026). Preguntar
+// así de seguido mantiene además abierta la única sesión.
+const ROUND: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 20_000 });
 // Sin usarla durante este tiempo, antes de una orden se comprueba que sigue viva.
-const STALE: Duration = Duration::from_secs(60);
-// Cada cuánto se renueva la espera de correo nuevo: así se descubre pronto un corte.
-const WATCH: Duration = Duration::from_secs(120);
-// Tras un corte, cuánto se espera para volver a escuchar. Después se va doblando.
+const STALE: Duration = Duration::from_secs(25);
+// Tras un corte, cuánto se espera para volver a intentarlo. Después se va doblando.
 const RETRY: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 5_000 });
-// Sin aviso del servidor, cada cuánto se mira.
-const POLL: Duration = Duration::from_secs(180);
 const BUSY: &str = "Demasiadas conexiones seguidas. Espera unos minutos.";
 const CLOSED: &str = "Esta cuenta ya está cerrada.";
 const BROKEN: &str = "No se puede usar la copia de los correos en este equipo.";
@@ -87,7 +88,7 @@ impl Gate {
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Awake,
-    // En segundo plano: no hace falta esperar correo.
+    // En segundo plano: no hace falta preguntar por el correo.
     Resting,
     Closed,
 }
@@ -101,12 +102,10 @@ pub struct Engine {
     // Sesión para las órdenes. Falta si todavía no se ha abierto o si se ha cortado.
     session: Mutex<Option<Open>>,
     gate: Mutex<Gate>,
-    // De una en una: si la contraseña es mala, la otra sesión ya no la prueba.
-    door: Mutex<()>,
     mode: Mutex<Mode>,
     awake: Condvar,
-    // Conexiones abiertas, para poder cortarlas al cerrar.
-    sockets: Mutex<Vec<Weak<TcpStream>>>,
+    // La conexión abierta, para poder cortarla al cerrar.
+    socket: Mutex<Weak<TcpStream>>,
     news: Mutex<Option<Box<dyn Fn(News) + Send>>>,
 }
 
@@ -135,15 +134,14 @@ impl Engine {
             store: Mutex::new(Some(store)),
             session: Mutex::default(),
             gate: Mutex::default(),
-            door: Mutex::default(),
             mode: Mutex::new(Mode::Awake),
             awake: Condvar::new(),
-            sockets: Mutex::default(),
+            socket: Mutex::default(),
             news: Mutex::default(),
         }))
     }
 
-    // Empieza a avisar de los cambios y a esperar correo nuevo.
+    // Empieza a avisar de los cambios y a preguntar por el correo nuevo.
     pub fn listen(self: &Arc<Self>, news: impl Fn(News) + Send + 'static) {
         if lock(&self.news).replace(Box::new(news)).is_none() {
             let me = self.clone();
@@ -176,7 +174,7 @@ impl Engine {
         *lock(&self.mode) = Mode::Closed;
         self.awake.notify_all();
         lock(&self.news).take();
-        for socket in lock(&self.sockets).drain(..).filter_map(|s| s.upgrade()) {
+        if let Some(socket) = lock(&self.socket).upgrade() {
             let _ = socket.shutdown(Shutdown::Both);
         }
         if let Some(store) = lock(&self.store).take().filter(|_| erase) {
@@ -195,7 +193,6 @@ impl Engine {
     }
 
     fn enter(&self, who: Who) -> Result<Open, String> {
-        let _alone = lock(&self.door);
         lock(&self.gate).check(Instant::now(), who)?;
         // Lo que falla antes de dar la contraseña no cuenta como una entrada.
         let line = reach(&self.server)?;
@@ -211,10 +208,7 @@ impl Engine {
             }
         };
         lock(&self.gate).denied = None;
-        let mut sockets = lock(&self.sockets);
-        sockets.retain(|s| s.strong_count() > 0);
-        sockets.push(Arc::downgrade(&open.socket));
-        drop(sockets);
+        *lock(&self.socket) = Arc::downgrade(&open.socket);
         if self.mode() == Mode::Closed {
             let _ = open.socket.shutdown(Shutdown::Both);
             return Err(CLOSED.into());
@@ -419,10 +413,11 @@ impl Engine {
         Ok(saved.unwrap_or(false))
     }
 
-    // Hilo que espera correo nuevo mientras la cuenta está abierta.
+    // Hilo que pregunta por el correo nuevo mientras la cuenta está abierta.
     fn watch(&self) {
         let mut pause = RETRY;
         let mut online = true;
+        let mut last = String::new();
         loop {
             match self.mode() {
                 Mode::Closed => return,
@@ -432,23 +427,49 @@ impl Engine {
                 }
                 Mode::Awake => {}
             }
-            let started = Instant::now();
-            let result = self.watch_inbox(&mut online);
-            if self.mode() == Mode::Closed {
-                return;
-            }
-            if started.elapsed() > WATCH {
-                pause = RETRY;
-            }
-            if let Err(e) = result {
-                if online && e != DENIED && e != BUSY {
-                    online = false;
-                    self.tell(NewsKind::Offline, "");
+            match self.look(&mut last) {
+                Ok(()) => {
+                    pause = RETRY;
+                    if !online {
+                        online = true;
+                        self.tell(NewsKind::Online, "");
+                    }
+                    self.sleep(ROUND, false);
                 }
-                self.sleep(pause, false);
-                pause = (pause * 2).min(Duration::from_secs(60));
+                Err(_) if self.mode() == Mode::Closed => return,
+                Err(e) => {
+                    if online && e != DENIED && e != BUSY {
+                        online = false;
+                        self.tell(NewsKind::Offline, "");
+                    }
+                    self.sleep(pause, false);
+                    pause = (pause * 2).min(Duration::from_secs(60));
+                }
             }
         }
+    }
+
+    // Mira cuántos mensajes hay en Entrada y cuántos sin leer. Solo si algo ha cambiado
+    // desde la última vez pide la lista.
+    fn look(&self, last: &mut String) -> Result<(), String> {
+        let now = self.with_session(Who::Alone, true, |s| {
+            // Si Entrada es la carpeta abierta, sin esto se contestaría con lo que ya se sabía.
+            s.noop().map_err(|_| NETWORK)?;
+            s.status("INBOX", "(MESSAGES UIDNEXT UNSEEN)")
+                .map_err(|_| NETWORK)?;
+            let mut now = None;
+            while let Ok(said) = s.unsolicited_responses.try_recv() {
+                if let UnsolicitedResponse::Status { attributes, .. } = said {
+                    now = Some(format!("{attributes:?}"));
+                }
+            }
+            now.ok_or_else(|| NETWORK.into())
+        })?;
+        if now != *last {
+            self.sync("INBOX", Who::Alone)?;
+            *last = now;
+        }
+        Ok(())
     }
 
     // Se despierta antes si cambia el modo. `resting`: solo mientras siga en reposo.
@@ -461,42 +482,6 @@ impl Engine {
         let _ = self
             .awake
             .wait_timeout_while(mode, time, |now| *now == before);
-    }
-
-    fn watch_inbox(&self, online: &mut bool) -> Result<(), String> {
-        let mut open = self.enter(Who::Alone)?;
-        if !*online {
-            *online = true;
-            self.tell(NewsKind::Online, "");
-        }
-        let s = &mut open.session;
-        let known = s.capabilities().map_err(|_| NETWORK)?;
-        if !known.has_str("IDLE") {
-            drop(known);
-            let _ = s.logout();
-            while self.mode() == Mode::Awake {
-                self.sleep(POLL, false);
-                if self.mode() == Mode::Awake {
-                    self.sync("INBOX", Who::Alone)?;
-                }
-            }
-            return Ok(());
-        }
-        s.examine("INBOX").map_err(|_| NETWORK)?;
-        // Lo que haya llegado mientras no se escuchaba.
-        self.sync("INBOX", Who::Alone)?;
-        while self.mode() == Mode::Awake {
-            let wait = s.idle().map_err(|_| NETWORK)?;
-            let news = wait.wait_with_timeout(WATCH).map_err(|_| NETWORK)?;
-            // Si se ha cortado durante la espera, se descubre aquí.
-            s.noop().map_err(|_| NETWORK)?;
-            while s.unsolicited_responses.try_recv().is_ok() {}
-            if news == imap::extensions::idle::WaitOutcome::MailboxChanged {
-                self.sync("INBOX", Who::Alone)?;
-            }
-        }
-        let _ = s.logout();
-        Ok(())
     }
 }
 
@@ -719,14 +704,16 @@ mod tests {
         let e = open(&fake, None);
         let (tx, rx) = mpsc::channel();
         e.listen(move |n| drop(tx.send((n.kind, n.folder))));
-        until("espera", || fake.state().count("IDLE") > 0);
+        until("la primera mirada", || subjects(&e).len() == 1);
         assert_eq!(subjects(&e), ["m1"]);
         while rx.try_recv().is_ok() {}
         fake.change(|s| s.mailbox("INBOX").add(letter("m2"), false));
         until("correo nuevo", || subjects(&e).len() == 2);
         assert!(rx.iter().any(|n| n == (NewsKind::Mail, "INBOX".into())));
-        // Una sesión para las órdenes y otra a la espera.
-        assert_eq!(fake.state().logins, 2);
+        // Lo leído en otro sitio también se nota.
+        fake.change(|s| s.mailbox("INBOX").mails[0].seen = true);
+        until("leído fuera", || e.listing("INBOX").unwrap().items[1].seen);
+        assert_eq!(fake.state().logins, 1);
 
         fake.state().down = true;
         assert!(rx.iter().any(|n| n.0 == NewsKind::Offline));
@@ -737,11 +724,41 @@ mod tests {
         e.close(false);
     }
     #[test]
-    fn al_cerrar_se_cortan_las_conexiones() {
+    fn preguntar_por_el_correo_mantiene_abierta_la_unica_sesion() {
+        let fake = server(1);
+        // Como EducaMadrid, que corta a quien calla.
+        fake.state().patience = Some(Duration::from_millis(150));
+        let e = open(&fake, None);
+        e.listen(|_| {});
+        thread::sleep(Duration::from_millis(500));
+        e.move_message("INBOX", 1, 7, "Archivo").unwrap();
+        assert_eq!(fake.state().logins, 1);
+        // Sin novedades no se vuelve a pedir la lista.
+        assert_eq!(fake.state().count("FETCH 1:1 (UID FLAGS)"), 1);
+        e.close(false);
+    }
+    #[test]
+    fn en_reposo_no_se_pregunta_y_al_volver_se_mira_enseguida() {
         let fake = server(1);
         let e = open(&fake, None);
         e.listen(|_| {});
-        until("espera", || fake.state().count("IDLE") > 0);
+        until("la primera mirada", || subjects(&e).len() == 1);
+        e.rest(true);
+        thread::sleep(ROUND * 3);
+        let before = fake.state().count("STATUS");
+        fake.change(|s| s.mailbox("INBOX").add(letter("m2"), false));
+        thread::sleep(ROUND * 5);
+        assert_eq!(fake.state().count("STATUS"), before);
+        e.rest(false);
+        until("lo de mientras", || subjects(&e).len() == 2);
+        e.close(false);
+    }
+    #[test]
+    fn al_cerrar_se_corta_la_conexion() {
+        let fake = server(1);
+        let e = open(&fake, None);
+        e.listen(|_| {});
+        until("la primera mirada", || subjects(&e).len() == 1);
         let weak = Arc::downgrade(&e);
         e.close(false);
         drop(e);
@@ -763,7 +780,7 @@ mod tests {
         e.close(false);
     }
     #[test]
-    fn dos_sesiones_no_prueban_a_la_vez_una_contrasena_mala() {
+    fn dos_hilos_no_prueban_a_la_vez_una_contrasena_mala() {
         let fake = server(1);
         fake.state().password = "otra".into();
         let e = open(&fake, None);
@@ -784,8 +801,8 @@ mod tests {
             assert_eq!(gate.check(after(i), Who::Person), Ok(()));
             gate.logins.push_back(after(i));
         }
-        assert_eq!(gate.check(after(20), Who::Retry), Err(BUSY));
-        assert_eq!(gate.check(after(620), Who::Retry), Ok(()));
+        assert_eq!(gate.check(after(100), Who::Retry), Err(BUSY));
+        assert_eq!(gate.check(after(650), Who::Retry), Ok(()));
         gate.denied = Some(after(700));
         assert_eq!(gate.check(after(710), Who::Retry), Err(DENIED));
         assert_eq!(gate.check(after(740), Who::Retry), Ok(()));

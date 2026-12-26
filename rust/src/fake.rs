@@ -10,7 +10,7 @@ use std::{
     net::{Shutdown, SocketAddr, TcpListener, TcpStream},
     sync::{Arc, Mutex, MutexGuard},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 // Certificado de usar y tirar. Solo vale para este equipo y solo lo aceptan las pruebas.
@@ -62,8 +62,8 @@ pub struct State {
     pub cut: Option<(&'static str, usize)>,
     // Sin red: cierra las conexiones y no acepta otras.
     pub down: bool,
-    // Cambia con cada novedad, para avisar a quien espera con IDLE.
-    changes: usize,
+    // Corta a quien pase este tiempo sin decir nada.
+    pub patience: Option<Duration>,
 }
 
 impl State {
@@ -108,7 +108,7 @@ impl Fake {
             smtp: port(&smtp),
             state: Arc::new(Mutex::new(State {
                 password: "ficticia".into(),
-                capabilities: "IMAP4rev1 IDLE MOVE UIDPLUS",
+                capabilities: "IMAP4rev1 MOVE UIDPLUS",
                 mailboxes: vec![
                     mailbox("INBOX", ""),
                     mailbox("Enviados", "\\Sent"),
@@ -120,7 +120,7 @@ impl Fake {
                 delivered: vec![],
                 cut: None,
                 down: false,
-                changes: 0,
+                patience: None,
             })),
         };
         let config =
@@ -187,7 +187,6 @@ impl Fake {
     // Cambia algo en el servidor, como si se hiciera desde otro sitio.
     pub fn change<R>(&self, work: impl FnOnce(&mut State) -> R) -> R {
         let mut state = self.state();
-        state.changes += 1;
         work(&mut state)
     }
 }
@@ -203,12 +202,9 @@ struct Client {
 }
 
 impl Client {
-    // Espera a que haya `enough` y lo saca del buffer. Con `idle` avisa de las novedades.
-    fn take(
-        &mut self,
-        enough: impl Fn(&[u8]) -> Option<usize>,
-        mut idle: Option<usize>,
-    ) -> Option<Vec<u8>> {
+    // Espera a que haya `enough` y lo saca del buffer.
+    fn take(&mut self, enough: impl Fn(&[u8]) -> Option<usize>) -> Option<Vec<u8>> {
+        let start = Instant::now();
         loop {
             if let Some(end) = enough(&self.buffer) {
                 return Some(self.buffer.drain(..end).collect());
@@ -218,16 +214,9 @@ impl Client {
                 Ok(0) => return None,
                 Ok(n) => self.buffer.extend(&chunk[..n]),
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-                    let (down, changes) = {
-                        let state = self.fake.state();
-                        (state.down, state.changes)
-                    };
-                    if down {
+                    let state = self.fake.state();
+                    if state.down || state.patience.is_some_and(|p| start.elapsed() > p) {
                         return None;
-                    }
-                    if idle.is_some_and(|seen| seen != changes) {
-                        idle = Some(changes);
-                        self.send("* 1 EXISTS\r\n")?;
                     }
                 }
                 Err(_) => return None,
@@ -235,11 +224,8 @@ impl Client {
         }
     }
 
-    fn line(&mut self, idle: Option<usize>) -> Option<String> {
-        let line = self.take(
-            |b| b.windows(2).position(|w| w == b"\r\n").map(|i| i + 2),
-            idle,
-        )?;
+    fn line(&mut self) -> Option<String> {
+        let line = self.take(|b| b.windows(2).position(|w| w == b"\r\n").map(|i| i + 2))?;
         Some(String::from_utf8_lossy(&line[..line.len() - 2]).into_owned())
     }
 
@@ -258,7 +244,7 @@ impl Client {
         self.send("* OK listo\r\n")?;
         let mut entered = false;
         loop {
-            let line = self.line(None)?;
+            let line = self.line()?;
             let (tag, order) = line.split_once(' ')?;
             {
                 let mut state = self.fake.state();
@@ -290,11 +276,6 @@ impl Client {
                 (format!("* CAPABILITY {known}\r\n").into(), "OK bien")
             } else if !entered {
                 (vec![], "BAD antes hay que entrar")
-            } else if order == "IDLE" {
-                let now = self.fake.state().changes;
-                self.send("+ espera\r\n")?;
-                self.line(Some(now))?;
-                (vec![], "OK bien")
             } else if order.starts_with("APPEND") {
                 let path = order.split('"').nth(1)?.to_owned();
                 let size: usize = order
@@ -304,9 +285,8 @@ impl Client {
                     .parse()
                     .ok()?;
                 self.send("+ sigue\r\n")?;
-                let raw = self.take(|b| (b.len() >= size + 2).then_some(size + 2), None)?;
+                let raw = self.take(|b| (b.len() >= size + 2).then_some(size + 2))?;
                 let mut state = self.fake.state();
-                state.changes += 1;
                 state.mailbox(&path).add(&raw[..size], true);
                 (vec![], "OK guardado")
             } else {
@@ -332,6 +312,16 @@ impl Client {
                 out.extend(format!("* LIST ({}) \"/\" \"{}\"\r\n", m.attributes, m.path).bytes());
             }
             return Some(out);
+        }
+        if verb == "STATUS" {
+            let path = rest.split('"').nth(1)?;
+            let m = state.mailboxes.iter().find(|m| m.path == path)?;
+            let new = m.mails.iter().filter(|m| !m.seen).count();
+            let (n, next) = (m.mails.len(), m.next);
+            return Some(
+                format!("* STATUS \"{path}\" (MESSAGES {n} UIDNEXT {next} UNSEEN {new})\r\n")
+                    .into(),
+            );
         }
         if verb == "SELECT" || verb == "EXAMINE" {
             let path = rest.trim_matches('"');
@@ -384,7 +374,6 @@ impl Client {
                 }
             }
             "STORE" => {
-                state.changes += 1;
                 for m in &mut state.mailbox(&path).mails {
                     if uids.contains(&m.uid) {
                         let on = what.starts_with('+');
@@ -400,7 +389,6 @@ impl Client {
             "MOVE" | "COPY" => {
                 let to = what.trim_matches('"');
                 state.mailboxes.iter().find(|m| m.path == to)?;
-                state.changes += 1;
                 for (_, m) in chosen {
                     state.mailbox(to).add(m.raw, m.seen);
                 }
@@ -412,7 +400,6 @@ impl Client {
                 }
             }
             "EXPUNGE" => {
-                state.changes += 1;
                 let mails = &mut state.mailbox(&path).mails;
                 mails.retain(|m| !(m.deleted && uids.contains(&m.uid)));
             }
@@ -425,7 +412,7 @@ impl Client {
         self.send("220 falso\r\n")?;
         let mut to = vec![];
         loop {
-            let line = self.line(None)?;
+            let line = self.line()?;
             match line.split([' ', ':']).next()? {
                 "EHLO" => self.send("250-falso\r\n250 AUTH PLAIN\r\n")?,
                 "AUTH" => self.send("235 dentro\r\n")?,
@@ -440,7 +427,7 @@ impl Client {
                         let i = b.windows(end.len()).position(|w| w == end);
                         i.map(|i| i + end.len())
                     };
-                    let data = self.take(whole, None)?;
+                    let data = self.take(whole)?;
                     let text = String::from_utf8_lossy(&data[..data.len() - 3]).into_owned();
                     self.fake
                         .state()

@@ -52,7 +52,7 @@ La lista y los mensajes se leen siempre de una copia en el equipo, y el motor la
 
 - **Qué guarda:** los 200 mensajes más recientes de cada carpeta que abres (remitente, asunto y fecha), y el contenido de los que lees, hasta 200 MiB por cuenta. Si se pasa, olvida el contenido de los más antiguos.
 - **Dónde:** solo en disco si la cuenta está recordada. El archivo va cifrado entero, con una clave al azar que está en el almacén seguro. En Linux, en `~/.local/share/org.proyectocorreo.buzon/`; en Android, en una carpeta privada que no entra en las copias de seguridad.
-- **Correo nuevo:** el motor deja una conexión a la espera en Entrada, y el servidor avisa en cuanto llega algo. En Android solo mientras Buzón está a la vista.
+- **Correo nuevo:** el motor pregunta cada 20 segundos si hay algo en Entrada. EducaMadrid no avisa antes, aunque se le pida, y corta las conexiones que pasan 30 segundos calladas. En Android solo mientras Buzón está a la vista.
 - **Sin red** se puede leer y marcar como leído; se comunica al servidor al volver la conexión. Mover y enviar necesitan red.
 - **Entradas al servidor:** Buzón mantiene la sesión abierta y limita cuántas veces entra, para que EducaMadrid no lo tome por un ataque. Una contraseña rechazada no se vuelve a probar sola.
 

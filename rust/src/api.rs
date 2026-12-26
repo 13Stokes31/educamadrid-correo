@@ -186,7 +186,7 @@ impl Engine {
         self.0.send(draft)
     }
 
-    /// En segundo plano no se espera correo.
+    /// En segundo plano no se pregunta por el correo.
     pub fn rest(&self, resting: bool) {
         self.0.rest(resting);
     }
