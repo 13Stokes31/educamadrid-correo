@@ -15,9 +15,8 @@ const _documents = {
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp3', 'ogg', 'wav', 'mp4', 'webm',
 };
 
-// Tope propio para lo que se envía. El servidor puede admitir menos: entonces lo rechaza
-// y no se envía nada.
-const maxAttachments = 25 * 1024 * 1024;
+// El servidor admite 15 MB por mensaje, y al enviarlos los adjuntos ocupan un tercio más.
+const maxAttachments = 10 * 1024 * 1024;
 
 String fileSize(int bytes) {
   if (bytes < 1024) return '$bytes bytes';

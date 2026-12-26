@@ -177,7 +177,7 @@ void main() {
     expect(find.textContaining('«vacio.txt» está vacío'), findsOneWidget);
     attachmentFiles.askFiles = () async => [_file('v.mp4', maxAttachments)];
     await _attach(t);
-    expect(find.textContaining('no pueden pasar de 25,0 MB'), findsOneWidget);
+    expect(find.textContaining('no pueden pasar de 10,0 MB'), findsOneWidget);
     expect(find.text('1 adjunto'), findsOneWidget);
     attachmentFiles.askFiles = () async => [];
     await _attach(t);
@@ -203,5 +203,11 @@ void main() {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(find.text('Guardado en Borradores.'), findsOneWidget);
+  });
+
+  test('Los adjuntos que se dejan elegir caben en el servidor', () {
+    // Lo que anuncia EducaMadrid (SIZE). Al enviarlos ocupan más: 78 bytes por cada 57.
+    const server = 15728640;
+    expect(maxAttachments * 78 / 57 + 256 * 1024, lessThan(server));
   });
 }
