@@ -99,6 +99,36 @@ MailKey keyOf(Mail m) => (m.a, m.n.folder.path, m.n.validity, m.n.uid);
 // Mensajes de una cuenta que van a otra de sus carpetas.
 typedef Shift = ({Account a, List<Note> notes, Folder to});
 
+// Al ponerse `on`, se asegura de que esté a la vista en la lista.
+class Reveal extends StatefulWidget {
+  final bool on;
+  final Widget child;
+  const Reveal({required this.on, required this.child, super.key});
+  @override
+  State<Reveal> createState() => _Reveal();
+}
+
+class _Reveal extends State<Reveal> {
+  @override
+  void didUpdateWidget(Reveal old) {
+    super.didUpdateWidget(old);
+    if (!widget.on || old.on) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // Solo se mueve lo justo, y nada si ya se ve entero.
+      for (final edge in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(context, alignmentPolicy: edge);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 // Dice si el ratón está encima.
 class Hover extends StatefulWidget {
   final Widget Function(bool over) builder;

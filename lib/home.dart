@@ -6,7 +6,8 @@ import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,6 +58,10 @@ class _Home extends State<Home> {
   final chosen = <MailKey>{};
   // El último que se tocó: con Mayús se marca desde él.
   MailKey? anchor;
+  // Sitio en la lista del último que se abrió, y si se llegó a él con las flechas.
+  int spot = 0;
+  bool stepping = false;
+  final searchFocus = FocusNode();
   bool get mobile => defaultTargetPlatform == TargetPlatform.android;
   // Cambia cada vez que se abre un mensaje, aunque sea el mismo.
   Key opening = UniqueKey();
@@ -131,6 +136,7 @@ class _Home extends State<Home> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(shortcut);
     every = Timer.periodic(const Duration(minutes: 3), (_) => autoRefresh());
     ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? warning;
     idle = Idle(
@@ -507,6 +513,8 @@ class _Home extends State<Home> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(shortcut);
+    searchFocus.dispose();
     idle.dispose();
     onQuit(null);
     every?.cancel();
@@ -1221,6 +1229,182 @@ class _Home extends State<Home> {
     return shifts(all, (a, n) => fits((a: a, n: n), a, to) ? to : null);
   }
 
+  // Aquello con lo que se está trabajando: lo marcado o, si no hay nada, lo abierto.
+  List<Mail> get aimed => chosen.isEmpty
+      ? [?selected]
+      : [
+          for (final m in showing)
+            if (chosen.contains(keyOf(m))) m,
+        ];
+
+  // Las teclas sueltas solo valen si no se está escribiendo ni hay nada abierto encima.
+  KeyEventResult shortcut(KeyEvent event) {
+    if (mobile ||
+        event is! KeyDownEvent ||
+        !mounted ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (keys.isAltPressed || keys.isMetaPressed) return KeyEventResult.ignored;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    final field = focus?.widget is EditableText
+        ? focus!.widget as EditableText
+        : focus?.findAncestorWidgetOfExactType<EditableText>();
+    final typing = field != null && !field.readOnly;
+    // En el texto de un mensaje, Ctrl+A es para el texto.
+    final reading =
+        field != null ||
+        focus?.findAncestorStateOfType<SelectableRegionState>() != null;
+    final act = _action(
+      event,
+      control: keys.isControlPressed,
+      shift: keys.isShiftPressed,
+      typing: typing,
+      reading: reading,
+    );
+    if (act == null) return KeyEventResult.ignored;
+    act();
+    return KeyEventResult.handled;
+  }
+
+  VoidCallback? _action(
+    KeyEvent event, {
+    required bool control,
+    required bool shift,
+    required bool typing,
+    required bool reading,
+  }) {
+    final key = event.logicalKey, inMail = current != null;
+    if (key == LogicalKeyboardKey.f1) return showShortcuts;
+    if (key == LogicalKeyboardKey.f5) {
+      if (!inMail || loading.containsValue(true)) return null;
+      return sought == null ? refresh : searchAll;
+    }
+    if (key == LogicalKeyboardKey.escape) return escape;
+    if (control) {
+      return switch (key) {
+        LogicalKeyboardKey.keyN => compose,
+        LogicalKeyboardKey.keyF => searchFocus.requestFocus,
+        LogicalKeyboardKey.keyA when inMail && !reading => () => setState(
+          () => chosen.addAll(showing.map(keyOf)),
+        ),
+        _ => null,
+      };
+    }
+    if (typing) return null;
+    if (event.character == '?') return showShortcuts;
+    if (event.character == '/') return searchFocus.requestFocus;
+    if (!inMail) return null;
+    final all = aimed;
+    final one = chosen.isEmpty ? selected : null;
+    final target = one == null ? null : targetOf(one.n);
+    return switch (key) {
+      LogicalKeyboardKey.arrowDown when !shift => () => step(1),
+      LogicalKeyboardKey.arrowUp when !shift => () => step(-1),
+      LogicalKeyboardKey.keyR when target != null => () => reply(
+        one!,
+        all: shift && manyIn(one, target),
+      ),
+      LogicalKeyboardKey.keyF when one != null => () => forward(one),
+      LogicalKeyboardKey.keyA when all.isNotEmpty => () => moveAll(
+        shifts(all, archiveFor),
+      ),
+      LogicalKeyboardKey.delete when all.isNotEmpty =>
+        all.every((m) => m.n.folder.kind == FolderKind.trash)
+            ? () => eraseAll(all)
+            : () => moveAll(shifts(all, trashFor)),
+      LogicalKeyboardKey.keyU when all.any((m) => !m.n.seen) => () => markAll(
+        all,
+        seen: true,
+      ),
+      LogicalKeyboardKey.keyU when all.any((m) => !m.n.outgoing) => () {
+        // Abierto volvería a contar como leído.
+        setState(() => selected = null);
+        markAll(all, seen: false);
+      },
+      _ => null,
+    };
+  }
+
+  // Quita lo último que se haya hecho: la selección, la búsqueda o el mensaje abierto.
+  void escape() {
+    if (chosen.isNotEmpty) return setState(chosen.clear);
+    if (search.text.isNotEmpty || searchFocus.hasFocus) {
+      searchFocus.unfocus();
+      return setState(() {
+        forgetSearch();
+        search.clear();
+      });
+    }
+    setState(() => selected = null);
+  }
+
+  // Abre el mensaje de al lado en la lista. Si el abierto ya no está, el que quedó en su sitio.
+  void step(int by) {
+    if (showing.isEmpty || MediaQuery.sizeOf(context).width < _wide) return;
+    final at = selected == null
+        ? -1
+        : showing.indexWhere((m) => keyOf(m) == keyOf(selected!));
+    final to = (at < 0 ? spot : at + by).clamp(0, showing.length - 1);
+    if (to == at || showing[to].n.folder.kind == FolderKind.drafts) return;
+    if (chosen.isNotEmpty) setState(chosen.clear);
+    pick(showing[to], wide: true, byKey: true);
+  }
+
+  void showShortcuts() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Atajos de teclado'),
+        content: Column(
+          children: [
+            for (final (keys, does) in const [
+              ('Ctrl+N', 'Redactar'),
+              ('Ctrl+Intro', 'Enviar lo que se está escribiendo'),
+              ('R', 'Responder'),
+              ('Mayús+R', 'Responder a todos'),
+              ('F', 'Reenviar'),
+              ('A', 'Archivar'),
+              ('Supr', 'Mover a la papelera'),
+              ('U', 'Marcar como leído o no leído'),
+              ('↑ ↓', 'Mensaje anterior o siguiente'),
+              ('Ctrl+clic', 'Seleccionar varios'),
+              ('Mayús+clic', 'Seleccionar hasta ese'),
+              ('Ctrl+A', 'Seleccionar todos'),
+              ('Esc', 'Quitar la selección o la búsqueda'),
+              ('Ctrl+F', 'Buscar'),
+              ('F5', 'Actualizar'),
+              ('F1', 'Ver esta ayuda'),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 110,
+                      child: Text(
+                        keys,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Expanded(child: Text(does)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Marca o desmarca un mensaje. Con `range`, desde el último que se tocó hasta él.
   void choose(Mail m, {bool range = false}) {
     int at(MailKey? key) => showing.indexWhere((x) => keyOf(x) == key);
@@ -1879,6 +2063,11 @@ class _Home extends State<Home> {
           PopupMenuItem(value: addAccount, child: const Text('Añadir cuenta')),
         if (!demo && !alwaysShared)
           PopupMenuItem(value: device, child: const Text('Este equipo')),
+        if (!mobile)
+          PopupMenuItem(
+            value: showShortcuts,
+            child: const Text('Atajos de teclado'),
+          ),
         if (notices != null)
           PopupMenuItem(value: noticeSettings, child: const Text('Avisos')),
         if (!several)
@@ -1933,6 +2122,7 @@ class _Home extends State<Home> {
     );
     return TextField(
       controller: search,
+      focusNode: searchFocus,
       textInputAction: TextInputAction.search,
       onSubmitted: (_) => searchAll(),
       onChanged: (_) {
@@ -2260,91 +2450,96 @@ class _Home extends State<Home> {
       top: Radius.circular(top ? 16 : 5),
       bottom: Radius.circular(bottom ? 16 : 5),
     );
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottom ? 0 : 3),
-      // Las esquinas se redondean por fuera: al deslizar, la ficha y el color de debajo se
-      // tocan sin dejar hueco.
-      child: ClipRRect(
-        borderRadius: shape,
-        child: hands(
-          mail,
-          marked: mark ? marked : [mail],
-          Material(
-            color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
-            child: ListTile(
-              selected: picked,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-              horizontalTitleGap: 12,
-              minVerticalPadding: 9,
-              // El sello también marca el mensaje.
-              leading: Semantics(
-                button: true,
-                checked: mark,
-                label: 'Seleccionar',
-                child: GestureDetector(
-                  onTap: () => choose(mail),
-                  child: mark
-                      ? Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: c.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.check, color: c.onPrimary),
-                        )
-                      : Stamp(n.sender),
+    return Reveal(
+      on: picked && !mark && stepping,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottom ? 0 : 3),
+        // Las esquinas se redondean por fuera: al deslizar, la ficha y el color de debajo se
+        // tocan sin dejar hueco.
+        child: ClipRRect(
+          borderRadius: shape,
+          child: hands(
+            mail,
+            marked: mark ? marked : [mail],
+            Material(
+              color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
+              child: ListTile(
+                selected: picked,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                horizontalTitleGap: 12,
+                minVerticalPadding: 9,
+                // El sello también marca el mensaje.
+                leading: Semantics(
+                  button: true,
+                  checked: mark,
+                  label: 'Seleccionar',
+                  child: GestureDetector(
+                    onTap: () => choose(mail),
+                    child: mark
+                        ? Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: c.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(Icons.check, color: c.onPrimary),
+                          )
+                        : Stamp(n.sender),
+                  ),
                 ),
-              ),
-              title: Row(
-                children: [
-                  if (!n.seen)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Icon(
-                        Icons.circle,
-                        color: c.primary,
-                        size: 8,
-                        semanticLabel: 'Sin leer',
+                title: Row(
+                  children: [
+                    if (!n.seen)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Icon(
+                          Icons.circle,
+                          color: c.primary,
+                          size: 8,
+                          semanticLabel: 'Sin leer',
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        n.sender,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: n.seen
+                              ? FontWeight.w600
+                              : FontWeight.w800,
+                        ),
                       ),
                     ),
-                  Expanded(
-                    child: Text(
-                      n.sender,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: n.seen ? FontWeight.w600 : FontWeight.w800,
+                    if (!n.outgoing && n.people.any(a.isExternal))
+                      const ExternalTag(),
+                    const SizedBox(width: 6),
+                    Text(
+                      n.shortDate,
+                      style: TextStyle(fontSize: 13, color: soft),
+                    ),
+                  ],
+                ),
+                subtitle: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        n.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, color: soft),
                       ),
                     ),
-                  ),
-                  if (!n.outgoing && n.people.any(a.isExternal))
-                    const ExternalTag(),
-                  const SizedBox(width: 6),
-                  Text(
-                    n.shortDate,
-                    style: TextStyle(fontSize: 13, color: soft),
-                  ),
-                ],
+                    // Lo encontrado puede ser de cualquier carpeta.
+                    if (sought != null) Tag(n.folder.label),
+                    if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
+                  ],
+                ),
+                onTap: () => tap(mail, wide: wide),
+                onLongPress: mobile ? () => choose(mail) : null,
               ),
-              subtitle: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      n.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, color: soft),
-                    ),
-                  ),
-                  // Lo encontrado puede ser de cualquier carpeta.
-                  if (sought != null) Tag(n.folder.label),
-                  if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
-                ],
-              ),
-              onTap: () => tap(mail, wide: wide),
-              onLongPress: mobile ? () => choose(mail) : null,
             ),
           ),
         ),
@@ -2467,7 +2662,7 @@ class _Home extends State<Home> {
   }
 
   // Abre un mensaje: al lado de la lista si cabe y, si no, en su propia pantalla.
-  void pick(Mail mail, {required bool wide}) {
+  void pick(Mail mail, {required bool wide, bool byKey = false}) {
     final (:a, :n) = mail;
     anchor = keyOf(mail);
     if (n.folder.kind == FolderKind.drafts) {
@@ -2475,6 +2670,8 @@ class _Home extends State<Home> {
     } else if (wide) {
       setState(() {
         selected = mail;
+        stepping = byKey;
+        spot = showing.indexWhere((m) => keyOf(m) == anchor);
         opening = UniqueKey();
       });
     } else {

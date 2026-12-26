@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import 'address_field.dart';
@@ -426,194 +427,199 @@ class ComposeState extends State<Compose> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) leave();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          // En estrecho no cabe entero junto a los botones.
-          title: MediaQuery.sizeOf(context).width < 600
-              ? null
-              : const Text('Redactar'),
-          actions: [
-            if (MediaQuery.sizeOf(context).width < 600)
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, control: true): send,
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            // En estrecho no cabe entero junto a los botones.
+            title: MediaQuery.sizeOf(context).width < 600
+                ? null
+                : const Text('Redactar'),
+            actions: [
+              if (MediaQuery.sizeOf(context).width < 600)
+                IconButton(
+                  onPressed: sending || picking ? null : attach,
+                  tooltip: 'Adjuntar archivos',
+                  icon: const Icon(Icons.attach_file),
+                )
+              else
+                TextButton.icon(
+                  onPressed: sending || picking ? null : attach,
+                  icon: const Icon(Icons.attach_file, size: 20),
+                  label: const Text('Adjuntar'),
+                ),
               IconButton(
-                onPressed: sending || picking ? null : attach,
-                tooltip: 'Adjuntar archivos',
-                icon: const Icon(Icons.attach_file),
-              )
-            else
-              TextButton.icon(
-                onPressed: sending || picking ? null : attach,
-                icon: const Icon(Icons.attach_file, size: 20),
-                label: const Text('Adjuntar'),
+                onPressed: sending || picking ? null : () => send(later: true),
+                tooltip: 'Programar envío',
+                icon: const Icon(Icons.schedule_send_outlined),
               ),
-            IconButton(
-              onPressed: sending || picking ? null : () => send(later: true),
-              tooltip: 'Programar envío',
-              icon: const Icon(Icons.schedule_send_outlined),
-            ),
-            const SizedBox(width: 6),
-            FilledButton.icon(
-              onPressed: sending ? null : send,
-              icon: const Icon(Icons.send_outlined, size: 18),
-              label: Text(a.demo ? 'Simular' : 'Enviar'),
-            ),
-            const SizedBox(width: 12),
-          ],
-        ),
-        // Siempre ocupa lo mismo: al guardarse solo no se mueve nada.
-        bottomNavigationBar: SafeArea(
-          child: SizedBox(
-            height: 48,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 780),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          saving
-                              ? 'Guardando…'
-                              : problem != null
-                              ? 'Sin guardar · $problem'
-                              : savedAt != null
-                              ? 'Guardado en Borradores a las ${clock(savedAt!)}'
-                              : '',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: !saving && problem != null
-                                ? c.error
-                                : c.onSurfaceVariant,
+              const SizedBox(width: 6),
+              FilledButton.icon(
+                onPressed: sending ? null : send,
+                icon: const Icon(Icons.send_outlined, size: 18),
+                label: Text(a.demo ? 'Simular' : 'Enviar'),
+              ),
+              const SizedBox(width: 12),
+            ],
+          ),
+          // Siempre ocupa lo mismo: al guardarse solo no se mueve nada.
+          bottomNavigationBar: SafeArea(
+            child: SizedBox(
+              height: 48,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 780),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            saving
+                                ? 'Guardando…'
+                                : problem != null
+                                ? 'Sin guardar · $problem'
+                                : savedAt != null
+                                ? 'Guardado en Borradores a las ${clock(savedAt!)}'
+                                : '',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: !saving && problem != null
+                                  ? c.error
+                                  : c.onSurfaceVariant,
+                            ),
                           ),
                         ),
-                      ),
-                      TextButton.icon(
-                        onPressed: sending ? null : discard,
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        label: const Text('Descartar'),
-                      ),
-                    ],
+                        TextButton.icon(
+                          onPressed: sending ? null : discard,
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          label: const Text('Descartar'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        body: SafeArea(
-          child: AbsorbPointer(
-            absorbing: leaving,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 780),
-                child: ListView(
-                  padding: const EdgeInsets.all(18),
-                  children: [
-                    SizedBox(
-                      height: 4,
-                      child: sending || leaving
-                          ? const LinearProgressIndicator()
-                          : null,
-                    ),
-                    if (widget.draft?.$1.formatted ?? false)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Text(
-                          'Este borrador tenía formato y aquí sigue como texto sencillo. Si lo cambias, el original irá a la papelera.',
-                          style: TextStyle(color: c.onSurfaceVariant),
+          body: SafeArea(
+            child: AbsorbPointer(
+              absorbing: leaving,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 780),
+                  child: ListView(
+                    padding: const EdgeInsets.all(18),
+                    children: [
+                      SizedBox(
+                        height: 4,
+                        child: sending || leaving
+                            ? const LinearProgressIndicator()
+                            : null,
+                      ),
+                      if (widget.draft?.$1.formatted ?? false)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Text(
+                            'Este borrador tenía formato y aquí sigue como texto sencillo. Si lo cambias, el original irá a la papelera.',
+                            style: TextStyle(color: c.onSurfaceVariant),
+                          ),
                         ),
-                      ),
-                    if (widget.accounts.length == 1)
-                      Text(
-                        'De  ·  ${a.email}',
-                        style: TextStyle(color: c.onSurfaceVariant),
-                      )
-                    else
-                      DropdownButtonFormField<Account>(
-                        initialValue: a,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'De'),
-                        items: [
-                          for (final x in widget.accounts)
-                            DropdownMenuItem(
-                              value: x,
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      x.email,
-                                      overflow: TextOverflow.ellipsis,
+                      if (widget.accounts.length == 1)
+                        Text(
+                          'De  ·  ${a.email}',
+                          style: TextStyle(color: c.onSurfaceVariant),
+                        )
+                      else
+                        DropdownButtonFormField<Account>(
+                          initialValue: a,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'De'),
+                          items: [
+                            for (final x in widget.accounts)
+                              DropdownMenuItem(
+                                value: x,
+                                child: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        x.email,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  AccountTag(x),
-                                ],
-                              ),
-                            ),
-                        ],
-                        onChanged: sending
-                            ? null
-                            : (x) => setState(() {
-                                a = x!;
-                                recent = recentFor(a);
-                              }),
-                      ),
-                    const SizedBox(height: 16),
-                    addressField(
-                      'Para',
-                      to,
-                      action: copies
-                          ? null
-                          : TextButton(
-                              onPressed: sending
-                                  ? null
-                                  : () => setState(() => copies = true),
-                              child: const Text('CC y CCO'),
-                            ),
-                    ),
-                    if (copies) ...[
-                      const SizedBox(height: 12),
-                      addressField('CC', cc),
-                      const SizedBox(height: 12),
-                      addressField('CCO (los demás no la ven)', bcc),
-                    ],
-                    const SizedBox(height: 12),
-                    TextField(
-                      enabled: !sending,
-                      controller: subject,
-                      decoration: const InputDecoration(labelText: 'Asunto'),
-                    ),
-                    const SizedBox(height: 12),
-                    if (files.isNotEmpty) ...[
-                      AttachmentCards(
-                        files,
-                        action: (f) => IconButton(
-                          onPressed: sending
-                              ? null
-                              : () => setState(
-                                  () => files = [
-                                    for (final x in files)
-                                      if (!identical(x, f)) x,
+                                    const SizedBox(width: 8),
+                                    AccountTag(x),
                                   ],
                                 ),
-                          tooltip: 'Quitar',
-                          icon: const Icon(Icons.close),
+                              ),
+                          ],
+                          onChanged: sending
+                              ? null
+                              : (x) => setState(() {
+                                  a = x!;
+                                  recent = recentFor(a);
+                                }),
+                        ),
+                      const SizedBox(height: 16),
+                      addressField(
+                        'Para',
+                        to,
+                        action: copies
+                            ? null
+                            : TextButton(
+                                onPressed: sending
+                                    ? null
+                                    : () => setState(() => copies = true),
+                                child: const Text('CC y CCO'),
+                              ),
+                      ),
+                      if (copies) ...[
+                        const SizedBox(height: 12),
+                        addressField('CC', cc),
+                        const SizedBox(height: 12),
+                        addressField('CCO (los demás no la ven)', bcc),
+                      ],
+                      const SizedBox(height: 12),
+                      TextField(
+                        enabled: !sending,
+                        controller: subject,
+                        decoration: const InputDecoration(labelText: 'Asunto'),
+                      ),
+                      const SizedBox(height: 12),
+                      if (files.isNotEmpty) ...[
+                        AttachmentCards(
+                          files,
+                          action: (f) => IconButton(
+                            onPressed: sending
+                                ? null
+                                : () => setState(
+                                    () => files = [
+                                      for (final x in files)
+                                        if (!identical(x, f)) x,
+                                    ],
+                                  ),
+                            tooltip: 'Quitar',
+                            icon: const Icon(Icons.close),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      TextField(
+                        controller: body,
+                        enabled: !sending,
+                        minLines: 9,
+                        maxLines: null,
+                        decoration: const InputDecoration(
+                          hintText: 'Escribe tu mensaje…',
                         ),
                       ),
-                      const SizedBox(height: 14),
                     ],
-                    TextField(
-                      controller: body,
-                      enabled: !sending,
-                      minLines: 9,
-                      maxLines: null,
-                      decoration: const InputDecoration(
-                        hintText: 'Escribe tu mensaje…',
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
