@@ -68,6 +68,16 @@ En un equipo propio:
 - Si cambias la contraseña en EducaMadrid, Buzón avisará de que el servidor la rechaza: cierra la sesión y vuelve a entrar con la nueva.
 - Quien use tu sesión del ordenador con el almacén abierto puede leer tu correo.
 
+## Avisos
+
+En un equipo propio, Buzón avisa del correo nuevo con las notificaciones del sistema: quién escribe, el asunto y, con varias cuentas, a cuál llega. Al pulsar el aviso se abre el mensaje. Si Buzón está delante no avisa, porque el mensaje ya aparece en la lista, y al volver a la aplicación se retiran los que hubiera. En un equipo compartido no hay avisos: enseñarían a otros quién te escribe.
+
+- **Linux:** en cuanto llega, con un margen de unos 20 segundos, mientras Buzón esté abierto o en segundo plano.
+- **Android:** también con Buzón cerrado. Mira el correo cada 15 minutos, solo con red y sin batería baja, y Android puede retrasarlo con el móvil en reposo. La primera vez pregunta si se quieren avisos. Con la pantalla bloqueada, que se vea quién escribe o solo «Correo nuevo» lo decide el ajuste del móvil sobre contenido privado.
+- **Windows:** todavía no hay.
+
+Se apagan en el menú de la cuenta, **Avisos**. Si EducaMadrid rechaza la contraseña guardada, Android deja de mirar y lo dice, para no bloquear la cuenta, hasta que se abra Buzón.
+
 ## Borradores
 
 Lo que escribes se guarda solo en la carpeta Borradores de tu cuenta, en el servidor. Por eso puedes seguirlo en otro ordenador, en el móvil o en la web, y en un equipo compartido no queda nada.

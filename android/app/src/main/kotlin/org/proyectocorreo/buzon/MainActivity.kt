@@ -1,8 +1,11 @@
 package org.proyectocorreo.buzon
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -12,14 +15,16 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import kotlin.concurrent.thread
 
-// Abrir y guardar adjuntos, y abrir enlaces. En Android los adjuntos no se abren con
-// rutas, sino dando permiso para cada archivo. Lo llaman lib/attachments.dart y
-// lib/message.dart.
+// Abrir y guardar adjuntos, abrir enlaces y los avisos. En Android los adjuntos no se abren con
+// rutas, sino dando permiso para cada archivo. Lo llaman lib/attachments.dart,
+// lib/message.dart y lib/notices.dart.
 class MainActivity : FlutterActivity() {
     private class Saving(val data: ByteArray, val result: MethodChannel.Result)
 
     // Lo que se está guardando, mientras se elige el sitio.
     private var saving: Saving? = null
+    // Quien espera a que se conteste si se quieren avisos.
+    private var asking: MethodChannel.Result? = null
     private val copies get() = File(cacheDir, "adjuntos")
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -50,6 +55,54 @@ class MainActivity : FlutterActivity() {
                     result.error("adjunto", null, null)
                 }
             }
+        val show = Notices(applicationContext)
+        notices = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "buzon/avisos").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "permiso" -> if (call.arguments == true) ask(show, result) else result.success(show.allowed)
+                    "pulsado" -> result.success(opened(intent))
+                    else -> if (!show.handle(call, result)) result.notImplemented()
+                }
+            }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        notices = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    // El mensaje del aviso que se ha pulsado. Solo una vez.
+    private fun opened(intent: Intent?): String? {
+        val id = intent?.getStringExtra(Notices.OPENED)
+        intent?.removeExtra(Notices.OPENED)
+        return id
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        opened(intent)?.let { notices?.invokeMethod("abrir", it) }
+    }
+
+    // Desde Android 13 hay que pedir permiso para avisar.
+    private fun ask(show: Notices, result: MethodChannel.Result) {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(show.allowed)
+            return
+        }
+        asking?.success(false)
+        asking = result
+        requestPermissions(arrayOf(permission), NOTICES)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != NOTICES) return
+        asking?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        asking = null
     }
 
     private fun type(name: String) =
@@ -115,7 +168,12 @@ class MainActivity : FlutterActivity() {
         contentResolver.openOutputStream(uri, "wt")!!.use { it.write(data) }
     }.isSuccess
 
-    private companion object {
-        const val SAVE = 1
+    companion object {
+        private const val SAVE = 1
+        private const val NOTICES = 2
+
+        // Con la aplicación en marcha, por aquí se le pide que mire el correo.
+        var notices: MethodChannel? = null
+            private set
     }
 }

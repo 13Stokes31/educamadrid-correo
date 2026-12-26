@@ -78,11 +78,14 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Motor nuevo (26-12-2026, Linux, sin pasar por la pantalla).** Con la cuenta del autor: las ocho carpetas coinciden con lo que ve otro programa, leer, marcar, archivar y devolver llegan al servidor, y un mensaje enviado aparece solo a los 13 segundos. La misma sesión aguanta 14 minutos abierta sin un corte.
 - [ ] **Copia local.** En un equipo propio, abre unos mensajes, sal de Buzón, quita la red y ábrelo: salen la lista y esos mensajes. Al volver la red se actualiza solo.
 - [ ] **Correo nuevo.** Con Buzón abierto, escríbete desde otra cuenta: aparece en menos de medio minuto sin pulsar nada.
+- [ ] **Avisos en Linux.** En un equipo propio, cierra la ventana y escríbete desde otra cuenta: sale el aviso y, al pulsarlo, vuelve la ventana, delante de las demás, con ese mensaje.
+- [ ] **Avisos en el móvil.** Acepta los avisos, cierra Buzón y escríbete: llega en 15 minutos o algo más. Comprueba al día siguiente que siguen llegando: algunos móviles frenan las aplicaciones en segundo plano.
 - [ ] Deja Buzón abierto una mañana: no pide la contraseña ni dice «Demasiadas conexiones seguidas».
 
 ## En el móvil Android
 
 - [x] **Borradores (emulador, 26-12-2026).** En la demo: seguir uno, que se guarde solo, volver atrás y descartar. Con el servidor falso: se guarda al salir con el botón de inicio, al volver sigue escrito y no se repite.
+- [x] **Avisos (emulador y pantalla virtual, servidor falso, 26-12-2026).** Android: pregunta la primera vez, avisa en segundo plano y cerrado, no repite, abre el mensaje, respeta el ajuste de la pantalla bloqueada y para si se rechaza la contraseña. Linux: no avisa con la ventana delante, avisa escondida y al pulsar abre el mensaje.
 - [x] **Motor nuevo (emulador, servidor falso, 26-12-2026).** Aparece el correo nuevo sin pedirlo, reabre sin red con lo último, relee un mensaje sin red, lo marcado sin red llega después al servidor, y al cerrar la sesión no queda ninguna copia.
 - [x] **Motor nuevo (emulador, cuenta del autor, 26-12-2026).** Entra, lee, reabre en modo avión con lo último, se pone al día al volver la red y no deja copia al cerrar la sesión.
 - [x] **Formato (emulador, demo, 26-12-2026; repetido con el arreglo de tablas).** El mensaje se ve igual que en Linux y su enlace, tras preguntar, se abre en el navegador.

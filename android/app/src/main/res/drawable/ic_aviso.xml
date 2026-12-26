@@ -1,0 +1,7 @@
+<!-- Un sobre de un solo color, como pide Android para la barra de estado. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#ffffffff"
+        android:pathData="M4,5h16a2,2 0 0 1 2,2v0.6l-10,5.9l-10,-5.9v-0.6a2,2 0 0 1 2,-2z M2,9.9l9.5,5.6a1,1 0 0 0 1,0l9.5,-5.6v7.1a2,2 0 0 1 -2,2h-16a2,2 0 0 1 -2,-2z" />
+</vector>

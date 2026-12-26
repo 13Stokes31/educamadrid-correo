@@ -368,7 +368,10 @@ class Account {
   void rest(bool resting) => _engine?.rest(resting: resting).ignore();
 
   // Corta las conexiones y borra la copia de este equipo.
-  Future<void> close() async {
+  Future<void> close() => _end(erase: true);
+  // Corta las conexiones, pero la cuenta sigue guardada.
+  Future<void> leave() => _end(erase: false);
+  Future<void> _end({required bool erase}) async {
     _news?.cancel().ignore();
     // Si todavía se estaba abriendo, se espera: si no, la copia quedaría ahí.
     final engine = await _opening?.then<rust.Engine?>(
@@ -376,7 +379,7 @@ class Account {
       onError: (_) => null,
     );
     _engine = null;
-    await engine?.close(erase: true);
+    await engine?.close(erase: erase);
   }
 
   // Solo Entrada es segura hasta que el servidor dice qué carpetas hay.
@@ -392,6 +395,37 @@ class Account {
   Folder? folderFor(FolderKind kind) =>
       folders.where((f) => f.kind == kind).firstOrNull;
   Folder? get sentFolder => folderFor(FolderKind.sent);
+  Folder get inbox => folderFor(FolderKind.inbox) ?? inboxFolder;
+
+  // Lo más nuevo de Entrada que ya se conocía. El servidor numera los mensajes según
+  // llegan, y si cambia `validity` ha empezado a contar de nuevo.
+  ({int? validity, int uid})? _top;
+  // Da por conocido lo que ya está descargado.
+  void known() {
+    if (mail[inbox.path] case final all? when all.isNotEmpty) arrived();
+  }
+
+  // Lo que ha llegado a Entrada desde la última vez y sigue sin leer.
+  List<Note> arrived() {
+    final all = mail[inbox.path] ?? const <Note>[], before = _top;
+    final last = all.fold(0, (top, n) => n.uid > top ? n.uid : top);
+    final validity = all.firstOrNull?.validity;
+    final same =
+        before != null &&
+        (before.validity == null ||
+            validity == null ||
+            before.validity == validity);
+    _top = (
+      validity: validity ?? before?.validity,
+      uid: same && before.uid > last ? before.uid : last,
+    );
+    return [
+      if (same)
+        for (final n in all)
+          if (n.uid > before.uid && !n.seen) n,
+    ];
+  }
+
   List<Note> get outbox => notes(sentFolder);
 
   // Lo último descargado, sin esperar a la red.

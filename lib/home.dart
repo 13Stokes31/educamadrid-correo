@@ -14,6 +14,7 @@ import 'contacts.dart';
 import 'idle.dart';
 import 'login.dart';
 import 'message.dart';
+import 'notices.dart';
 import 'scheduled.dart';
 import 'service.dart';
 import 'stamp.dart';
@@ -34,6 +35,8 @@ class Home extends StatefulWidget {
 class _Home extends State<Home> {
   // Ancho del lateral.
   static const side = 188.0;
+  // Desde este ancho, el mensaje cabe al lado de la lista.
+  static const _wide = 970.0;
   late final accounts = [...widget.accounts];
   bool get several => accounts.length > 1;
   bool get demo => accounts.first.demo;
@@ -68,6 +71,9 @@ class _Home extends State<Home> {
   // Lo que se esté escribiendo.
   final writing = GlobalKey<ComposeState>();
   bool resuming = false, asking = false;
+  // Avisos de correo nuevo. Es nulo si aquí no los hay.
+  bool? notices;
+  static const noticesKey = 'buzon.notices.v1';
   static const store = FlutterSecureStorage();
   // Do not mix older merged address books with full snapshots.
   String bookKey(Account a) => 'buzon.web.v2.${a.user}';
@@ -134,6 +140,7 @@ class _Home extends State<Home> {
         // En segundo plano el móvil puede haber parado la cuenta.
         idle.check();
         if (!mounted) return;
+        clearNotices();
         for (final a in accounts) {
           a.rest(false);
         }
@@ -169,6 +176,128 @@ class _Home extends State<Home> {
     for (final (i, a) in accounts.indexed) {
       prepare(a, i);
     }
+    onNotices((open: openNotice, check: checkInboxes));
+    startNotices();
+    openedNotice().then((id) {
+      if (id != null && mounted) openNotice(id);
+    });
+  }
+
+  // Solo se avisa en un equipo propio: en uno compartido, el aviso enseñaría a otros quién
+  // escribe. La primera vez, Android pregunta si se quieren.
+  Future<void> startNotices() async {
+    if (!accounts.any((a) => a.remembered)) return;
+    try {
+      final saved = await store.read(key: noticesKey);
+      final allowed = await allowNotices(ask: saved == null);
+      if (allowed == null || !mounted) return;
+      if (saved == null) {
+        await store.write(key: noticesKey, value: allowed ? 'on' : 'off');
+      }
+      if (!mounted) return;
+      setState(() => notices = allowed && saved != 'off');
+      await watchMail(notices!);
+    } catch (_) {
+      // Sin el almacén seguro no hay cuentas que mantener.
+    }
+  }
+
+  // Al dejar de mantener cuentas ya no hay de qué avisar.
+  Future<void> stopNotices() async {
+    clearNotices();
+    if (notices == null || accounts.any((a) => a.remembered)) return;
+    notices = null;
+    await watchMail(false);
+    await store.delete(key: noticesKey);
+  }
+
+  Future<void> noticeSettings() async {
+    final on = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Avisos'),
+        children: [
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            title: const Text('Avisar del correo nuevo'),
+            subtitle: Text(
+              Platform.isAndroid
+                  ? 'Mira el correo cada 15 minutos, también con Buzón cerrado. Con el móvil en reposo o con poca batería puede tardar más.'
+                  : 'Al momento, mientras Buzón esté abierto o en segundo plano.',
+            ),
+            value: notices!,
+            onChanged: (v) => Navigator.pop(ctx, v),
+          ),
+        ],
+      ),
+    );
+    if (on == null || !mounted) return;
+    if (on && await allowNotices(ask: true) != true) {
+      if (mounted) {
+        toast(
+          context,
+          'El sistema no deja avisar a Buzón. Permítelo en los ajustes de notificaciones.',
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => notices = on);
+    await watchMail(on);
+    try {
+      await store.write(key: noticesKey, value: on ? 'on' : 'off');
+    } catch (_) {
+      if (mounted) {
+        toast(context, 'El ajuste solo se aplicará durante esta sesión.');
+      }
+    }
+  }
+
+  // Con Buzón delante no hace falta avisar: el mensaje aparece en la lista.
+  Future<void> announce(Account a) async {
+    final fresh = a.arrived();
+    if (fresh.isEmpty || notices != true || !a.remembered) return;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      return;
+    }
+    await showNotices(noticesFor(a, fresh, named: several));
+  }
+
+  // Android lo pide cada cierto tiempo mientras Buzón está en segundo plano.
+  Future<void> checkInboxes() async {
+    for (final a in [...accounts]) {
+      if (!a.remembered || a.denied) continue;
+      try {
+        await a.refresh(a.inbox, asked: false);
+        if (mounted && accounts.contains(a)) await announce(a);
+      } catch (e) {
+        // Con la contraseña rechazada no se insiste: podría bloquear la cuenta.
+        a.denied = failure(e).contains(deniedText);
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  // Al pulsar un aviso se abre su mensaje. Si se está escribiendo, solo se vuelve a Buzón.
+  Future<void> openNotice(String id) async {
+    clearNotices();
+    final [user, uid] = id.split('/');
+    final a = accounts.where((a) => a.user == user).firstOrNull;
+    if (a == null || writing.currentState != null) return;
+    if (!a.mail.containsKey(a.inbox.path)) {
+      // Recién abierto, todavía no se ha leído ni la copia.
+      try {
+        await a.openCopy();
+      } catch (_) {
+        return;
+      }
+    }
+    if (!mounted) return;
+    Navigator.popUntil(context, (route) => route.isFirst);
+    change(a, a.inbox);
+    final n = a.notes(a.inbox).where((n) => '${n.uid}' == uid).firstOrNull;
+    if (n == null) return;
+    pick((a: a, n: n), wide: MediaQuery.sizeOf(context).width >= _wide);
   }
 
   // Borra las copias abiertas y termina lo que se estuviera moviendo.
@@ -247,6 +376,7 @@ class _Home extends State<Home> {
         Person('María García', 'maria@example.org', 'Libreta', ['ESO1B']),
       ];
     } else {
+      a.known();
       a.loaded = loadBook(a);
       // Las cuentas guardadas llegan sin haberse conectado todavía.
       a.mail.isEmpty ? reopen(a) : loadRest(a, asked: true);
@@ -260,6 +390,7 @@ class _Home extends State<Home> {
     setState(() => loading[(a, inboxFolder.path)] = true);
     try {
       await a.openCopy();
+      a.known();
     } catch (_) {
       // Sin copia se empieza de cero.
     }
@@ -275,6 +406,7 @@ class _Home extends State<Home> {
         final f = a.folders.where((f) => f.path == news.folder).firstOrNull;
         // Las que no se han abierto se leerán al abrirlas.
         if (f != null && a.mail.containsKey(f.path)) await a.reload(f);
+        if (f?.kind == FolderKind.inbox && mounted) announce(a).ignore();
       case NewsKind.folders:
         await a.readFolders();
       case NewsKind.denied:
@@ -475,6 +607,7 @@ class _Home extends State<Home> {
     }
     if (!mounted) return;
     setState(() {});
+    (mine ? startNotices() : stopNotices()).ignore();
     toast(context, switch ((mine, done)) {
       (true, true) => 'Este equipo mantendrá la sesión.',
       (false, true) => 'Este equipo ya no guarda nada de Buzón.',
@@ -515,6 +648,7 @@ class _Home extends State<Home> {
         if (mounted) setState(() {});
       }
       await a.refresh(f, asked: !quiet);
+      if (f.path == a.inbox.path && mounted) announce(a).ignore();
       if (errors.remove(box) != null) back.value++;
       a.denied = false;
     } catch (e) {
@@ -1022,6 +1156,7 @@ class _Home extends State<Home> {
     if (!a.demo) {
       // Lo que aún se estuviera trayendo ya no se guarda.
       a.remembered = false;
+      stopNotices().ignore();
       Future.wait([
         // Sus correos se van de este equipo aunque falle el almacén. Antes tiene que
         // llegar al servidor lo que se estuviera moviendo.
@@ -1131,6 +1266,8 @@ class _Home extends State<Home> {
           PopupMenuItem(value: addAccount, child: const Text('Añadir cuenta')),
         if (!demo && !alwaysShared)
           PopupMenuItem(value: device, child: const Text('Este equipo')),
+        if (notices != null)
+          PopupMenuItem(value: noticeSettings, child: const Text('Avisos')),
         if (!several)
           PopupMenuItem(
             value: () => logout(a),
@@ -1370,46 +1507,50 @@ class _Home extends State<Home> {
               if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
             ],
           ),
-          onTap: () {
-            if (n.folder.kind == FolderKind.drafts) {
-              resume(a, n);
-            } else if (wide) {
-              setState(() {
-                selected = mail;
-                opening = UniqueKey();
-              });
-            } else {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => Opened(
-                    read: () => open(a, n),
-                    back: back,
-                    builder: (body) => Scaffold(
-                      appBar: AppBar(
-                        actions: actions(
-                          a,
-                          n,
-                          body,
-                          () => Navigator.pop(context),
-                          compact: true,
-                        ),
-                      ),
-                      body: SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                          child: reader(mail, body),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
-          },
+          onTap: () => pick(mail, wide: wide),
         ),
       ),
     );
+  }
+
+  // Abre un mensaje: al lado de la lista si cabe y, si no, en su propia pantalla.
+  void pick(Mail mail, {required bool wide}) {
+    final (:a, :n) = mail;
+    if (n.folder.kind == FolderKind.drafts) {
+      resume(a, n);
+    } else if (wide) {
+      setState(() {
+        selected = mail;
+        opening = UniqueKey();
+      });
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => Opened(
+            read: () => open(a, n),
+            back: back,
+            builder: (body) => Scaffold(
+              appBar: AppBar(
+                actions: actions(
+                  a,
+                  n,
+                  body,
+                  () => Navigator.pop(context),
+                  compact: true,
+                ),
+              ),
+              body: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: reader(mail, body),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   // Con `close`, los botones van dentro de la ficha; en el móvil, en la barra.
@@ -1730,7 +1871,7 @@ class _Home extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final desktop = width >= 760, wide = width >= 970;
+    final desktop = width >= 760, wide = width >= _wide;
     final c = Theme.of(context).colorScheme;
     // En el móvil, Entrada y Enviados juntan todas las cuentas.
     final all = several ? null : accounts.first;

@@ -4,6 +4,7 @@
 //   nuevo <asunto>   llega un mensaje a Entrada
 //   cortar           se queda sin red
 //   volver           recupera la red
+//   clave <texto>    cambia la contraseña que acepta
 //   ver              escribe cuántas entradas ha habido y qué hay en cada carpeta
 // Usuario: cualquiera. Contraseña: `ficticia`.
 use correo_core::api;
@@ -32,6 +33,13 @@ fn main() {
             "nuevo" => drop(fake.change(|s| s.mailbox("INBOX").add(fake::letter(rest), false))),
             "cortar" => fake.state().down = true,
             "volver" => fake.state().down = false,
+            "clave" => {
+                fake.state().password = rest.into();
+                // Hay que volver a entrar.
+                fake.state().down = true;
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                fake.state().down = false;
+            }
             "ver" => {
                 let state = fake.state();
                 print!("entradas={}", state.logins);

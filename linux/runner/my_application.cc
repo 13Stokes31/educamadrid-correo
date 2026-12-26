@@ -8,8 +8,9 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
-  // Con lib/tray.dart.
+  // Con lib/tray.dart y con lib/notices.dart.
   FlMethodChannel* channel;
+  FlMethodChannel* notices;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -64,6 +65,48 @@ static void channel_cb(FlMethodChannel* channel, FlMethodCall* call,
   fl_method_call_respond_success(call, result, nullptr);
 }
 
+// Se ha pulsado un aviso: se enseña la ventana y Dart abre el mensaje.
+static void open_notice_cb(GSimpleAction*, GVariant* id, gpointer data) {
+  MyApplication* self = MY_APPLICATION(data);
+  if (self->notices == nullptr) return;
+  show_window(self, nullptr);
+  g_autoptr(FlValue) value = fl_value_new_string(g_variant_get_string(id, nullptr));
+  fl_method_channel_invoke_method(self->notices, "abrir", value, nullptr,
+                                  nullptr, nullptr);
+}
+
+static void notices_cb(FlMethodChannel*, FlMethodCall* call, gpointer data) {
+  GApplication* application = G_APPLICATION(data);
+  const gchar* name = fl_method_call_get_name(call);
+  FlValue* args = fl_method_call_get_args(call);
+  if (g_strcmp0(name, "permiso") == 0) {
+    g_autoptr(FlValue) result = fl_value_new_bool(TRUE);
+    fl_method_call_respond_success(call, result, nullptr);
+    return;
+  }
+  if (g_strcmp0(name, "avisar") == 0) {
+    const gchar* id = fl_value_get_string(fl_value_lookup_string(args, "id"));
+    g_autoptr(GNotification) notice = g_notification_new(
+        fl_value_get_string(fl_value_lookup_string(args, "title")));
+    g_notification_set_body(
+        notice, fl_value_get_string(fl_value_lookup_string(args, "body")));
+    g_autoptr(GIcon) icon = g_themed_icon_new("mail-unread");
+    g_notification_set_icon(notice, icon);
+    g_notification_set_category(notice, "email.arrived");
+    g_notification_set_default_action_and_target(notice, "app.abrir", "s", id);
+    g_application_send_notification(application, id, notice);
+  } else if (g_strcmp0(name, "quitar") == 0) {
+    for (size_t i = 0; i < fl_value_get_length(args); i++) {
+      g_application_withdraw_notification(
+          application, fl_value_get_string(fl_value_get_list_value(args, i)));
+    }
+  } else {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  fl_method_call_respond_success(call, nullptr, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -116,6 +159,13 @@ static void my_application_activate(GApplication* application) {
       FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->channel, channel_cb, self,
                                             nullptr);
+  self->notices = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "buzon/avisos",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->notices, notices_cb, self,
+                                            nullptr);
+  const GActionEntry open_notice = {"abrir", open_notice_cb, "s"};
+  g_action_map_add_action_entries(G_ACTION_MAP(self), &open_notice, 1, self);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -165,6 +215,7 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->channel);
+  g_clear_object(&self->notices);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -185,6 +236,8 @@ MyApplication* my_application_new() {
   // corresponding .desktop file. This ensures better integration by allowing
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
+  // El nombre que llevan los avisos.
+  g_set_application_name("Buzón");
 
   // Una sola a la vez: abrirla de nuevo enseña la que estaba en segundo plano.
   return MY_APPLICATION(g_object_new(my_application_get_type(),

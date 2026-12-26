@@ -15,7 +15,7 @@ const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
 class _Fake extends FakeAccount {
   _Fake() : super('ficticio', '');
   final asked = <String>[];
-  Folder inbox = inboxFolder;
+  Folder entry = inboxFolder;
   bool rejects = false;
   int logins = 0;
   Completer<void>? wait;
@@ -27,7 +27,7 @@ class _Fake extends FakeAccount {
   @override
   Future<void> loadFolders({bool asked = false}) async {
     _login();
-    folders = [inbox, _sent, _trash];
+    folders = [entry, _sent, _trash];
   }
 
   @override
@@ -94,7 +94,7 @@ void main() {
   ) async {
     _size(t, 1250);
     final a = _Fake()
-      ..inbox = const Folder(
+      ..entry = const Folder(
         path: 'INBOX',
         name: 'INBOX',
         kind: FolderKind.inbox,
