@@ -50,9 +50,9 @@ class _Slow extends FakeAccount {
   int asked = 0;
   Completer<void>? wait;
   @override
-  Future<List<Note>> list(Folder f) async {
+  Future<(List<Note>, bool)> list(Folder f, int most) async {
     asked++;
-    final rows = await super.list(f);
+    final rows = await super.list(f, most);
     await wait?.future;
     return rows;
   }
@@ -120,7 +120,7 @@ void main() {
     a.asked = 0;
     a.wait = Completer();
     final refreshing = a.reload(inboxFolder);
-    a.setSeen(n, true);
+    a.setSeen([n], true);
     a.copy['INBOX'] = [_note(1, 'Primero')];
     a.wait!.complete();
     await refreshing;

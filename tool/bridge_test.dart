@@ -68,7 +68,7 @@ Future<void> main() async {
     var over = false;
     engine.news().listen((n) => news.add(n.kind), onDone: () => over = true);
     check((await engine.folders()).length == 5, 'las carpetas');
-    var list = await engine.listing(folder: 'INBOX');
+    var list = await engine.listing(folder: 'INBOX', most: 200);
     check(list.items.first.subject == 'Mensaje 3', 'la lista');
     check(!list.items.first.seen && list.items.last.seen, 'lo leído');
     final uid = list.items.first.uid, validity = list.validity;
@@ -82,7 +82,7 @@ Future<void> main() async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     engine.rest(resting: false);
     await until('el correo nuevo', () async {
-      list = await engine.listing(folder: 'INBOX');
+      list = await engine.listing(folder: 'INBOX', most: 200);
       return list.items.first.subject == 'Recién llegado';
     });
     check(news.contains(NewsKind.mail), 'el aviso de correo nuevo');
@@ -105,7 +105,7 @@ Future<void> main() async {
     await keep('Primera');
     await engine.sync_(folder: 'Borradores', asked: true);
     await keep('Primera y segunda');
-    final drafts = await engine.listing(folder: 'Borradores');
+    final drafts = await engine.listing(folder: 'Borradores', most: 200);
     check(drafts.items.length == 1, 'un solo borrador');
     final draft = await engine.openDraft(
       folder: 'Borradores',
@@ -122,15 +122,48 @@ Future<void> main() async {
       'el borrador, como estaba',
     );
     await engine.dropDraft(id: id);
-    final rest = await engine.listing(folder: 'Borradores');
+    final rest = await engine.listing(folder: 'Borradores', most: 200);
     check(rest.items.isEmpty, 'el borrador, quitado');
+
+    // Un envío se puede deshacer o entregar, y lo enviado se encuentra buscando.
+    Future<void> post(int hold) => engine.post(
+      draft: Draft(
+        to: ['uno@example.org'],
+        cc: [],
+        bcc: ['oculta@example.org'],
+        subject: 'Excursión',
+        body: 'Salimos a las nueve',
+        thread: '',
+        attachments: [],
+      ),
+      id: id,
+      hold: hold,
+    );
+    await post(60);
+    final waiting = await engine.outbox();
+    check(waiting.single.state == SendState.waiting, 'la salida');
+    check((await engine.unpost(id: id)).draft.body.isNotEmpty, 'deshacer');
+    await post(0);
+    final sent = await engine.flush(id: id, asked: false);
+    check(sent.state == SendState.sent && sent.note.isEmpty, 'el envío');
+    check((await engine.outbox()).isEmpty, 'la salida, vacía');
+    final found = await engine.search(folder: 'Enviados', text: 'nueve');
+    check(found.items.single.subject == 'Excursión', 'la búsqueda');
+    await engine.moveMessages(
+      folder: 'Enviados',
+      uids: [found.items.single.uid],
+      validity: found.validity,
+      to: 'Archivo',
+    );
+    final moved = await engine.search(folder: 'Archivo', text: 'nueve');
+    check(moved.items.length == 1, 'lo movido');
 
     // Sin red, después de cerrar: lo descargado sigue ahí.
     await engine.close(erase: false);
     await until('el fin de los avisos', () async => over);
     fake.stdin.writeln('cortar');
     engine = await open();
-    list = await engine.listing(folder: 'INBOX');
+    list = await engine.listing(folder: 'INBOX', most: 200);
     check(list.items.length == 4, 'la lista sin red');
     check((await read()).text.trim() == 'Texto de Mensaje 3', 'releer sin red');
     await fails(
@@ -139,7 +172,7 @@ Future<void> main() async {
     );
     await engine.mark(
       folder: 'INBOX',
-      uid: uid,
+      uids: [uid],
       validity: validity,
       seen: false,
     );

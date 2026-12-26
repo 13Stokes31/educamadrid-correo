@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `who`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `fmt`, `fmt`, `partial_cmp`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `partial_cmp`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Engine>>
 abstract class Engine implements RustOpaqueInterface {
@@ -25,12 +25,16 @@ abstract class Engine implements RustOpaqueInterface {
     required int validity,
   });
 
-  /// Elimina del todo un mensaje. Solo en la papelera.
+  /// Elimina del todo unos mensajes. Solo en la papelera.
   Future<void> erase({
     required String folder,
-    required int uid,
+    required List<int> uids,
     required int validity,
   });
+
+  /// Entrega un mensaje de la salida. `asked`: lo pide quien usa la aplicación. Si no, solo
+  /// sale lo que se puede repetir sin peligro.
+  Future<Sent> flush({required String id, required bool asked});
 
   Future<List<Folder>> folders();
 
@@ -40,19 +44,23 @@ abstract class Engine implements RustOpaqueInterface {
   /// Al revés que `keep`: la copia pasa a la memoria y se borra de este equipo.
   Future<void> lift({required String key});
 
-  Future<Listing> listing({required String folder});
+  /// Los `most` mensajes más nuevos de la copia.
+  Future<Listing> listing({required String folder, required int most});
 
-  /// Marca como leído o no leído. Sin red, el servidor se entera más tarde.
+  /// Marca como leídos o no leídos. Sin red, el servidor se entera más tarde.
   Future<void> mark({
     required String folder,
-    required int uid,
+    required List<int> uids,
     required int validity,
     required bool seen,
   });
 
-  Future<void> moveMessage({
+  /// Descarga más mensajes antiguos de una carpeta.
+  Future<void> more({required String folder});
+
+  Future<void> moveMessages({
     required String folder,
-    required int uid,
+    required List<int> uids,
     required int validity,
     required String to,
   });
@@ -79,6 +87,20 @@ abstract class Engine implements RustOpaqueInterface {
     required int validity,
   });
 
+  Future<List<Outgoing>> outbox();
+
+  /// Deja un mensaje en la bandeja de salida. Durante `hold` segundos se puede deshacer.
+  /// `id` es el de su borrador, que se quita cuando el mensaje sale.
+  Future<void> post({
+    required Draft draft,
+    required String id,
+    required int hold,
+  });
+
+  /// Descarga poco a poco también el contenido, hasta ocupar `mebibytes`. Solo si la copia
+  /// se guarda en este equipo. Con cero se deja de descargar.
+  Future<void> prefetch({required int mebibytes});
+
   Future<Content> read({
     required String folder,
     required int uid,
@@ -96,12 +118,15 @@ abstract class Engine implements RustOpaqueInterface {
     required bool asked,
   });
 
-  /// Dice si la copia ha quedado en Enviados.
-  Future<bool> send({required Draft draft});
+  /// Busca en el servidor, en los mensajes enteros de una carpeta.
+  Future<Listing> search({required String folder, required String text});
 
   Future<void> sync_({required String folder, required bool asked});
 
   Future<void> syncFolders({required bool asked});
+
+  /// Saca un mensaje de la salida para seguir escribiéndolo.
+  Future<OpenDraft> unpost({required String id});
 }
 
 /// Persona de una cabecera.
@@ -242,15 +267,20 @@ class Folder {
 enum FolderKind { inbox, sent, drafts, archive, other, junk, trash }
 
 /// Mensajes de una carpeta, del más nuevo al más antiguo. `validity` cambia si el
-/// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno.
+/// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno. `older`: hay más.
 class Listing {
   final int validity;
   final List<Summary> items;
+  final bool older;
 
-  const Listing({required this.validity, required this.items});
+  const Listing({
+    required this.validity,
+    required this.items,
+    required this.older,
+  });
 
   @override
-  int get hashCode => validity.hashCode ^ items.hashCode;
+  int get hashCode => validity.hashCode ^ items.hashCode ^ older.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -258,7 +288,8 @@ class Listing {
       other is Listing &&
           runtimeType == other.runtimeType &&
           validity == other.validity &&
-          items == other.items;
+          items == other.items &&
+          older == other.older;
 }
 
 /// Archivo de la copia cifrada y su clave: 32 bytes en hexadecimal.
@@ -329,6 +360,42 @@ class OpenDraft {
           formatted == other.formatted;
 }
 
+/// Mensaje de la bandeja de salida. `note` explica por qué sigue ahí.
+class Outgoing {
+  final String id;
+  final List<Address> people;
+  final String subject;
+  final SendState state;
+  final String note;
+
+  const Outgoing({
+    required this.id,
+    required this.people,
+    required this.subject,
+    required this.state,
+    required this.note,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      people.hashCode ^
+      subject.hashCode ^
+      state.hashCode ^
+      note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Outgoing &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          people == other.people &&
+          subject == other.subject &&
+          state == other.state &&
+          note == other.note;
+}
+
 /// Imagen que viaja dentro del mensaje. El HTML la pide como `cid:` y su `id`.
 class Picture {
   final String id;
@@ -346,6 +413,29 @@ class Picture {
           runtimeType == other.runtimeType &&
           id == other.id &&
           data == other.data;
+}
+
+/// Cómo está un mensaje de la bandeja de salida. `Waiting`: saldrá solo cuando se pueda.
+/// `Refused`: no ha salido y hay que hacer algo. `Unsure`: no se sabe si ha salido.
+enum SendState { waiting, sending, refused, unsure, sent }
+
+/// Cómo ha acabado un envío. Si ha salido, `note` está vacío salvo que falte la copia.
+class Sent {
+  final SendState state;
+  final String note;
+
+  const Sent({required this.state, required this.note});
+
+  @override
+  int get hashCode => state.hashCode ^ note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Sent &&
+          runtimeType == other.runtimeType &&
+          state == other.state &&
+          note == other.note;
 }
 
 /// Servidor de correo. Con `certificate` (en PEM) solo se confía en ese: es para las

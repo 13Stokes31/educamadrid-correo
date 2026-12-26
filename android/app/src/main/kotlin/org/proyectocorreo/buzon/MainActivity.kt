@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -47,6 +48,10 @@ class MainActivity : FlutterActivity() {
                         // Para la copia cifrada de los correos. Android no la incluye en
                         // sus copias de seguridad.
                         "carpeta" -> result.success(noBackupFilesDir.path)
+                        // Con datos del móvil no se descarga nada que no se haya pedido.
+                        "datos" -> result.success(
+                            getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered,
+                        )
                         "limpiar" -> result.success(copies.deleteRecursively())
                         else -> result.notImplemented()
                     }

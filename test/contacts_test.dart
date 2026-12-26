@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/main.dart';
+import 'package:buzon/service.dart';
 import 'package:flutter/widgets.dart';
 
 void main() {
@@ -108,7 +109,7 @@ void main() {
       await t.enterText(find.byType(EditableText).at(2), 'Hola');
       await t.tap(find.text('Simular'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Simular').last);
+      await t.pump(Account.hold);
       await t.pumpAndSettle();
       await t.tap(find.text('Enviados').last);
       await t.pumpAndSettle();

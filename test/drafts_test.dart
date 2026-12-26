@@ -98,7 +98,8 @@ void main() {
       // Al enviarlo deja de ser un borrador.
       await _press(t, 'Excursión');
       await _press(t, 'Simular');
-      await _press(t, 'Simular');
+      await t.pump(Account.hold);
+      await t.pumpAndSettle();
       expect(kept(a).length, 1);
       expect(a.outbox.first.title, 'Excursión');
     });
@@ -189,18 +190,17 @@ void main() {
     await _write(t, 'Hola');
     await t.pump(_turn);
     await t.pumpAndSettle();
-    // Un envío que falla no lo toca.
+    // Mientras no sale, no se toca.
     a.down = 'Sin red.';
     await _press(t, 'Enviar');
-    await _press(t, 'Enviar ahora');
-    expect(find.byType(Compose), findsOneWidget);
+    expect(find.byType(Compose), findsNothing);
+    await t.pump(Account.hold);
+    await t.pumpAndSettle();
     expect(a.drafts.length, 1);
     a.down = null;
-    await t.pump(const Duration(seconds: 5));
+    await t.pump(const Duration(minutes: 3));
     await t.pumpAndSettle();
-    await _press(t, 'Enviar');
-    await _press(t, 'Enviar ahora');
-    expect(a.done, ['guardar', 'enviar', 'quitar']);
+    expect(a.done, ['guardar', 'enviar']);
     expect(a.drafts, isEmpty);
   });
   testWidgets('Si no se puede guardar, volver atrás pregunta', (t) async {

@@ -18,7 +18,24 @@ class FakeAccount extends Account {
   Future<void> sync(Folder f, {required bool asked}) async =>
       copy[f.path] = await fetch(f);
   @override
-  Future<List<Note>> list(Folder f) async => [...?copy[f.path]];
+  Future<(List<Note>, bool)> list(Folder f, int most) async {
+    final all = copy[f.path] ?? const <Note>[];
+    return (
+      [...all.take(most)],
+      all.length > most || (undone[f.path]?.isNotEmpty ?? false),
+    );
+  }
+
+  // Lo más antiguo de cada carpeta, que aún no se ha descargado.
+  final undone = <String, List<Note>>{};
+  @override
+  Future<void> fetchOlder(Folder f) async {
+    if (down != null) throw down!;
+    final some = [...?undone[f.path]?.take(100)];
+    undone[f.path]?.removeRange(0, some.length);
+    copy[f.path] = [...?copy[f.path], ...some];
+  }
+
   @override
   Future<void> loadFolders({bool asked = false}) async {}
   @override
@@ -53,14 +70,55 @@ class FakeAccount extends Account {
   }
 
   @override
-  Future<void> moveOnServer(Note n, Folder to) async =>
-      done.add('mover ${n.uid} a ${to.path}');
+  Future<void> moveOnServer(List<Note> all, Folder to) async =>
+      done.add('mover ${all.map((n) => n.uid).join(',')} a ${to.path}');
   @override
-  Future<bool> send(Draft d) async {
-    if (down != null) throw down!;
-    done.add('enviar');
-    return true;
+  Future<void> markOnServer(List<Note> all, bool seen) async =>
+      done.add('marcar ${all.map((n) => n.uid).join(',')} $seen');
+  // La bandeja de salida, con lo que se dirá al entregar cada mensaje. Sin nada, sale.
+  final out = <String, Outgoing>{}, posted = <String, Draft>{};
+  Sent? answer;
+  @override
+  Future<void> post(Draft d, String id) async {
+    posted[id] = d;
+    hold(id, SendState.waiting, '');
   }
+
+  void hold(String id, SendState state, String note) => out[id] = Outgoing(
+    id: id,
+    people: const [],
+    subject: posted[id]!.subject,
+    state: state,
+    note: note,
+  );
+  @override
+  Future<void> readOutbox() async => waiting = [...out.values];
+  @override
+  Future<OpenDraft> unpost(String id) async {
+    out.remove(id);
+    return OpenDraft(id: id, draft: posted.remove(id)!, formatted: false);
+  }
+
+  @override
+  Future<Sent> flush(String id, {required bool asked}) async {
+    final end =
+        answer ??
+        Sent(
+          state: down == null ? SendState.sent : SendState.waiting,
+          note: down ?? '',
+        );
+    if (end.state != SendState.sent) {
+      hold(id, end.state, end.note);
+      return end;
+    }
+    done.add('enviar');
+    out.remove(id);
+    drafts.remove(id);
+    sent(posted.remove(id)!);
+    return end;
+  }
+
+  void sent(Draft d) {}
 
   @override
   Future<void> close() async => closed = true;

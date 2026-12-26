@@ -16,6 +16,7 @@ import 'idle.dart';
 import 'login.dart';
 import 'message.dart';
 import 'notices.dart';
+import 'outbox.dart';
 import 'scheduled.dart';
 import 'service.dart';
 import 'stamp.dart';
@@ -68,11 +69,18 @@ class _Home extends State<Home> {
   // Último mensaje movido, mientras se pueda deshacer.
   ({Account a, Note note, Folder to})? moving;
   Timer? undoTimer;
-  // Movimientos enviados al servidor: al cerrar se espera a que terminen.
+  // Último mensaje enviado, mientras se pueda deshacer.
+  ({Account a, String id})? leaving;
+  Timer? sendTimer;
+  // Los que se están entregando.
+  final delivering = <String>{};
+  // Movimientos y envíos que se están haciendo: al cerrar se espera a que terminen.
   Future<void> working = Future.value();
   // Lo que se esté escribiendo.
   final writing = GlobalKey<ComposeState>();
   bool resuming = false, asking = false;
+  // Se están trayendo mensajes anteriores, y si la última vez no se pudo.
+  bool earlying = false, stuck = false;
   // Avisos de correo nuevo. Es nulo si aquí no los hay.
   bool? notices;
   static const noticesKey = 'buzon.notices.v1';
@@ -153,6 +161,7 @@ class _Home extends State<Home> {
       // ocurre al minimizar, solo se usa lo de abajo.
       onPause: () {
         commitMove();
+        commitSend();
         keepWriting();
         for (final a in accounts) {
           a.rest(true);
@@ -337,6 +346,7 @@ class _Home extends State<Home> {
   Future<void> settle() {
     attachmentFiles.clear();
     commitMove();
+    commitSend();
     return working.timeout(const Duration(seconds: 10), onTimeout: () {});
   }
 
@@ -357,21 +367,45 @@ class _Home extends State<Home> {
     working = Future.wait([working, tell()]).then((_) {});
   }
 
-  // Antes de cerrar la aplicación, guarda lo que se esté escribiendo. Si no puede, pregunta.
+  // Antes de cerrar la aplicación, guarda lo que se esté escribiendo y entrega lo enviado. Si
+  // no puede, pregunta.
   Future<bool> mayClose() async {
     if (asking) return false;
     final error = await writing.currentState?.save();
-    if (error == null || !mounted) return true;
+    if (error != null &&
+        !await closing(
+          'No se ha podido guardar el borrador',
+          '$error\n\nSi cierras Buzón, se perderá lo que no se haya guardado.',
+          'Seguir escribiendo',
+        )) {
+      return false;
+    }
+    await settle();
+    final left = unsent.length;
+    if (left == 0) return true;
+    return closing(
+      left == 1 ? 'Hay un mensaje sin enviar' : 'Hay $left mensajes sin enviar',
+      lostIfClosed(accounts)
+          ? 'Si cierras Buzón, se perderá.'
+          : 'Saldrá cuando vuelvas a abrir Buzón y haya conexión.',
+      'Seguir aquí',
+    );
+  }
+
+  // Lo de una cuenta que este equipo no mantiene solo está en la memoria.
+  bool lostIfClosed(List<Account> all) =>
+      all.any((a) => !a.remembered && a.waiting.isNotEmpty);
+
+  Future<bool> closing(String title, String text, String stay) async {
+    if (!mounted) return true;
     asking = true;
     await showWindow();
     if (!mounted) return true;
     final close = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('No se ha podido guardar el borrador'),
-        content: Text(
-          '$error\n\nSi cierras Buzón, se perderá lo que no se haya guardado.',
-        ),
+        title: Text(title),
+        content: Text(text),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -379,7 +413,7 @@ class _Home extends State<Home> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Seguir escribiendo'),
+            child: Text(stay),
           ),
         ],
       ),
@@ -414,7 +448,8 @@ class _Home extends State<Home> {
       // Las cuentas guardadas llegan sin haberse conectado todavía.
       a.mail.isEmpty ? reopen(a) : loadRest(a, asked: true);
       // Si el motor no se abre, ya lo dice la lista.
-      a.listen((news) => hear(a, news)).ignore();
+      a.listen((news) => hear(a, news)).then((_) => a.stock()).ignore();
+      sendWaiting(a).ignore();
     }
   }
 
@@ -449,7 +484,10 @@ class _Home extends State<Home> {
         for (final (b, f) in boxes) {
           if (b == a) await load(a, f, quiet: true);
         }
-        if (news.kind == NewsKind.online) await loadRest(a);
+        if (news.kind == NewsKind.online) {
+          await loadRest(a);
+          await sendWaiting(a);
+        }
     }
     if (mounted) setState(() {});
   }
@@ -460,6 +498,7 @@ class _Home extends State<Home> {
     onQuit(null);
     every?.cancel();
     undoTimer?.cancel();
+    sendTimer?.cancel();
     recent?.cancel();
     lifecycle.dispose();
     attachmentFiles.clear();
@@ -736,6 +775,11 @@ class _Home extends State<Home> {
       return;
     }
     syncBooks();
+    for (final a in accounts) {
+      if (!a.denied) sendWaiting(a).ignore();
+      // El móvil puede haber cambiado de wifi a datos, o al revés.
+      a.stock();
+    }
     for (final (a, f) in boxes) {
       if (a.denied) continue;
       load(a, f, quiet: true).then((_) {
@@ -857,32 +901,151 @@ class _Home extends State<Home> {
     String subject = '',
     String thread = '',
     (String, int)? reply,
-    (OpenDraft, Note)? draft,
+    (OpenDraft, Note?)? draft,
   }) async {
+    // El aviso para deshacer el envío anterior no se vería mientras se escribe.
+    commitSend();
     await Future.wait([for (final a in accounts) a.loaded]);
     if (!mounted) return;
     final first = from ?? shown ?? accounts.first;
-    final end = await Navigator.push<({Account a, String status, bool sent})>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => Compose(
-          key: writing,
-          [first, ...accounts.where((a) => a != first)],
-          to: to,
-          cc: cc,
-          subject: subject,
-          thread: thread,
-          reply: reply,
-          draft: draft,
-        ),
-      ),
-    );
+    final end =
+        await Navigator.push<({Account a, String status, String? sent})>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => Compose(
+              key: writing,
+              [first, ...accounts.where((a) => a != first)],
+              to: to,
+              cc: cc,
+              subject: subject,
+              thread: thread,
+              reply: reply,
+              draft: draft,
+            ),
+          ),
+        );
     if (!mounted || end == null) return;
     // Los borradores pueden haber cambiado.
     setState(() {});
-    if (end.status.isNotEmpty) toast(context, end.status);
-    if (end.sent) load(end.a, end.a.sentFolder);
+    if (end.sent case final id?) {
+      sending(end.a, id, end.status);
+    } else if (end.status.isNotEmpty) {
+      toast(context, end.status);
+    }
   }
+
+  // El mensaje ya está en la bandeja de salida. No se entrega hasta que pasa el tiempo de
+  // deshacer.
+  void sending(Account a, String id, String status) {
+    commitMove();
+    commitSend();
+    leaving = (a: a, id: id);
+    sendTimer = Timer(Account.hold, commitSend);
+    toast(
+      context,
+      about(a, status),
+      duration: Account.hold,
+      action: SnackBarAction(label: 'Deshacer', onPressed: undoSend),
+    );
+  }
+
+  void undoSend() {
+    sendTimer?.cancel();
+    final m = leaving;
+    if (m == null) return;
+    leaving = null;
+    rewrite(m.a, m.id);
+  }
+
+  void commitSend() {
+    sendTimer?.cancel();
+    final m = leaving;
+    if (m == null) return;
+    leaving = null;
+    // Ya no se puede deshacer: se retira el aviso que lo ofrece, si es el que se ve.
+    if (moving == null) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    working = Future.wait([working, deliver(m.a, m.id, asked: true)])
+        .then((_) {});
+  }
+
+  // Saca un mensaje de la salida y lo abre en el redactor.
+  Future<void> rewrite(Account a, String id) async {
+    try {
+      final draft = await a.unpost(id);
+      if (!mounted) return;
+      a.readOutbox().ignore();
+      await compose(from: a, draft: (draft, null));
+    } catch (e) {
+      if (mounted) toast(context, failure(e));
+    }
+  }
+
+  // Entrega un mensaje de la salida y cuenta cómo ha ido.
+  Future<void> deliver(Account a, String id, {required bool asked}) async {
+    String? text;
+    var sent = false;
+    delivering.add(id);
+    try {
+      final end = await a.flush(id, asked: asked);
+      sent = end.state == SendState.sent;
+      text = switch (end.state) {
+        SendState.sent when a.demo => 'Demo · No se ha enviado nada.',
+        SendState.sent when end.note.isEmpty => 'Mensaje enviado.',
+        SendState.waiting when asked =>
+          '${end.note} El mensaje saldrá solo en cuanto se pueda.',
+        // Ya se ha dicho, o lo está enviando otra ventana.
+        SendState.waiting || SendState.sending => null,
+        _ => end.note,
+      };
+    } catch (e) {
+      if (asked) text = failure(e);
+    }
+    await a.readOutbox().catchError((_) {});
+    delivering.remove(id);
+    if (!mounted) return;
+    setState(() {});
+    // Que haya ido bien no merece quitar el aviso de deshacer otra cosa.
+    if (text != null && !(sent && moving != null)) {
+      toast(context, about(a, text));
+    }
+    if (sent) await load(a, a.sentFolder, quiet: true);
+  }
+
+  // Lo que se quedó sin salir, por ejemplo porque no había red.
+  Future<void> sendWaiting(Account a) async {
+    if (a.demo) return;
+    await a.readOutbox();
+    for (final m in a.waiting) {
+      if (m.state != SendState.waiting ||
+          m.id == leaving?.id ||
+          delivering.contains(m.id)) {
+        continue;
+      }
+      await deliver(a, m.id, asked: false);
+    }
+    if (mounted) setState(() {});
+  }
+
+  // Lo que no ha podido salir y hay que enseñar.
+  List<Outgoing> get unsent => [
+    for (final a in accounts)
+      for (final m in a.waiting)
+        if (m.id != leaving?.id &&
+            m.state != SendState.sending &&
+            !delivering.contains(m.id))
+          m,
+  ];
+
+  void showOutbox() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => OutboxPage(
+        accounts,
+        send: (a, id) => deliver(a, id, asked: true),
+        edit: rewrite,
+      ),
+    ),
+  ).then((_) => mounted ? setState(() {}) : null);
 
   // Un borrador no se lee: se sigue escribiendo.
   Future<void> resume(Account a, Note n) async {
@@ -951,7 +1114,7 @@ class _Home extends State<Home> {
   Future<void> send(Account a, Note n, Folder to) async {
     String? error;
     try {
-      await a.move(n, to);
+      await a.move([n], to);
     } catch (e) {
       error = failure(e);
     }
@@ -1036,7 +1199,7 @@ class _Home extends State<Home> {
         button(
           Icons.delete_forever_outlined,
           'Eliminar',
-          () => erasing(a, [n], () => a.erase(n), 'Mensaje eliminado.'),
+          () => erasing(a, [n], () => a.erase([n]), 'Mensaje eliminado.'),
           ask: () => sure(
             '¿Eliminar este mensaje?',
             '«${n.title}» se eliminará del todo, también en la web. No se puede deshacer.',
@@ -1118,7 +1281,7 @@ class _Home extends State<Home> {
 
   Future<void> markUnread(Account a, Note n) async {
     try {
-      final done = a.markUnread(n);
+      final done = a.mark([n], seen: false);
       setState(() {});
       await done;
     } catch (e) {
@@ -1133,6 +1296,7 @@ class _Home extends State<Home> {
       shown = a;
       current = f;
       selected = null;
+      stuck = false;
       search.clear();
     });
     if (demo) return;
@@ -1311,8 +1475,25 @@ class _Home extends State<Home> {
     prepare(a, tint);
   }
 
+  // Cerrar la sesión desde el menú. Con algo por enviar, pregunta.
+  Future<void> signOut(Account a) async {
+    commitSend();
+    await working;
+    if (!mounted ||
+        a.waiting.isNotEmpty &&
+            !await sure(
+              'Hay mensajes sin enviar',
+              'Si cierras la sesión, se perderán.',
+              'Cerrar sesión',
+            )) {
+      return;
+    }
+    logout(a);
+  }
+
   void logout(Account a, {String notice = ''}) {
     commitMove();
+    commitSend();
     final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (!a.demo) {
       // Lo que aún se estuviera trayendo ya no se guarda.
@@ -1379,7 +1560,7 @@ class _Home extends State<Home> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, () => logout(a)),
+            onPressed: () => Navigator.pop(ctx, () => signOut(a)),
             child: const Text('Cerrar sesión'),
           ),
           TextButton(
@@ -1431,7 +1612,7 @@ class _Home extends State<Home> {
           PopupMenuItem(value: noticeSettings, child: const Text('Avisos')),
         if (!several)
           PopupMenuItem(
-            value: () => logout(a),
+            value: () => signOut(a),
             child: const Text('Cerrar sesión'),
           ),
       ],
@@ -1481,7 +1662,10 @@ class _Home extends State<Home> {
     );
     return TextField(
       controller: search,
-      onChanged: (_) => setState(() {}),
+      onChanged: (_) {
+        setState(() {});
+        filterAll();
+      },
       decoration: InputDecoration(
         hintText: current == null
             ? 'Buscar por nombre, correo o grupo'
@@ -1492,6 +1676,13 @@ class _Home extends State<Home> {
         isDense: true,
       ),
     );
+  }
+
+  // Lo que se escribe filtra todo lo descargado, no solo lo que se había enseñado.
+  Future<void> filterAll() async {
+    if (search.text.trim().isEmpty) return;
+    await Future.wait([for (final (a, f) in boxes) a.showAll(f)]);
+    if (mounted) setState(() {});
   }
 
   Widget heading(
@@ -1536,14 +1727,15 @@ class _Home extends State<Home> {
     ]..sort((x, y) => y.n.date.compareTo(x.n.date));
     // Un título por cada día y, debajo, sus mensajes en fichas pegadas.
     final now = DateTime.now();
+    final more = boxes.any((b) => b.$1.older.contains(b.$2.path));
     final groups = <String, List<Mail>>{};
     for (final m in notes) {
       groups.putIfAbsent(m.n.group(now), () => []).add(m);
     }
     final rows = [
       for (final MapEntry(key: day, value: items) in groups.entries) ...[
-        // De lo más antiguo solo se ha descargado una parte: contarlo engañaría.
-        () => dayTitle(day, day == 'Anteriores' ? null : items.length),
+        // Si falta parte por descargar, contarlo engañaría.
+        () => dayTitle(day, more && day == 'Anteriores' ? null : items.length),
         for (final (i, m) in items.indexed)
           () => card(m, wide: wide, top: i == 0, bottom: i == items.length - 1),
       ],
@@ -1571,7 +1763,7 @@ class _Home extends State<Home> {
           ],
         ),
         Expanded(
-          child: rows.isEmpty
+          child: rows.isEmpty && !more
               ? Center(
                   child: Text(
                     busy ? 'Actualizando…' : 'Sin mensajes en la lista',
@@ -1580,12 +1772,45 @@ class _Home extends State<Home> {
                 )
               : ListView.builder(
                   padding: EdgeInsets.fromLTRB(12, 0, 12, compact ? 88 : 16),
-                  itemCount: rows.length,
-                  itemBuilder: (_, i) => rows[i](),
+                  itemCount: rows.length + (more ? 1 : 0),
+                  itemBuilder: (_, i) =>
+                      i < rows.length ? rows[i]() : earlier(),
                 ),
         ),
       ],
     );
+  }
+
+  // Al llegar al final de la lista se traen los anteriores, sin tener que pedirlos.
+  Widget earlier() {
+    if (stuck) {
+      return Center(
+        child: TextButton(
+          onPressed: loadEarlier,
+          child: const Text('Cargar mensajes anteriores'),
+        ),
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => loadEarlier());
+    return const Padding(
+      padding: EdgeInsets.all(16),
+      child: Center(child: Text('Cargando mensajes anteriores…')),
+    );
+  }
+
+  Future<void> loadEarlier() async {
+    if (earlying || !mounted) return;
+    earlying = true;
+    var failed = false;
+    await Future.wait([
+      for (final (a, f) in boxes)
+        if (a.older.contains(f.path))
+          a.more(f).catchError((_) {
+            failed = true;
+          }),
+    ]);
+    earlying = false;
+    if (mounted) setState(() => stuck = failed);
   }
 
   Widget dayTitle(String day, int? count) => Padding(
@@ -2107,6 +2332,25 @@ class _Home extends State<Home> {
               ? const LinearProgressIndicator()
               : null,
         ),
+        if (unsent case final all when all.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 8, 0),
+            child: Row(
+              children: [
+                Icon(Icons.outbox_outlined, size: 20, color: c.error),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    all.length == 1
+                        ? 'Un mensaje sin enviar'
+                        : '${all.length} mensajes sin enviar',
+                    style: TextStyle(color: c.error),
+                  ),
+                ),
+                TextButton(onPressed: showOutbox, child: const Text('Ver')),
+              ],
+            ),
+          ),
         for (final (a, f) in boxes)
           if (errors[(a, f.path)] case final error?)
             Padding(

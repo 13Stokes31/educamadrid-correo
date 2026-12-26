@@ -403,11 +403,23 @@ impl Client {
         let uids: Vec<u32> = chosen.iter().map(|(_, m)| m.uid).collect();
         match verb {
             "SEARCH" => {
-                // Solo busca por identificador: `HEADER Message-ID "<...>"`.
-                let wanted = order.split('"').nth(1)?;
+                // Busca por identificador, `HEADER Message-ID "<...>"`, o en todo el mensaje,
+                // `TEXT "una" TEXT "otra"`.
+                let head = order.contains("HEADER Message-ID");
+                let words: Vec<_> = order.split('"').skip(1).step_by(2).collect();
+                let has = |raw: &[u8]| {
+                    let raw = String::from_utf8_lossy(raw);
+                    words.iter().all(|w| {
+                        if head {
+                            raw.contains(&format!("Message-ID: {w}"))
+                        } else {
+                            raw.to_lowercase().contains(&w.to_lowercase())
+                        }
+                    })
+                };
                 out.extend(b"* SEARCH");
                 for m in &state.mailbox(&path).mails {
-                    if String::from_utf8_lossy(&m.raw).contains(&format!("Message-ID: {wanted}")) {
+                    if has(&m.raw) {
                         out.extend(format!(" {}", m.uid).bytes());
                     }
                 }

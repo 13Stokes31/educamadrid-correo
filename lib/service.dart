@@ -12,7 +12,17 @@ import 'contacts.dart';
 import 'demo_newsletter.dart';
 import 'src/rust/api.dart' as rust;
 import 'src/rust/api.dart'
-    show Attachment, Content, Draft, Folder, FolderKind, News, OpenDraft;
+    show
+        Attachment,
+        Content,
+        Draft,
+        Folder,
+        FolderKind,
+        News,
+        OpenDraft,
+        Outgoing,
+        SendState,
+        Sent;
 import 'src/rust/frb_generated.dart';
 import 'web_contacts.dart';
 import 'web_schedule.dart' as web;
@@ -26,7 +36,10 @@ export 'src/rust/api.dart'
         FolderKind,
         News,
         NewsKind,
-        OpenDraft;
+        OpenDraft,
+        Outgoing,
+        SendState,
+        Sent;
 
 // Mensaje sin formato.
 Content plainContent(String text, [List<Attachment> files = const []]) =>
@@ -288,6 +301,7 @@ class Account {
     if (await _copy() case final copy?) {
       await _engine?.keep(copy: copy).catchError((_) {});
     }
+    await stock();
   }
 
   Future<void> forget() async {
@@ -364,6 +378,29 @@ class Account {
     _news = (await engine).news().listen(told);
   }
 
+  // En un equipo propio se va descargando también el contenido de los mensajes, para leerlos
+  // sin red. En el móvil, solo lo más reciente y sin gastar datos.
+  Future<void> stock() async {
+    if (demo || _engine == null) return;
+    final size = !remembered
+        ? 0
+        : !Platform.isAndroid
+        ? 2048
+        : await _metered()
+        ? 0
+        : 300;
+    await _engine?.prefetch(mebibytes: size).catchError((_) {});
+  }
+
+  static Future<bool> _metered() async {
+    try {
+      const channel = MethodChannel('buzon/adjuntos');
+      return await channel.invokeMethod<bool>('datos') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
   // En segundo plano no hace falta preguntar por el correo.
   void rest(bool resting) => _engine?.rest(resting: resting).ignore();
 
@@ -384,8 +421,13 @@ class Account {
 
   // Solo Entrada es segura hasta que el servidor dice qué carpetas hay.
   List<Folder> folders = const [inboxFolder];
-  // Mensajes descargados de cada carpeta, por su ruta.
+  // Mensajes de cada carpeta que se enseñan, por su ruta: los últimos y, al llegar al final
+  // de la lista, los anteriores.
   final mail = <String, List<Note>>{};
+  static const page = 200;
+  final _most = <String, int>{};
+  // Carpetas que tienen mensajes más antiguos que los de la lista.
+  final older = <String>{};
   // Mensajes que se están moviendo: ya no se enseñan, pero se puede deshacer.
   final hidden = <Note>[];
   List<Note> notes(Folder? f) => [
@@ -470,16 +512,44 @@ class Account {
     if (demo) return;
     for (var tries = 0; tries < 3; tries++) {
       final before = _changes;
-      final rows = await list(f);
+      final (rows, more) = await list(f, _most[f.path] ?? page);
       if (before == _changes) {
         mail[f.path] = rows;
+        more ? older.add(f.path) : older.remove(f.path);
         return;
       }
     }
   }
 
-  Future<List<Note>> list(Folder f) async {
-    final data = await (await engine).listing(folder: f.path);
+  // Enseña mensajes más antiguos: los que ya están en la copia o, si no hay más, los
+  // siguientes del servidor.
+  Future<void> more(Folder f) async {
+    if (demo) return;
+    final before = mail[f.path]?.length ?? 0;
+    _most[f.path] = before + page;
+    await reload(f);
+    if ((mail[f.path]?.length ?? 0) > before || !older.contains(f.path)) return;
+    await fetchOlder(f);
+    await reload(f);
+  }
+
+  Future<void> fetchOlder(Folder f) async =>
+      (await engine).more(folder: f.path);
+
+  // Enseña todo lo que hay en la copia, para filtrarlo al escribir en el buscador.
+  Future<void> showAll(Folder f) async {
+    if (demo || !older.contains(f.path)) return;
+    _most[f.path] = 1 << 30;
+    await reload(f);
+  }
+
+  // Los `most` más nuevos de la copia, y si hay más.
+  Future<(List<Note>, bool)> list(Folder f, int most) async {
+    final data = await (await engine).listing(folder: f.path, most: most);
+    return (_notes(f, data), data.older);
+  }
+
+  List<Note> _notes(Folder f, rust.Listing data) {
     List<Person> people(List<rust.Address> all, String source) => [
       for (final a in all) Person(a.name, a.email, source),
     ];
@@ -511,55 +581,83 @@ class Account {
             uid: n.uid,
             validity: n.validity,
           );
-    setSeen(n, true);
+    setSeen([n], true);
     return content;
   }
 
+  // Lo que se hace con varios mensajes se pide carpeta por carpeta.
+  Iterable<List<Note>> _together(List<Note> all) {
+    final parts = <(String, int), List<Note>>{};
+    for (final n in all) {
+      parts.putIfAbsent((n.folder.path, n.validity), () => []).add(n);
+    }
+    return parts.values;
+  }
+
   // Sin red también vale: el motor se lo dice al servidor cuando puede.
-  Future<void> markUnread(Note n) async {
-    setSeen(n, false);
+  Future<void> mark(List<Note> all, {required bool seen}) async {
+    for (final part in _together([
+      for (final n in all)
+        if (n.seen != seen) n,
+    ])) {
+      setSeen(part, seen);
+      try {
+        await markOnServer(part, seen);
+        // La copia acaba de cambiar: una lista leída antes ya no vale.
+        _changes++;
+      } catch (_) {
+        setSeen(part, !seen);
+        rethrow;
+      }
+    }
+  }
+
+  Future<void> markOnServer(List<Note> all, bool seen) async {
     if (demo) return;
-    try {
-      await (await engine).mark(
-        folder: n.folder.path,
-        uid: n.uid,
-        validity: n.validity,
-        seen: false,
-      );
-      // La copia acaba de cambiar: una lista leída antes ya no vale.
+    await (await engine).mark(
+      folder: all.first.folder.path,
+      uids: _numbers(all),
+      validity: all.first.validity,
+      seen: seen,
+    );
+  }
+
+  List<int> _numbers(List<Note> all) => [for (final n in all) n.uid];
+
+  Future<void> move(List<Note> all, Folder to) async {
+    for (final part in _together(all)) {
       _changes++;
-    } catch (_) {
-      setSeen(n, true);
-      rethrow;
+      await moveOnServer(part, to);
+      _changes++;
+      _drop(part);
+      if (demo) {
+        mail[to.path] = [
+          for (final n in part) n.copyTo(to, 1000 + ++_changes),
+          ...?mail[to.path],
+        ];
+      }
     }
   }
 
-  Future<void> move(Note n, Folder to) async {
-    _changes++;
-    await moveOnServer(n, to);
-    _changes++;
-    _drop(n.folder, (m) => m.same(n));
-    if (demo) {
-      mail[to.path] = [n.copyTo(to, 1000 + _changes), ...?mail[to.path]];
-    }
-  }
-
-  Future<void> moveOnServer(Note n, Folder to) async {
+  // Los mensajes son todos de la misma carpeta.
+  Future<void> moveOnServer(List<Note> all, Folder to) async {
     if (demo) return;
-    await (await engine).moveMessage(
-      folder: n.folder.path,
-      uid: n.uid,
-      validity: n.validity,
+    await (await engine).moveMessages(
+      folder: all.first.folder.path,
+      uids: _numbers(all),
+      validity: all.first.validity,
       to: to.path,
     );
   }
 
-  // Eliminar del todo un mensaje de la papelera. No se puede deshacer.
-  Future<void> erase(Note n) async {
-    _changes++;
-    await eraseOnServer(n.folder, n.uid, n.validity);
-    _changes++;
-    _drop(n.folder, (m) => m.same(n));
+  // Eliminar del todo mensajes de la papelera. No se puede deshacer.
+  Future<void> erase(List<Note> all) async {
+    for (final part in _together(all)) {
+      _changes++;
+      await eraseOnServer(part);
+      _changes++;
+      _drop(part);
+    }
   }
 
   // Vaciar la papelera, hasta el mensaje más nuevo de los que se están viendo: lo que
@@ -567,39 +665,53 @@ class Account {
   Future<void> emptyTrash(Folder trash) async {
     final seen = mail[trash.path] ?? const <Note>[];
     if (seen.isEmpty) return;
-    final last = seen.map((n) => n.uid).reduce(max),
-        validity = seen.first.validity;
+    final last = seen.reduce((a, b) => a.uid > b.uid ? a : b);
     _changes++;
-    await eraseOnServer(trash, last, validity, all: true);
+    await emptyOnServer(last);
     _changes++;
-    _drop(trash, (m) => m.uid <= last);
+    older.remove(trash.path);
+    _drop([
+      for (final n in seen)
+        if (n.uid <= last.uid) n,
+    ]);
   }
 
-  void _drop(Folder f, bool Function(Note) gone) => mail[f.path] = [
-    for (final m in mail[f.path] ?? const <Note>[])
-      if (!gone(m)) m,
-  ];
+  // Quita de la lista unos mensajes de la misma carpeta.
+  void _drop(List<Note> gone) {
+    final path = gone.first.folder.path, all = {for (final n in gone) n.uid};
+    mail[path] = [
+      for (final m in mail[path] ?? const <Note>[])
+        if (m.validity != gone.first.validity || !all.contains(m.uid)) m,
+    ];
+  }
 
-  // Con `all`, ese mensaje y todos los anteriores.
-  Future<void> eraseOnServer(
-    Folder f,
-    int uid,
-    int validity, {
-    bool all = false,
-  }) async {
+  Future<void> eraseOnServer(List<Note> all) async {
     if (demo) return;
-    final e = await engine;
-    await (all
-        ? e.empty(folder: f.path, last: uid, validity: validity)
-        : e.erase(folder: f.path, uid: uid, validity: validity));
+    await (await engine).erase(
+      folder: all.first.folder.path,
+      uids: _numbers(all),
+      validity: all.first.validity,
+    );
+  }
+
+  // Elimina ese mensaje y todos los anteriores.
+  Future<void> emptyOnServer(Note last) async {
+    if (demo) return;
+    await (await engine).empty(
+      folder: last.folder.path,
+      last: last.uid,
+      validity: last.validity,
+    );
   }
 
   // Al actualizar llegan objetos nuevos: se cambian también los de la lista.
-  void setSeen(Note n, bool seen) {
+  void setSeen(List<Note> all, bool seen) {
     _changes++;
-    n.seen = seen;
-    for (final m in (mail[n.folder.path] ?? const <Note>[]).where(n.same)) {
-      m.seen = seen;
+    for (final n in all) {
+      n.seen = seen;
+      for (final m in (mail[n.folder.path] ?? const <Note>[]).where(n.same)) {
+        m.seen = seen;
+      }
     }
   }
 
@@ -628,10 +740,32 @@ class Account {
       ? _planned.removeWhere((m) => m.id == id)
       : await web.cancelScheduled(user, _password, id);
 
-  Future<bool> send(Draft d) async {
-    if (!demo) {
-      return await (await engine).send(draft: d);
-    }
+  // Lo que está en la bandeja de salida. Se queda ahí hasta que se entrega.
+  List<Outgoing> waiting = const [];
+  // Los mensajes de la salida en la demo.
+  final _posted = <String, Draft>{};
+  // Tiempo para arrepentirse de un envío.
+  static const hold = Duration(seconds: 10);
+
+  Future<void> readOutbox() async {
+    if (!demo) waiting = await (await engine).outbox();
+  }
+
+  // Deja un mensaje en la salida. `id` es el de su borrador, que se quita al entregarlo.
+  Future<void> post(Draft d, String id) async => demo
+      ? _posted[id] = d
+      : await (await engine).post(draft: d, id: id, hold: hold.inSeconds);
+
+  // Saca un mensaje de la salida para seguir escribiéndolo.
+  Future<OpenDraft> unpost(String id) async => demo
+      ? OpenDraft(id: id, draft: _posted.remove(id)!, formatted: false)
+      : await (await engine).unpost(id: id);
+
+  // Entrega un mensaje de la salida. Sin `asked` no repite lo que puede haber salido.
+  Future<Sent> flush(String id, {required bool asked}) async {
+    if (!demo) return (await engine).flush(id: id, asked: asked);
+    final d = _posted.remove(id)!;
+    _forget(id);
     final f = sentFolder!;
     List<Person> people(List<String> emails) => [
       for (final e in emails) Person('', e, 'Enviados'),
@@ -654,7 +788,7 @@ class Account {
             sample: plainContent(d.body, d.attachments),
           ),
         );
-    return true;
+    return const Sent(state: SendState.sent, note: '');
   }
 
   // Guarda un borrador en la carpeta de la cuenta, en lugar de la versión que hubiera con
@@ -714,7 +848,7 @@ class Account {
     final uid = _kept.keys.where((uid) => _kept[uid]!.id == id).firstOrNull;
     final notes = mail[folderFor(FolderKind.drafts)!.path] ?? const <Note>[];
     final n = notes.where((n) => n.uid == uid).firstOrNull;
-    if (n != null && to != null) await move(n, to);
+    if (n != null && to != null) await move([n], to);
     _forget(id);
   }
 

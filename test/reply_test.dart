@@ -10,9 +10,9 @@ class _Spy extends Account {
   _Spy() : super.sample();
   String? thread;
   @override
-  Future<bool> send(Draft d) async {
+  Future<void> post(Draft d, String id) async {
     thread = d.thread;
-    return true;
+    await super.post(d, id);
   }
 }
 
@@ -42,8 +42,6 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byType(EditableText).at(2), 'Vale');
     await t.tap(find.text('Simular'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Simular').last);
     await t.pumpAndSettle();
     expect(a.thread, '<cero@example.org> <uno@example.org>');
   });

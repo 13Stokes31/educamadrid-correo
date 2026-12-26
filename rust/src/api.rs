@@ -54,10 +54,11 @@ pub struct Summary {
 }
 
 /// Mensajes de una carpeta, del más nuevo al más antiguo. `validity` cambia si el
-/// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno.
+/// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno. `older`: hay más.
 pub struct Listing {
     pub validity: u32,
     pub items: Vec<Summary>,
+    pub older: bool,
 }
 
 /// `data` llega vacío si el adjunto está dañado.
@@ -99,6 +100,33 @@ pub struct OpenDraft {
     pub id: String,
     pub draft: Draft,
     pub formatted: bool,
+}
+
+/// Cómo está un mensaje de la bandeja de salida. `Waiting`: saldrá solo cuando se pueda.
+/// `Refused`: no ha salido y hay que hacer algo. `Unsure`: no se sabe si ha salido.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendState {
+    Waiting,
+    Sending,
+    Refused,
+    Unsure,
+    Sent,
+}
+
+/// Mensaje de la bandeja de salida. `note` explica por qué sigue ahí.
+pub struct Outgoing {
+    pub id: String,
+    pub people: Vec<Address>,
+    pub subject: String,
+    pub state: SendState,
+    pub note: String,
+}
+
+/// Cómo ha acabado un envío. Si ha salido, `note` está vacío salvo que falte la copia.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Sent {
+    pub state: SendState,
+    pub note: String,
 }
 
 /// Archivo de la copia cifrada y su clave: 32 bytes en hexadecimal.
@@ -167,8 +195,25 @@ impl Engine {
         self.0.sync_folders(who(asked))
     }
 
-    pub fn listing(&self, folder: String) -> Result<Listing, String> {
-        self.0.listing(&folder)
+    /// Los `most` mensajes más nuevos de la copia.
+    pub fn listing(&self, folder: String, most: u32) -> Result<Listing, String> {
+        self.0.listing(&folder, most)
+    }
+
+    /// Descarga más mensajes antiguos de una carpeta.
+    pub fn more(&self, folder: String) -> Result<(), String> {
+        self.0.more(&folder)
+    }
+
+    /// Descarga poco a poco también el contenido, hasta ocupar `mebibytes`. Solo si la copia
+    /// se guarda en este equipo. Con cero se deja de descargar.
+    pub fn prefetch(&self, mebibytes: u32) -> Result<(), String> {
+        self.0.prefetch(u64::from(mebibytes) * 1024 * 1024)
+    }
+
+    /// Busca en el servidor, en los mensajes enteros de una carpeta.
+    pub fn search(&self, folder: String, text: String) -> Result<Listing, String> {
+        self.0.search(&folder, &text)
     }
 
     pub fn sync(&self, folder: String, asked: bool) -> Result<(), String> {
@@ -179,24 +224,30 @@ impl Engine {
         self.0.read(&folder, uid, validity)
     }
 
-    /// Marca como leído o no leído. Sin red, el servidor se entera más tarde.
-    pub fn mark(&self, folder: String, uid: u32, validity: u32, seen: bool) -> Result<(), String> {
-        self.0.mark(&folder, uid, validity, seen)
-    }
-
-    pub fn move_message(
+    /// Marca como leídos o no leídos. Sin red, el servidor se entera más tarde.
+    pub fn mark(
         &self,
         folder: String,
-        uid: u32,
+        uids: Vec<u32>,
+        validity: u32,
+        seen: bool,
+    ) -> Result<(), String> {
+        self.0.mark(&folder, &uids, validity, seen)
+    }
+
+    pub fn move_messages(
+        &self,
+        folder: String,
+        uids: Vec<u32>,
         validity: u32,
         to: String,
     ) -> Result<(), String> {
-        self.0.move_message(&folder, uid, validity, &to)
+        self.0.move_messages(&folder, &uids, validity, &to)
     }
 
-    /// Elimina del todo un mensaje. Solo en la papelera.
-    pub fn erase(&self, folder: String, uid: u32, validity: u32) -> Result<(), String> {
-        self.0.erase(&folder, uid, validity)
+    /// Elimina del todo unos mensajes. Solo en la papelera.
+    pub fn erase(&self, folder: String, uids: Vec<u32>, validity: u32) -> Result<(), String> {
+        self.0.erase(&folder, &uids, validity)
     }
 
     /// Vacía la papelera hasta el mensaje `last`, el más nuevo que se estaba viendo.
@@ -204,9 +255,25 @@ impl Engine {
         self.0.empty(&folder, last, validity)
     }
 
-    /// Dice si la copia ha quedado en Enviados.
-    pub fn send(&self, draft: Draft) -> Result<bool, String> {
-        self.0.send(draft)
+    /// Deja un mensaje en la bandeja de salida. Durante `hold` segundos se puede deshacer.
+    /// `id` es el de su borrador, que se quita cuando el mensaje sale.
+    pub fn post(&self, draft: Draft, id: String, hold: u32) -> Result<(), String> {
+        self.0.post(draft, &id, hold)
+    }
+
+    pub fn outbox(&self) -> Result<Vec<Outgoing>, String> {
+        self.0.outbox()
+    }
+
+    /// Saca un mensaje de la salida para seguir escribiéndolo.
+    pub fn unpost(&self, id: String) -> Result<OpenDraft, String> {
+        self.0.unpost(&id)
+    }
+
+    /// Entrega un mensaje de la salida. `asked`: lo pide quien usa la aplicación. Si no, solo
+    /// sale lo que se puede repetir sin peligro.
+    pub fn flush(&self, id: String, asked: bool) -> Result<Sent, String> {
+        self.0.flush(&id, asked)
     }
 
     /// Guarda un borrador en el servidor, en lugar de la versión que hubiera con ese `id`.

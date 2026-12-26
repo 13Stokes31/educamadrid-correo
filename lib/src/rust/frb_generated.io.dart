@@ -101,7 +101,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Folder> dco_decode_list_folder(dynamic raw);
 
   @protected
+  List<Outgoing> dco_decode_list_outgoing(dynamic raw);
+
+  @protected
   List<Picture> dco_decode_list_picture(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -134,7 +143,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Server? dco_decode_opt_box_autoadd_server(dynamic raw);
 
   @protected
+  Outgoing dco_decode_outgoing(dynamic raw);
+
+  @protected
   Picture dco_decode_picture(dynamic raw);
+
+  @protected
+  SendState dco_decode_send_state(dynamic raw);
+
+  @protected
+  Sent dco_decode_sent(dynamic raw);
 
   @protected
   Server dco_decode_server(dynamic raw);
@@ -235,7 +253,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Folder> sse_decode_list_folder(SseDeserializer deserializer);
 
   @protected
+  List<Outgoing> sse_decode_list_outgoing(SseDeserializer deserializer);
+
+  @protected
   List<Picture> sse_decode_list_picture(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -270,7 +297,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Server? sse_decode_opt_box_autoadd_server(SseDeserializer deserializer);
 
   @protected
+  Outgoing sse_decode_outgoing(SseDeserializer deserializer);
+
+  @protected
   Picture sse_decode_picture(SseDeserializer deserializer);
+
+  @protected
+  SendState sse_decode_send_state(SseDeserializer deserializer);
+
+  @protected
+  Sent sse_decode_sent(SseDeserializer deserializer);
 
   @protected
   Server sse_decode_server(SseDeserializer deserializer);
@@ -384,7 +420,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_folder(List<Folder> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_outgoing(List<Outgoing> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_picture(List<Picture> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_u_32_loose(
+    List<int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -426,7 +477,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_outgoing(Outgoing self, SseSerializer serializer);
+
+  @protected
   void sse_encode_picture(Picture self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_send_state(SendState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sent(Sent self, SseSerializer serializer);
 
   @protected
   void sse_encode_server(Server self, SseSerializer serializer);

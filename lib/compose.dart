@@ -17,8 +17,9 @@ class Compose extends StatefulWidget {
   final String subject, thread;
   // Carpeta y número del mensaje al que se responde, en la primera cuenta.
   final (String, int)? reply;
-  // Borrador que se sigue escribiendo, y el mensaje que lo guarda en la primera cuenta.
-  final (OpenDraft, Note)? draft;
+  // Borrador que se sigue escribiendo, y el mensaje que lo guarda en la primera cuenta. Si
+  // se acaba de deshacer su envío, todavía no hay ninguno.
+  final (OpenDraft, Note?)? draft;
   const Compose(
     this.accounts, {
     this.to = const [],
@@ -73,6 +74,11 @@ class ComposeState extends State<Compose> {
       final same = open.id.isNotEmpty && !open.formatted;
       id = same ? open.id : newDraftId();
       same ? kept.add(a) : replaced = note;
+      if (note == null) {
+        // Ya no está en la salida: hay que guardarlo cuanto antes.
+        saved = '';
+        save(asked: false);
+      }
     } else {
       id = newDraftId();
     }
@@ -174,7 +180,7 @@ class ComposeState extends State<Compose> {
   Future<void> retire() async {
     final first = widget.accounts.first;
     final trash = first.folderFor(FolderKind.trash);
-    if (replaced case final n? when trash != null) await first.move(n, trash);
+    if (replaced case final n? when trash != null) await first.move([n], trash);
     replaced = null;
   }
 
@@ -264,7 +270,8 @@ class ComposeState extends State<Compose> {
     return ok == true && mounted;
   }
 
-  void close(String status, {bool sent = false}) =>
+  // `sent`: el mensaje que se ha dejado en la bandeja de salida.
+  void close(String status, {String? sent}) =>
       Navigator.pop(context, (a: a, status: status, sent: sent));
 
   Future<void> attach() async {
@@ -304,7 +311,9 @@ class ComposeState extends State<Compose> {
     return draft;
   }
 
-  // Con `later`, pregunta antes cuándo y lo deja programado en la web.
+  // Lo deja en la bandeja de salida, y la pantalla principal lo entrega pasado el tiempo de
+  // deshacer: por eso no se pregunta antes. Con `later`, pregunta cuándo y lo deja
+  // programado en la web.
   Future<void> send({bool later = false}) async {
     if (sending || picking || leaving) return;
     late final Draft? draft;
@@ -313,20 +322,47 @@ class ComposeState extends State<Compose> {
     final d = draft!;
     final date = later ? await pickMoment(context) : null;
     if (!mounted || later && date == null) return;
+    if (date != null && !await agreed(d, date) || !mounted) return;
+    setState(() => sending = true);
+    try {
+      if (date == null) {
+        await queue;
+        await a.post(d, id);
+        // Su borrador se quita al entregarlo. Las demás versiones ya sobran.
+        kept.remove(a);
+        final gone = await clear();
+        final all = [...d.to, ...d.cc, ...d.bcc];
+        final status =
+            '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'} a ${all.length == 1 ? all.single : '${all.length} direcciones'}…';
+        if (mounted) close(gone ? status : '$status $_left', sent: id);
+        return;
+      }
+      await a.schedule(
+        d,
+        date,
+        reply: a == widget.accounts.first ? widget.reply : null,
+      );
+      final status =
+          '${a.demo ? 'Demo · ' : ''}Programado: sale ${momentName(date)}. Lo tienes en Programados.';
+      final gone = await clear();
+      if (mounted) close(gone ? status : '$status $_left');
+    } catch (e) {
+      if (mounted) {
+        setState(() => sending = false);
+        toast(context, failure(e));
+      }
+    }
+  }
+
+  Future<bool> agreed(Draft d, DateTime date) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text(
-          date != null
-              ? '¿Programar este correo?'
-              : a.demo
-              ? '¿Simular el envío?'
-              : '¿Enviar este correo?',
-        ),
+        title: const Text('¿Programar este correo?'),
         content: Text(
           [
-            if (date != null) 'Sale ${momentName(date)}\n',
+            'Sale ${momentName(date)}\n',
             if (widget.accounts.length > 1) 'De ${a.email}',
             if (d.to.isNotEmpty) 'Para ${d.to.join(', ')}',
             if (d.cc.isNotEmpty) 'CC ${d.cc.join(', ')}',
@@ -343,46 +379,12 @@ class ComposeState extends State<Compose> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              date != null
-                  ? 'Programar'
-                  : a.demo
-                  ? 'Simular'
-                  : 'Enviar ahora',
-            ),
+            child: const Text('Programar'),
           ),
         ],
       ),
     );
-    if (!mounted || ok != true) return;
-    setState(() => sending = true);
-    try {
-      if (date != null) {
-        await a.schedule(
-          d,
-          date,
-          reply: a == widget.accounts.first ? widget.reply : null,
-        );
-        final status =
-            '${a.demo ? 'Demo · ' : ''}Programado: sale ${momentName(date)}. Lo tienes en Programados.';
-        final gone = await clear();
-        if (mounted) close(gone ? status : '$status $_left');
-        return;
-      }
-      final copied = await a.send(d);
-      final status = a.demo
-          ? 'Demo · No se ha enviado nada.'
-          : copied
-          ? 'Mensaje enviado.'
-          : 'Enviado, pero falta la copia en Enviados. No repitas el envío.';
-      final gone = await clear();
-      if (mounted) close(gone ? status : '$status $_left', sent: true);
-    } catch (e) {
-      if (mounted) {
-        setState(() => sending = false);
-        toast(context, failure(e));
-      }
-    }
+    return ok == true;
   }
 
   static const _left =

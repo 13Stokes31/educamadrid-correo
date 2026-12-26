@@ -3,23 +3,34 @@
 // interfaz. Cuando la copia cambia, avisa.
 use imap::types::UnsolicitedResponse;
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     net::{Shutdown, TcpStream},
     path::Path,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use crate::{
-    api::{Content, Draft, Folder, FolderKind, Listing, News, NewsKind, OpenDraft, Server},
-    mail::{self, CHANGED, HEADERS},
+    api::{
+        Content, Draft, Folder, FolderKind, Listing, News, NewsKind, OpenDraft, Outgoing,
+        SendState, Sent, Server,
+    },
+    mail::{self, Fault, CHANGED, HEADERS},
     server::{enter, reach, validate, Line, Open, DENIED, NETWORK},
     store::Store,
 };
 
-// Mensajes de cada carpeta que se tienen a mano.
+// Los mensajes más nuevos de cada carpeta, que son los que se miran cada vez. Los demás se
+// repasan poco a poco, de tantos en tantos, y vuelven a mirarse pasado un tiempo.
 const WINDOW: u32 = 200;
+const STEP: u32 = 100;
+const AGAIN: Duration = Duration::from_secs(3600);
+// Lo que se descansa entre un paso y otro, y lo que se espera si alguien está usando Buzón.
+const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 500 });
+const QUIET: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 3_000 });
+// Lo que pasa de aquí no se descarga hasta que se abre.
+const BIG: u32 = 20 * 1024 * 1024;
 // Cabeceras que se piden de una vez. Cada tanda queda guardada aunque luego se corte.
 const BATCH: usize = 50;
 // Como mucho, estas entradas en este tiempo. Los servidores bloquean a quien abusa. La
@@ -85,6 +96,17 @@ impl Gate {
     }
 }
 
+// Por dónde va el repaso de una carpeta, de lo más nuevo a lo más antiguo.
+#[derive(Clone, Copy)]
+struct Walk {
+    validity: u32,
+    // Posición en la carpeta del siguiente que toca. Con cero, ya está entera.
+    next: u32,
+    // UID más bajo de lo repasado.
+    floor: u32,
+    since: Instant,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Awake,
@@ -107,6 +129,45 @@ pub struct Engine {
     // La conexión abierta, para poder cortarla al cerrar.
     socket: Mutex<Weak<TcpStream>>,
     news: Mutex<Option<Box<dyn Fn(News) + Send>>>,
+    walks: Mutex<HashMap<String, Walk>>,
+    // Si se descarga también el contenido, y la última vez que alguien pidió algo.
+    contents: Mutex<bool>,
+    asked: Mutex<Option<Instant>>,
+}
+
+fn epoch() -> i64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.map_or(0, |t| t.as_secs() as i64)
+}
+
+// UID de los mensajes entre dos posiciones de la carpeta abierta, y si están leídos.
+fn states(s: &mut Session, first: u32, last: u32) -> Result<Vec<(u32, bool)>, String> {
+    if last < first {
+        return Ok(vec![]);
+    }
+    let rows = s
+        .fetch(format!("{first}:{last}"), "(UID FLAGS)")
+        .map_err(|_| NETWORK)?;
+    let seen = |r: &imap::types::Fetch| r.flags().contains(&imap::types::Flag::Seen);
+    Ok(rows
+        .iter()
+        .filter_map(|r| Some((r.uid?, seen(r))))
+        .collect())
+}
+
+// Desde qué UID cubren esas filas, si empiezan en la posición `first`.
+fn lowest(rows: &[(u32, bool)], first: u32, before: u32) -> u32 {
+    if first <= 1 {
+        return 0;
+    }
+    rows.iter().map(|r| r.0).min().unwrap_or(before)
+}
+
+fn flag(s: &mut Session, uids: &[u32], seen: bool) -> Result<(), String> {
+    let sign = if seen { '+' } else { '-' };
+    s.uid_store(mail::set(uids), format!("{sign}FLAGS.SILENT (\\Seen)"))
+        .map(|_| ())
+        .map_err(|_| NETWORK.into())
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -138,6 +199,9 @@ impl Engine {
             awake: Condvar::new(),
             socket: Mutex::default(),
             news: Mutex::default(),
+            walks: Mutex::default(),
+            contents: Mutex::default(),
+            asked: Mutex::default(),
         }))
     }
 
@@ -224,6 +288,9 @@ impl Engine {
         again: bool,
         mut work: impl FnMut(&mut Session) -> Result<R, String>,
     ) -> Result<R, String> {
+        if who != Who::Alone {
+            *lock(&self.asked) = Some(Instant::now());
+        }
         let mut place = lock(&self.session);
         // Fuera de su sitio mientras se usa: si algo falla, no se reutiliza.
         let mut old = place.take().filter(|o| !o.broken());
@@ -274,17 +341,21 @@ impl Engine {
         Ok(())
     }
 
-    pub fn listing(&self, folder: &str) -> Result<Listing, String> {
-        self.with_store(|s| s.listing(folder))
+    // Los `most` más nuevos. `older`: hay más, aquí o por descargar.
+    pub fn listing(&self, folder: &str, most: u32) -> Result<Listing, String> {
+        let mut list = self.with_store(|s| s.listing(folder, most))?;
+        list.older |= lock(&self.walks).get(folder).is_some_and(|w| w.next > 0);
+        Ok(list)
     }
 
     // Deja la copia de una carpeta como está en el servidor: lo nuevo, lo que se ha ido
-    // y lo leído. Lo descargado queda guardado aunque la conexión se corte después.
+    // y lo leído. Lo descargado queda guardado aunque la conexión se corte después. De lo
+    // antiguo se encarga el repaso, que si se ha pedido actualizar empieza de nuevo.
     pub fn sync(&self, folder: &str, who: Who) -> Result<(), String> {
-        self.with_session(who, true, |s| self.sync_in(s, folder))
+        self.with_session(who, true, |s| self.sync_in(s, folder, who == Who::Retry))
     }
 
-    fn sync_in(&self, s: &mut Session, folder: &str) -> Result<(), String> {
+    fn sync_in(&self, s: &mut Session, folder: &str, anew: bool) -> Result<(), String> {
         let waiting = !self.with_store(|c| c.pending(folder))?.is_empty();
         let info = if waiting {
             s.select(folder)
@@ -296,25 +367,46 @@ impl Engine {
         if waiting && self.with_store(|c| c.validity(folder))? == Some(validity) {
             self.tell_server(s, folder)?;
         }
-        let rows: Vec<(u32, bool)> = if info.exists == 0 {
-            vec![]
-        } else {
-            let first = info.exists.saturating_sub(WINDOW - 1).max(1);
-            let rows = s
-                .fetch(format!("{first}:{}", info.exists), "(UID FLAGS)")
-                .map_err(|_| NETWORK)?;
-            rows.iter()
-                .filter_map(|r| Some((r.uid?, r.flags().contains(&imap::types::Flag::Seen))))
-                .collect()
-        };
-        let update = self.with_store(|c| c.update(folder, validity, &rows))?;
+        let first = info.exists.saturating_sub(WINDOW - 1).max(1);
+        let rows = states(s, first, info.exists)?;
+        let floor = lowest(&rows, first, 0);
+        let update = self.with_store(|c| c.update(folder, validity, &rows, floor..=u32::MAX))?;
+        {
+            let mut walks = lock(&self.walks);
+            let done = |w: &Walk| w.next == 0 && (anew || w.since.elapsed() > AGAIN);
+            if walks
+                .get(folder)
+                .is_none_or(|w| w.validity != validity || done(w))
+            {
+                walks.insert(
+                    folder.into(),
+                    Walk {
+                        validity,
+                        next: first - 1,
+                        floor,
+                        since: Instant::now(),
+                    },
+                );
+            }
+        }
         if update.changed {
             self.tell(NewsKind::Mail, folder);
         }
+        self.fetch_heads(s, folder, &update.missing, true)
+    }
+
+    // Descarga las cabeceras de unos mensajes de la carpeta abierta. Con `tell` avisa de
+    // cada tanda.
+    fn fetch_heads(
+        &self,
+        s: &mut Session,
+        folder: &str,
+        missing: &[u32],
+        tell: bool,
+    ) -> Result<(), String> {
         let mut added = 0;
-        for part in update.missing.chunks(BATCH) {
-            let set: Vec<_> = part.iter().map(u32::to_string).collect();
-            let rows = s.uid_fetch(set.join(","), HEADERS).map_err(|_| NETWORK)?;
+        for part in missing.chunks(BATCH) {
+            let rows = s.uid_fetch(mail::set(part), HEADERS).map_err(|_| NETWORK)?;
             let rows: Vec<_> = rows
                 .iter()
                 .filter_map(|r| {
@@ -324,44 +416,211 @@ impl Engine {
                 .collect();
             added += rows.len();
             self.with_store(|c| c.add(folder, &rows))?;
-            self.tell(NewsKind::Mail, folder);
+            if tell {
+                self.tell(NewsKind::Mail, folder);
+            }
         }
-        if added == 0 && !update.missing.is_empty() {
+        if added == 0 && !missing.is_empty() {
             return Err("No se pudieron leer las cabeceras.".into());
         }
         Ok(())
     }
 
-    // Cuenta al servidor lo que se ha marcado aquí. La carpeta ya está abierta.
-    fn tell_server(&self, s: &mut Session, folder: &str) -> Result<(), String> {
-        for (uid, seen) in self.with_store(|c| c.pending(folder))? {
-            let sign = if seen { '+' } else { '-' };
-            s.uid_store(uid.to_string(), format!("{sign}FLAGS.SILENT (\\Seen)"))
-                .map_err(|_| NETWORK)?;
-            self.with_store(|c| c.told(folder, uid, seen))?;
-        }
-        Ok(())
-    }
-
-    fn check(&self, folder: &str, validity: u32) -> Result<(), String> {
-        match self.with_store(|c| c.validity(folder))? {
-            Some(v) if v == validity => Ok(()),
-            _ => Err(CHANGED.into()),
-        }
-    }
-
-    // Marca aquí y, en cuanto se pueda, en el servidor. Sin red queda pendiente.
-    pub fn mark(&self, folder: &str, uid: u32, validity: u32, seen: bool) -> Result<(), String> {
-        self.check(folder, validity)?;
-        self.with_store(|c| c.mark(folder, uid, seen, false))?;
-        self.tell(NewsKind::Mail, folder);
-        let _ = self.with_session(Who::Person, true, |s| {
-            if s.select(folder).map_err(|_| NETWORK)?.uid_validity == Some(validity) {
-                self.tell_server(s, folder)?;
+    // Repasa los siguientes mensajes de una carpeta, hacia los más antiguos.
+    fn walk(&self, folder: &str, who: Who) -> Result<(), String> {
+        self.with_session(who, true, |s| {
+            let walk = lock(&self.walks).get(folder).copied();
+            let Some(walk) = walk.filter(|w| w.next > 0) else {
+                return Ok(());
+            };
+            let info = s.examine(folder).map_err(|_| NETWORK)?;
+            if info.uid_validity != Some(walk.validity) {
+                lock(&self.walks).remove(folder);
+                return Ok(());
+            }
+            // Si entretanto se ha borrado algo, las posiciones bajan: se repite alguno, pero
+            // no se salta ninguno.
+            let top = walk.next.min(info.exists);
+            let first = top.saturating_sub(STEP - 1).max(1);
+            let mut rows = states(s, first, top)?;
+            rows.retain(|r| r.0 < walk.floor);
+            let floor = lowest(&rows, first, walk.floor);
+            if walk.floor > 0 {
+                let span = floor..=walk.floor - 1;
+                let update = self.with_store(|c| c.update(folder, walk.validity, &rows, span))?;
+                if update.changed {
+                    self.tell(NewsKind::Mail, folder);
+                }
+                self.fetch_heads(s, folder, &update.missing, false)?;
+            }
+            if let Some(w) = lock(&self.walks).get_mut(folder) {
+                *w = Walk {
+                    next: first - 1,
+                    floor,
+                    since: Instant::now(),
+                    ..walk
+                };
             }
             Ok(())
-        });
+        })
+    }
+
+    // Trae más mensajes antiguos de una carpeta: se ha llegado al final de lo que había.
+    pub fn more(&self, folder: &str) -> Result<(), String> {
+        let known = lock(&self.walks).contains_key(folder);
+        if known {
+            self.walk(folder, Who::Person)
+        } else {
+            self.sync(folder, Who::Person)
+        }
+    }
+
+    // Descarga también el contenido, hasta ocupar `room` bytes. Solo si la copia se queda en
+    // este equipo: en la memoria no cabría. Con cero, se deja de descargar.
+    pub fn prefetch(&self, room: u64) -> Result<(), String> {
+        let disk = self.with_store(|c| {
+            c.grow(i64::try_from(room).unwrap_or(i64::MAX));
+            Ok(c.kept_on_disk())
+        })?;
+        *lock(&self.contents) = disk && room > 0;
         Ok(())
+    }
+
+    // Un paso de lo que se baja poco a poco: primero las listas enteras y después el
+    // contenido. Dice si queda algo.
+    fn step(&self) -> Result<bool, String> {
+        for f in self.with_store(|c| c.folders())? {
+            let left = lock(&self.walks).get(&f.path).map(|w| w.next);
+            let done = match left {
+                None => self.sync(&f.path, Who::Alone),
+                Some(0) => continue,
+                Some(_) => self.walk(&f.path, Who::Alone),
+            };
+            if done.is_err() && lock(&self.session).is_some() {
+                // No es la red: esa carpeta no se puede leer. Se deja para no atascarse.
+                let skip = Walk {
+                    validity: 0,
+                    next: 0,
+                    floor: 0,
+                    since: Instant::now(),
+                };
+                lock(&self.walks).insert(f.path, skip);
+                return Ok(true);
+            }
+            return done.map(|()| true);
+        }
+        if !*lock(&self.contents) {
+            return Ok(false);
+        }
+        // Un mensaje grande tarda en bajar: que no haga esperar a quien está usando Buzón.
+        if lock(&self.asked).is_some_and(|t| t.elapsed() < QUIET) {
+            return Ok(true);
+        }
+        let next = self.with_store(|c| {
+            let fits = c.kept_on_disk() && c.space()? > i64::from(BIG);
+            if fits {
+                c.bare()
+            } else {
+                Ok(None)
+            }
+        })?;
+        let Some((folder, uid, validity)) = next else {
+            return Ok(false);
+        };
+        let raw = self.with_session(Who::Alone, true, |s| {
+            mail::fetch_in(s, &folder, uid, validity, BIG)
+        });
+        if raw.is_err() && lock(&self.session).is_none() {
+            return raw.map(|_| true);
+        }
+        let raw = raw.ok();
+        self.with_store(|c| c.stock(&folder, uid, raw.as_deref()))?;
+        Ok(true)
+    }
+
+    // Baja lo que falta hasta que toque volver a preguntar por el correo nuevo.
+    fn fill(&self) {
+        let start = Instant::now();
+        let mut busy = true;
+        while self.mode() == Mode::Awake {
+            let left = ROUND.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                return;
+            }
+            busy = busy && self.step().unwrap_or(false);
+            self.sleep(if busy { PAUSE.min(left) } else { left }, false);
+        }
+    }
+
+    // Busca en el servidor, dentro de los mensajes enteros de una carpeta. Con `older`, hay
+    // más de los que se enseñan.
+    pub fn search(&self, folder: &str, text: &str) -> Result<Listing, String> {
+        let outgoing = self.with_store(|c| c.outgoing(folder))?;
+        let (validity, older, mut rows) =
+            self.with_session(Who::Person, true, |s| mail::search_in(s, folder, text))?;
+        rows.sort_unstable_by_key(|r| std::cmp::Reverse(r.0));
+        let items = rows
+            .iter()
+            .filter_map(|(uid, seen, head)| mail::summary(head, *uid, *seen, outgoing));
+        Ok(Listing {
+            validity,
+            items: items.collect(),
+            older,
+        })
+    }
+
+    // Cuenta al servidor lo que se ha marcado aquí. La carpeta ya está abierta.
+    fn tell_server(&self, s: &mut Session, folder: &str) -> Result<(), String> {
+        let all = self.with_store(|c| c.pending(folder))?;
+        for seen in [true, false] {
+            let uids: Vec<u32> = all.iter().filter(|p| p.1 == seen).map(|p| p.0).collect();
+            for part in uids.chunks(BATCH) {
+                flag(s, part, seen)?;
+                for uid in part {
+                    self.with_store(|c| c.told(folder, *uid, seen))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // Lo que no se ha descargado aún se comprueba en el servidor.
+    fn check(&self, folder: &str, validity: u32) -> Result<(), String> {
+        match self.with_store(|c| c.validity(folder))? {
+            Some(v) if v != validity => Err(CHANGED.into()),
+            _ => Ok(()),
+        }
+    }
+
+    // Marca aquí y, en cuanto se pueda, en el servidor. Sin red queda pendiente, salvo los
+    // mensajes que no están en la copia, como los que salen al buscar.
+    pub fn mark(
+        &self,
+        folder: &str,
+        uids: &[u32],
+        validity: u32,
+        seen: bool,
+    ) -> Result<(), String> {
+        self.check(folder, validity)?;
+        let mut away = vec![];
+        for uid in uids {
+            if !self.with_store(|c| c.mark(folder, *uid, seen, false))? {
+                away.push(*uid);
+            }
+        }
+        self.tell(NewsKind::Mail, folder);
+        let told = self.with_session(Who::Person, true, |s| {
+            if s.select(folder).map_err(|_| NETWORK)?.uid_validity != Some(validity) {
+                return Err(CHANGED.into());
+            }
+            self.tell_server(s, folder)?;
+            away.chunks(BATCH).try_for_each(|part| flag(s, part, seen))
+        });
+        if away.is_empty() {
+            Ok(())
+        } else {
+            told
+        }
     }
 
     // Un mensaje ya abierto se lee de la copia, sin esperar al servidor.
@@ -376,7 +635,7 @@ impl Engine {
             let content = mail::content(&raw)?;
             if self.with_store(|c| c.seen(folder, uid))? == Some(false) {
                 let (me, folder) = (self.clone(), folder.to_owned());
-                thread::spawn(move || me.mark(&folder, uid, validity, true));
+                thread::spawn(move || me.mark(&folder, &[uid], validity, true));
             }
             return Ok(content);
         }
@@ -391,10 +650,10 @@ impl Engine {
         Ok(content)
     }
 
-    pub fn move_message(
+    pub fn move_messages(
         &self,
         folder: &str,
-        uid: u32,
+        uids: &[u32],
         validity: u32,
         to: &str,
     ) -> Result<(), String> {
@@ -405,11 +664,19 @@ impl Engine {
                 s.select(folder).map_err(|_| NETWORK)?;
                 self.tell_server(s, folder)?;
             }
-            mail::move_in(s, folder, uid, validity, to)
+            mail::move_in(s, folder, uids, validity, to)
         })?;
-        self.with_store(|c| c.remove(folder, uid..=uid))?;
+        self.forget(folder, uids)?;
         self.tell(NewsKind::Mail, folder);
         Ok(())
+    }
+
+    // Quita de la copia lo que ya no está en la carpeta.
+    fn forget(&self, folder: &str, uids: &[u32]) -> Result<(), String> {
+        self.with_store(|c| {
+            uids.iter()
+                .try_for_each(|uid| c.remove(folder, *uid..=*uid))
+        })
     }
 
     // Eliminar del todo solo se puede en la papelera.
@@ -422,14 +689,14 @@ impl Engine {
             if !known.iter().any(trash) && !mail::folders_in(s)?.iter().any(trash) {
                 return Err("Solo se puede eliminar del todo desde la papelera.".into());
             }
-            mail::open(s, folder, 1, validity)?;
+            mail::open(s, folder, &[1], validity)?;
             mail::erase_in(s, set)
         })
     }
 
-    pub fn erase(&self, folder: &str, uid: u32, validity: u32) -> Result<(), String> {
-        self.erase_set(folder, &uid.to_string(), validity)?;
-        self.with_store(|c| c.remove(folder, uid..=uid))?;
+    pub fn erase(&self, folder: &str, uids: &[u32], validity: u32) -> Result<(), String> {
+        self.erase_set(folder, &mail::set(uids), validity)?;
+        self.forget(folder, uids)?;
         self.tell(NewsKind::Mail, folder);
         Ok(())
     }
@@ -443,12 +710,68 @@ impl Engine {
         Ok(())
     }
 
-    // Dice si la copia ha quedado en Enviados.
-    pub fn send(&self, draft: Draft) -> Result<bool, String> {
-        let copy = mail::send(&self.server, &self.user, &self.password, draft)?;
-        // El mensaje ya ha salido: un fallo desde aquí no debe invitar a repetirlo.
-        let saved = self.with_session(Who::Person, false, |s| mail::save_sent(s, &copy));
-        Ok(saved.unwrap_or(false))
+    // Deja un mensaje en la bandeja de salida. Durante `hold` segundos se puede deshacer.
+    // `id` es también el de su borrador, que se quita cuando el mensaje sale.
+    pub fn post(&self, draft: Draft, id: &str, hold: u32) -> Result<(), String> {
+        let (letter, bcc) = mail::letter(&self.user, draft, id)?;
+        self.with_store(|c| c.post(id, &letter, &bcc, epoch() + i64::from(hold)))
+    }
+
+    pub fn outbox(&self) -> Result<Vec<Outgoing>, String> {
+        self.with_store(|c| c.outbox(epoch()))
+    }
+
+    // Saca un mensaje de la salida para seguir escribiéndolo.
+    pub fn unpost(&self, id: &str) -> Result<OpenDraft, String> {
+        match self.with_store(|c| c.unpost(id, epoch()))? {
+            Some(raw) => mail::open_draft(&raw),
+            None => Err("Ya se ha enviado o se está enviando.".into()),
+        }
+    }
+
+    // Entrega un mensaje de la salida. `asked`: lo pide quien usa la aplicación. Si no, solo
+    // sale lo que se puede repetir sin peligro.
+    pub fn flush(&self, id: &str, asked: bool) -> Result<Sent, String> {
+        let Some((letter, bcc)) = self.with_store(|c| c.claim(id, epoch(), asked))? else {
+            // Lo lleva otra ventana, o ya no está.
+            return Ok(Sent {
+                state: SendState::Sending,
+                note: String::new(),
+            });
+        };
+        let gone = mail::send(
+            &self.server,
+            &self.user,
+            &self.password,
+            &letter,
+            &bcc,
+            || self.with_store(|c| c.leaving(id, epoch())),
+        );
+        let (state, note) = match gone {
+            Ok(()) => {
+                // El mensaje ya ha salido: un fallo desde aquí no debe invitar a repetirlo.
+                self.with_store(|c| c.delivered(id))?;
+                let copy = mail::whole(&letter, &bcc);
+                let saved = self.with_session(Who::Person, false, |s| mail::save_sent(s, &copy));
+                let left = self.drop_draft(id, None).is_err();
+                let note = if !saved.unwrap_or(false) {
+                    "Enviado, pero falta la copia en Enviados. No repitas el envío."
+                } else if left {
+                    "Enviado, pero su borrador sigue en Borradores: no lo envíes otra vez."
+                } else {
+                    ""
+                };
+                return Ok(Sent {
+                    state: SendState::Sent,
+                    note: note.into(),
+                });
+            }
+            Err(Fault::Later(note)) => (SendState::Waiting, note),
+            Err(Fault::Refused(note)) => (SendState::Refused, note),
+            Err(Fault::Unsure(note)) => (SendState::Unsure, note),
+        };
+        self.with_store(|c| c.hold(id, state, epoch(), &note))?;
+        Ok(Sent { state, note })
     }
 
     fn drafts(&self, s: &mut Session) -> Result<String, String> {
@@ -476,7 +799,7 @@ impl Engine {
             let (validity, old) = mail::versions_in(s, &folder, id)?;
             work(s, &folder, validity, &old)?;
             if self.with_store(|c| c.validity(&folder))?.is_some() {
-                let _ = self.sync_in(s, &folder);
+                let _ = self.sync_in(s, &folder, false);
             }
             Ok(())
         })
@@ -501,7 +824,7 @@ impl Engine {
         let raw = match self.with_store(|c| c.body(folder, uid))? {
             Some(raw) => raw,
             None => self.with_session(Who::Person, true, |s| {
-                mail::fetch_in(s, folder, uid, validity)
+                mail::fetch_in(s, folder, uid, validity, mail::LIMIT)
             })?,
         };
         mail::open_draft(&raw)
@@ -510,9 +833,8 @@ impl Engine {
     pub fn drop_draft(&self, id: &str, to: Option<&str>) -> Result<(), String> {
         self.with_draft(id, Who::Person, |s, folder, validity, old| match to {
             None => mail::erase_in(s, &mail::set(old)),
-            Some(to) => old
-                .iter()
-                .try_for_each(|uid| mail::move_in(s, folder, *uid, validity, to)),
+            Some(_) if old.is_empty() => Ok(()),
+            Some(to) => mail::move_in(s, folder, old, validity, to),
         })
     }
 
@@ -537,7 +859,7 @@ impl Engine {
                         online = true;
                         self.tell(NewsKind::Online, "");
                     }
-                    self.sleep(ROUND, false);
+                    self.fill();
                 }
                 Err(_) if self.mode() == Mode::Closed => return,
                 Err(e) => {
@@ -615,12 +937,24 @@ mod tests {
         Engine::open(fake.server(), "ficticio".into(), "ficticia".into(), copy).unwrap()
     }
     fn subjects(e: &Engine) -> Vec<String> {
-        let list = e.listing("INBOX").unwrap();
+        let list = e.listing("INBOX", 999).unwrap();
         list.items.into_iter().map(|m| m.subject).collect()
+    }
+    // Manda un mensaje, que tiene que salir y quedar en Enviados.
+    fn send(e: &Engine, draft: Draft) {
+        e.post(draft, ID, 0).unwrap();
+        let sent = e.flush(ID, true).unwrap();
+        assert_eq!((sent.state, sent.note.as_str()), (SendState::Sent, ""));
+        assert!(e.outbox().unwrap().is_empty());
     }
     fn place(name: &str) -> PathBuf {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        dir.join("target/pruebas").join(name).join("copia.db")
+        let file = dir.join("target/pruebas").join(name).join("copia.db");
+        // Lo que dejara una prueba que falló.
+        for end in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{end}", file.display()));
+        }
+        file
     }
     fn until(what: &str, mut done: impl FnMut() -> bool) {
         let start = Instant::now();
@@ -645,7 +979,7 @@ mod tests {
         });
         e.sync("INBOX", Who::Retry).unwrap();
         assert_eq!(subjects(&e), ["m4", "m3", "m1"]);
-        let seen: Vec<_> = e.listing("INBOX").unwrap().items;
+        let seen: Vec<_> = e.listing("INBOX", 999).unwrap().items;
         assert_eq!(
             seen.iter().map(|m| m.seen).collect::<Vec<_>>(),
             [false, false, true]
@@ -674,14 +1008,207 @@ mod tests {
         assert_eq!(fake.state().count("UID FETCH 120,"), 0);
         assert_eq!(fake.state().count("HEADER.FIELDS"), 2);
     }
+    // Todas las listas al día, como cuando Buzón lleva un rato abierto.
+    fn whole(e: &Engine) {
+        for _ in 0..500 {
+            if !e.step().unwrap() {
+                return;
+            }
+        }
+        panic!("no acaba nunca");
+    }
     #[test]
-    fn solo_se_tienen_a_mano_los_ultimos() {
-        let fake = server(WINDOW as usize + 5);
+    fn primero_llega_lo_nuevo_y_despues_todo_lo_demas() {
+        let fake = server(WINDOW as usize + 250);
         let e = open(&fake, None);
         e.sync("INBOX", Who::Retry).unwrap();
-        let all = subjects(&e);
-        assert_eq!(all.len(), WINDOW as usize);
-        assert_eq!((all[0].as_str(), all[199].as_str()), ("m205", "m6"));
+        let all = e.listing("INBOX", 999).unwrap();
+        assert_eq!(all.items.len(), WINDOW as usize);
+        assert_eq!(all.items[0].subject, "m450");
+        assert!(all.older);
+        // Al llegar al final de la lista se pide un poco más.
+        e.more("INBOX").unwrap();
+        let all = e.listing("INBOX", 999).unwrap();
+        assert_eq!(all.items.len(), (WINDOW + STEP) as usize);
+        assert_eq!(all.items[299].subject, "m151");
+        whole(&e);
+        let all = e.listing("INBOX", 999).unwrap();
+        assert_eq!((all.items.len(), all.older), (450, false));
+        assert_eq!(all.items[449].subject, "m1");
+        // Se enseña por partes, sin pedir nada al servidor.
+        let some = e.listing("INBOX", 60).unwrap();
+        assert_eq!((some.items.len(), some.older), (60, true));
+        assert_eq!(fake.state().logins, 1);
+    }
+    #[test]
+    fn lo_que_cambia_en_lo_antiguo_se_ve_al_actualizar() {
+        let fake = server(WINDOW as usize + 150);
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        whole(&e);
+        fake.change(|s| {
+            let inbox = s.mailbox("INBOX");
+            inbox.mails.retain(|m| m.uid != 40);
+            inbox.mails[0].seen = true;
+            s.orders.clear();
+        });
+        // Mirar solo lo nuevo no quita lo antiguo.
+        e.sync("INBOX", Who::Alone).unwrap();
+        assert_eq!(subjects(&e).len(), 350);
+        e.sync("INBOX", Who::Retry).unwrap();
+        whole(&e);
+        let all = e.listing("INBOX", 999).unwrap().items;
+        assert_eq!(all.len(), 349);
+        assert!(all.iter().all(|m| m.uid != 40) && all[348].seen);
+        // Sin volver a descargar ninguna cabecera.
+        assert_eq!(fake.state().count("HEADER.FIELDS"), 0);
+    }
+    #[test]
+    fn si_se_borra_algo_durante_el_repaso_no_se_salta_ninguno() {
+        let fake = server(WINDOW as usize + 300);
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        e.more("INBOX").unwrap();
+        // Bajan las posiciones de lo ya visto y de lo que falta por ver.
+        fake.change(|s| {
+            s.mailbox("INBOX")
+                .mails
+                .retain(|m| ![450, 250, 120, 7].contains(&m.uid));
+        });
+        whole(&e);
+        e.sync("INBOX", Who::Retry).unwrap();
+        whole(&e);
+        let here: Vec<u32> = e
+            .listing("INBOX", 999)
+            .unwrap()
+            .items
+            .iter()
+            .map(|m| m.uid)
+            .collect();
+        let there: Vec<u32> = fake
+            .state()
+            .mailbox("INBOX")
+            .mails
+            .iter()
+            .rev()
+            .map(|m| m.uid)
+            .collect();
+        assert_eq!(here, there);
+    }
+    #[test]
+    fn el_contenido_se_descarga_solo_si_se_guarda_en_el_equipo() {
+        let fake = server(3);
+        fake.change(|s| {
+            s.mailbox("Papelera").add(letter("basura"), true);
+            s.mailbox("Archivo").add(letter("antiguo"), true);
+        });
+        let place = place("contenido");
+        let e = open(&fake, Some((&place, KEY)));
+        e.sync_folders(Who::Retry).unwrap();
+        e.prefetch(500 * 1024 * 1024).unwrap();
+        whole(&e);
+        // Bajarlo no es leerlo.
+        assert!(fake.state().mailbox("INBOX").mails.iter().all(|m| !m.seen));
+        fake.state().down = true;
+        thread::sleep(Duration::from_millis(60));
+        assert_eq!(e.read("INBOX", 2, 7).unwrap().text.trim(), "Texto de m2");
+        assert_eq!(
+            e.read("Archivo", 1, 7).unwrap().text.trim(),
+            "Texto de antiguo"
+        );
+        assert!(e.read("Papelera", 1, 7).is_err());
+        e.close(true);
+
+        fake.state().down = false;
+        fake.state().orders.clear();
+        let e = open(&fake, None);
+        e.sync_folders(Who::Retry).unwrap();
+        e.prefetch(500 * 1024 * 1024).unwrap();
+        whole(&e);
+        assert_eq!(fake.state().count("BODY.PEEK[]"), 0);
+    }
+    #[test]
+    fn sin_sitio_se_deja_de_descargar() {
+        let fake = server(3);
+        let place = place("sin-sitio");
+        let e = open(&fake, Some((&place, KEY)));
+        e.sync_folders(Who::Retry).unwrap();
+        e.prefetch(1).unwrap();
+        // Lo mínimo son 200 MB, y se guarda margen para un mensaje grande.
+        e.with_store(|c| {
+            c.update("INBOX", 7, &[(900, true)], 900..=900)?;
+            c.add("INBOX", &[(900, true, b"Subject: x\r\n\r\n")])?;
+            c.stock("INBOX", 900, Some(&vec![0; 185 * 1024 * 1024]))
+        })
+        .unwrap();
+        lock(&e.walks).clear();
+        for f in ["INBOX", "Enviados", "Borradores", "Archivo", "Papelera"] {
+            let done = Walk {
+                validity: 7,
+                next: 0,
+                floor: 0,
+                since: Instant::now(),
+            };
+            lock(&e.walks).insert(f.into(), done);
+        }
+        assert!(!e.step().unwrap());
+        assert_eq!(fake.state().count("BODY.PEEK[]"), 0);
+        e.close(true);
+    }
+    #[test]
+    fn varios_mensajes_se_mueven_y_se_marcan_de_una_vez() {
+        let fake = server(6);
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        e.mark("INBOX", &[1, 2, 3], 7, true).unwrap();
+        assert_eq!(fake.state().count("UID STORE 1,2,3 "), 1);
+        for capabilities in ["IMAP4rev1 UIDPLUS", "IMAP4rev1 MOVE UIDPLUS"] {
+            fake.state().capabilities = capabilities;
+            let left = subjects(&e).len();
+            let top = e.listing("INBOX", 999).unwrap().items[0].uid;
+            e.move_messages("INBOX", &[top, top - 1], 7, "Archivo")
+                .unwrap();
+            assert_eq!(subjects(&e).len(), left - 2);
+        }
+        assert_eq!(subjects(&e), ["m2", "m1"]);
+        assert_eq!(fake.state().mailbox("INBOX").mails.len(), 2);
+        assert_eq!(fake.state().mailbox("Archivo").mails.len(), 4);
+        assert!(e.move_messages("INBOX", &[], 7, "Archivo").is_err());
+    }
+    #[test]
+    fn se_busca_dentro_de_los_mensajes_de_cualquier_carpeta() {
+        let fake = server(3);
+        fake.change(|s| {
+            s.mailbox("Archivo").add(letter("Evaluación final"), false);
+        });
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        // Está en el texto y no en el asunto, y tienen que salir todas las palabras.
+        let found = e.search("INBOX", "texto M2").unwrap();
+        assert_eq!(found.items.len(), 1);
+        assert_eq!(
+            (found.items[0].uid, found.validity, found.older),
+            (2, 7, false)
+        );
+        assert!(e.search("INBOX", "texto nada").unwrap().items.is_empty());
+        // Una carpeta que nunca se ha abierto: se puede leer, marcar y mover lo que sale.
+        let found = e.search("Archivo", "evaluación").unwrap();
+        assert_eq!(found.items[0].subject, "Evaluación final");
+        assert_eq!(fake.state().count("CHARSET UTF-8 TEXT \"evaluación\""), 1);
+        e.read("Archivo", 1, 7).unwrap();
+        assert!(fake.state().mailbox("Archivo").mails[0].seen);
+        e.mark("Archivo", &[1], 7, false).unwrap();
+        assert!(!fake.state().mailbox("Archivo").mails[0].seen);
+        assert!(e.mark("Archivo", &[1], 8, false).is_err());
+        e.move_messages("Archivo", &[1], 7, "INBOX").unwrap();
+        assert!(fake.state().mailbox("Archivo").mails.is_empty());
+        // Las comillas no se salen de la búsqueda.
+        assert!(e
+            .search("INBOX", "a\" DELETED \"")
+            .unwrap()
+            .items
+            .is_empty());
+        assert!(e.search("INBOX", " \" ").is_err());
     }
     #[test]
     fn todo_va_por_la_misma_sesion() {
@@ -691,8 +1218,8 @@ mod tests {
         e.sync_folders(Who::Retry).unwrap();
         assert_eq!(e.folders().unwrap().len(), 5);
         assert_eq!(e.read("INBOX", 1, 7).unwrap().text.trim(), "Texto de m1");
-        e.mark("INBOX", 1, 7, false).unwrap();
-        e.move_message("INBOX", 2, 7, "Archivo").unwrap();
+        e.mark("INBOX", &[1], 7, false).unwrap();
+        e.move_messages("INBOX", &[2], 7, "Archivo").unwrap();
         assert_eq!(subjects(&e), ["m1"]);
         let mut state = fake.state();
         assert_eq!(state.logins, 1);
@@ -717,7 +1244,7 @@ mod tests {
         e.sync("INBOX", Who::Retry).unwrap();
         // El servidor lo mueve, pero la respuesta no llega.
         fake.state().cut = Some(("UID MOVE", 0));
-        assert!(e.move_message("INBOX", 1, 7, "Papelera").is_err());
+        assert!(e.move_messages("INBOX", &[1], 7, "Papelera").is_err());
         assert_eq!(fake.state().count("UID MOVE"), 1);
         assert_eq!(subjects(&e), ["m1"]);
         // Al actualizar se ve lo que ha pasado de verdad.
@@ -734,7 +1261,7 @@ mod tests {
         e.sync_folders(Who::Retry).unwrap();
         e.read("INBOX", 1, 7).unwrap();
         e.close(false);
-        assert!(e.listing("INBOX").is_err());
+        assert!(e.listing("INBOX", 999).is_err());
 
         fake.state().down = true;
         let e = open(&fake, Some((&place, KEY)));
@@ -757,16 +1284,16 @@ mod tests {
         e.read("INBOX", 1, 7).unwrap();
         assert!(fake.state().mailbox("INBOX").mails[0].seen);
         fake.state().down = true;
-        e.mark("INBOX", 1, 7, false).unwrap();
-        assert!(!e.listing("INBOX").unwrap().items[1].seen);
+        e.mark("INBOX", &[1], 7, false).unwrap();
+        assert!(!e.listing("INBOX", 999).unwrap().items[1].seen);
         fake.state().down = false;
         e.sync("INBOX", Who::Retry).unwrap();
-        assert!(!e.listing("INBOX").unwrap().items[1].seen);
+        assert!(!e.listing("INBOX", 999).unwrap().items[1].seen);
         assert!(!fake.state().mailbox("INBOX").mails[0].seen);
         // Ya no está pendiente: lo que se marque después en otro sitio manda.
         fake.change(|s| s.mailbox("INBOX").mails[0].seen = true);
         e.sync("INBOX", Who::Retry).unwrap();
-        assert!(e.listing("INBOX").unwrap().items[1].seen);
+        assert!(e.listing("INBOX", 999).unwrap().items[1].seen);
         assert!(fake.state().mailbox("INBOX").mails[0].seen);
     }
     #[test]
@@ -784,7 +1311,7 @@ mod tests {
         assert_eq!(fake.state().logins, 2);
         // Mover no se repite, así que antes se comprueba que la sesión sigue viva.
         close();
-        e.move_message("INBOX", 1, 7, "Archivo").unwrap();
+        e.move_messages("INBOX", &[1], 7, "Archivo").unwrap();
         assert_eq!(fake.state().logins, 3);
         assert_eq!(fake.state().mailbox("Archivo").mails.len(), 1);
     }
@@ -820,7 +1347,9 @@ mod tests {
         assert!(rx.iter().any(|n| n == (NewsKind::Mail, "INBOX".into())));
         // Lo leído en otro sitio también se nota.
         fake.change(|s| s.mailbox("INBOX").mails[0].seen = true);
-        until("leído fuera", || e.listing("INBOX").unwrap().items[1].seen);
+        until("leído fuera", || {
+            e.listing("INBOX", 999).unwrap().items[1].seen
+        });
         assert_eq!(fake.state().logins, 1);
 
         fake.state().down = true;
@@ -839,7 +1368,7 @@ mod tests {
         let e = open(&fake, None);
         e.listen(|_| {});
         thread::sleep(Duration::from_millis(500));
-        e.move_message("INBOX", 1, 7, "Archivo").unwrap();
+        e.move_messages("INBOX", &[1], 7, "Archivo").unwrap();
         assert_eq!(fake.state().logins, 1);
         // Sin novedades no se vuelve a pedir la lista.
         assert_eq!(fake.state().count("FETCH 1:1 (UID FLAGS)"), 1);
@@ -854,7 +1383,7 @@ mod tests {
         e.sync("Archivo", Who::Retry).unwrap();
         fake.state().down = true;
         thread::sleep(Duration::from_millis(60));
-        e.mark("Archivo", 1, 7, true).unwrap();
+        e.mark("Archivo", &[1], 7, true).unwrap();
         fake.state().down = false;
         e.listen(|_| {});
         until("la marca", || fake.state().mailbox("Archivo").mails[0].seen);
@@ -945,15 +1474,15 @@ mod tests {
         let fake = server(0);
         let e = open(&fake, None);
         fake.state().late = Some(true);
-        assert_eq!(e.send(draft()), Ok(true));
+        send(&e, draft());
         assert_eq!(fake.state().delivered.len(), 1);
         // Sin cifrado no se manda ni la contraseña ni el mensaje.
         fake.change(|s| {
             s.late = Some(false);
             s.orders.clear();
         });
-        let error = e.send(draft()).unwrap_err();
-        assert!(error.starts_with("No se ha enviado"), "{error}");
+        e.post(draft(), ID, 0).unwrap();
+        assert_eq!(e.flush(ID, true).unwrap().state, SendState::Waiting);
         let state = fake.state();
         assert_eq!(state.delivered.len(), 1);
         assert_eq!(state.count("AUTH"), 0, "{:?}", state.orders);
@@ -971,7 +1500,7 @@ mod tests {
             thread: String::new(),
             attachments: vec![],
         };
-        assert_eq!(e.send(draft), Ok(true));
+        send(&e, draft);
         let mut state = fake.state();
         let (to, text) = state.delivered[0].clone();
         assert_eq!(to, ["b@example.org", "oculta@example.org"]);
@@ -1022,6 +1551,107 @@ mod tests {
             .collect()
     }
 
+    fn message(body: &str) -> Draft {
+        Draft {
+            to: vec!["b@example.org".into()],
+            bcc: vec!["oculta@example.org".into()],
+            ..draft(body)
+        }
+    }
+    fn state(e: &Engine) -> (SendState, String) {
+        let all = e.outbox().unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].subject, "Reunión");
+        assert_eq!(all[0].people[0].email, "b@example.org");
+        (all[0].state, all[0].note.clone())
+    }
+    #[test]
+    fn un_envio_se_puede_deshacer_y_seguir_escribiendo() {
+        let fake = server(0);
+        let e = open(&fake, None);
+        e.post(message("hola\n\nadiós\n"), ID, 60).unwrap();
+        // Durante ese rato no sale solo.
+        assert_eq!(e.flush(ID, false).unwrap().state, SendState::Sending);
+        let back = e.unpost(ID).unwrap();
+        assert_eq!((back.id.as_str(), back.formatted), (ID, false));
+        assert_eq!(back.draft.body.trim_end(), "hola\n\nadiós");
+        assert_eq!(back.draft.bcc, ["oculta@example.org"]);
+        assert!(e.outbox().unwrap().is_empty());
+        assert!(e.unpost(ID).is_err());
+        assert!(fake.state().delivered.is_empty());
+    }
+    #[test]
+    fn al_salir_un_mensaje_desaparece_su_borrador() {
+        let fake = server(0);
+        fake.change(|s| s.mailbox("Borradores").add(letter("ajeno"), true));
+        let e = open(&fake, None);
+        e.save_draft(draft("a medias"), ID, Who::Person).unwrap();
+        send(&e, message("entero"));
+        assert_eq!(bodies(&fake, "Borradores"), ["Texto de ajeno"]);
+        assert_eq!(bodies(&fake, "Enviados"), ["entero"]);
+        assert_eq!(fake.state().delivered.len(), 1);
+    }
+    #[test]
+    fn sin_red_espera_en_la_salida_aunque_se_cierre_buzon() {
+        let fake = server(0);
+        let place = place("salida");
+        let e = open(&fake, Some((&place, KEY)));
+        fake.state().down = true;
+        e.post(message("hola"), ID, 0).unwrap();
+        assert_eq!(e.flush(ID, false).unwrap().state, SendState::Waiting);
+        assert_eq!(
+            state(&e),
+            (
+                SendState::Waiting,
+                "No hay conexión con el servidor.".into()
+            )
+        );
+        e.close(false);
+        fake.state().down = false;
+        let e = open(&fake, Some((&place, KEY)));
+        assert_eq!(state(&e).0, SendState::Waiting);
+        assert_eq!(e.flush(ID, false).unwrap().state, SendState::Sent);
+        assert_eq!(fake.state().delivered.len(), 1);
+        assert!(e.outbox().unwrap().is_empty());
+        e.close(true);
+    }
+    #[test]
+    fn un_envio_dudoso_no_se_repite_solo() {
+        let fake = server(0);
+        let place = place("dudoso");
+        let e = open(&fake, Some((&place, KEY)));
+        e.post(message("hola"), ID, 0).unwrap();
+        // Buzón se cierra cuando el servidor ya lo estaba recibiendo.
+        e.with_store(|c| {
+            c.claim(ID, epoch() - 1000, false)?;
+            c.leaving(ID, epoch() - 1000)
+        })
+        .unwrap();
+        let (now, note) = state(&e);
+        assert!(now == SendState::Unsure && note.contains("puede que haya salido"));
+        assert_eq!(e.flush(ID, false).unwrap().state, SendState::Sending);
+        assert!(fake.state().delivered.is_empty());
+        // Solo si se pide.
+        assert_eq!(e.flush(ID, true).unwrap().state, SendState::Sent);
+        assert_eq!(fake.state().delivered.len(), 1);
+        e.close(true);
+    }
+    #[test]
+    fn dos_ventanas_no_envian_dos_veces_lo_mismo() {
+        let fake = server(0);
+        let place = place("dos-envios");
+        let e = open(&fake, Some((&place, KEY)));
+        let other = open(&fake, Some((&place, KEY)));
+        e.post(message("hola"), ID, 0).unwrap();
+        thread::scope(|s| {
+            s.spawn(|| e.flush(ID, true).unwrap());
+            s.spawn(|| other.flush(ID, true).unwrap());
+        });
+        assert_eq!(fake.state().delivered.len(), 1);
+        other.close(false);
+        e.close(true);
+    }
+
     #[test]
     fn un_borrador_sustituye_a_su_version_anterior_y_a_nadie_mas() {
         let fake = server(0);
@@ -1029,12 +1659,12 @@ mod tests {
         let e = open(&fake, None);
         e.save_draft(draft("uno"), ID, Who::Person).unwrap();
         // Sin haber abierto la carpeta no hace falta ponerla al día.
-        assert!(e.listing("Borradores").unwrap().items.is_empty());
+        assert!(e.listing("Borradores", 999).unwrap().items.is_empty());
         e.sync("Borradores", Who::Person).unwrap();
         e.save_draft(draft("uno y dos"), ID, Who::Person).unwrap();
         assert_eq!(bodies(&fake, "Borradores"), ["Texto de ajeno", "uno y dos"]);
         // La lista ya está al día y desde ella se puede seguir escribiendo.
-        let list = e.listing("Borradores").unwrap();
+        let list = e.listing("Borradores", 999).unwrap();
         assert_eq!(list.items.len(), 2);
         let found = e
             .open_draft("Borradores", list.items[0].uid, list.validity)
@@ -1090,26 +1720,26 @@ mod tests {
         let e = open(&fake, None);
         e.sync("INBOX", Who::Person).unwrap();
         e.sync("Papelera", Who::Person).unwrap();
-        let inbox = e.listing("INBOX").unwrap();
+        let inbox = e.listing("INBOX", 999).unwrap();
         // Ni un mensaje ni una carpeta que no sean de la papelera.
         assert!(e
-            .erase("INBOX", inbox.items[0].uid, inbox.validity)
+            .erase("INBOX", &[inbox.items[0].uid], inbox.validity)
             .is_err());
         assert!(e.empty("INBOX", 99, inbox.validity).is_err());
         assert_eq!(fake.state().mailbox("INBOX").mails.len(), 2);
 
-        let trash = e.listing("Papelera").unwrap();
-        e.erase("Papelera", 2, trash.validity).unwrap();
+        let trash = e.listing("Papelera", 999).unwrap();
+        e.erase("Papelera", &[2], trash.validity).unwrap();
         assert_eq!(bodies(&fake, "Papelera"), ["Texto de uno", "Texto de tres"]);
-        assert_eq!(e.listing("Papelera").unwrap().items.len(), 2);
+        assert_eq!(e.listing("Papelera", 999).unwrap().items.len(), 2);
         // Con otra numeración, ese número puede ser de otro mensaje.
-        assert!(e.erase("Papelera", 1, trash.validity + 1).is_err());
+        assert!(e.erase("Papelera", &[1], trash.validity + 1).is_err());
         // Lo que llega después de haberla visto no se elimina al vaciarla.
         fake.state().mailbox("Papelera").add(letter("cuatro"), true);
         e.empty("Papelera", 3, trash.validity).unwrap();
         assert_eq!(bodies(&fake, "Papelera"), ["Texto de cuatro"]);
         assert!(e
-            .listing("Papelera")
+            .listing("Papelera", 999)
             .unwrap()
             .items
             .iter()
@@ -1124,9 +1754,9 @@ mod tests {
         }
         let e = open(&fake, None);
         e.sync("Papelera", Who::Person).unwrap();
-        let validity = e.listing("Papelera").unwrap().validity;
+        let validity = e.listing("Papelera", 999).unwrap().validity;
         fake.state().cut = Some(("UID EXPUNGE", 0));
-        e.erase("Papelera", 1, validity).unwrap();
+        e.erase("Papelera", &[1], validity).unwrap();
         assert_eq!(bodies(&fake, "Papelera"), ["Texto de dos"]);
     }
 

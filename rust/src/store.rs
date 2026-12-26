@@ -13,14 +13,18 @@ use std::{
 };
 
 use crate::{
-    api::{Folder, FolderKind, Listing},
-    mail::summary,
+    api::{Folder, FolderKind, Listing, Outgoing, SendState},
+    mail::{summary, whole},
 };
 
 // Si cambian las tablas, se sube y la copia se vuelve a descargar.
 const VERSION: i64 = 1;
-// Lo que ocupan como mucho los mensajes guardados para leerlos sin conexión.
+// Lo que ocupan como mucho los mensajes guardados para leerlos sin conexión, salvo que se
+// pida más.
 const ROOM: i64 = 200 * 1024 * 1024;
+// Segundos que tiene una ventana de Buzón para entregar un mensaje. Si pasan sin decir nada,
+// es que se cerró a medias.
+const LEASE: i64 = 300;
 const KINDS: [FolderKind; 7] = [
     FolderKind::Inbox,
     FolderKind::Sent,
@@ -44,10 +48,25 @@ const TABLES: &str = "
         PRIMARY KEY(folder, uid),
         FOREIGN KEY(folder, uid) REFERENCES messages(folder, uid) ON DELETE CASCADE);
 ";
+// Bandeja de salida: lo que falta por enviar. Es lo único que no está en el servidor. Si
+// algún día hay que cambiar de `VERSION`, antes hay que salvarla. `moment`: hasta cuándo se
+// puede deshacer o, mientras se entrega, hasta cuándo se espera a quien lo está haciendo.
+const OUTBOX: &str = "CREATE TABLE IF NOT EXISTS outbox(
+    id TEXT PRIMARY KEY, letter BLOB NOT NULL, bcc TEXT NOT NULL,
+    state INTEGER NOT NULL, moment INTEGER NOT NULL, note TEXT NOT NULL)";
+// Estados de la salida.
+const WAITING: u8 = 0;
+// Reservado por una ventana, pero todavía sin mandar nada.
+const TAKEN: u8 = 1;
+// El servidor ya ha empezado a recibirlo.
+const LEAVING: u8 = 2;
+const REFUSED: u8 = 3;
+const UNSURE: u8 = 4;
 
 pub struct Store {
     db: Connection,
     place: Option<PathBuf>,
+    room: i64,
 }
 
 // Lo que hay en el servidor y todavía no está aquí, y si ha cambiado algo.
@@ -86,7 +105,11 @@ impl Store {
     pub fn in_memory() -> Result<Store> {
         let db = Connection::open_in_memory()?;
         Self::prepare(&db)?;
-        Ok(Store { db, place: None })
+        Ok(Store {
+            db,
+            place: None,
+            room: ROOM,
+        })
     }
 
     // `key`: 32 bytes en hexadecimal.
@@ -113,6 +136,7 @@ impl Store {
                 Self::prepare(&db)?;
             } else {
                 db.execute_batch("PRAGMA foreign_keys = ON")?;
+                db.execute_batch(OUTBOX)?;
             }
             Ok(Some(db))
         };
@@ -133,12 +157,13 @@ impl Store {
         Ok(Store {
             db,
             place: Some(place.into()),
+            room: ROOM,
         })
     }
 
     fn prepare(db: &Connection) -> Result<()> {
         db.execute_batch(&format!(
-            "PRAGMA foreign_keys = ON; BEGIN; {TABLES} PRAGMA user_version = {VERSION}; COMMIT"
+            "PRAGMA foreign_keys = ON; BEGIN; {TABLES} {OUTBOX}; PRAGMA user_version = {VERSION}; COMMIT"
         ))
     }
 
@@ -164,7 +189,8 @@ impl Store {
         mem::replace(self, memory).erase();
     }
 
-    // Copia todo entre esta base, `main`, y la del archivo, `disk`.
+    // Copia todo entre esta base, `main`, y la del archivo, `disk`. Lo descargado sin abrir
+    // no: en la memoria no cabría.
     fn copy(&self, place: &Path, key: &str, from: &str, to: &str) -> Result<()> {
         self.db.execute(
             &format!("ATTACH ?1 AS disk KEY \"x'{key}'\""),
@@ -174,7 +200,9 @@ impl Store {
             "BEGIN;
              DELETE FROM {to}.folders;
              INSERT INTO {to}.folders SELECT * FROM {from}.folders;
-             INSERT INTO {to}.messages SELECT * FROM {from}.messages;
+             INSERT INTO {to}.messages SELECT folder, uid, seen, header, opened,
+               CASE WHEN opened > 0 THEN body END FROM {from}.messages;
+             INSERT OR REPLACE INTO {to}.outbox SELECT * FROM {from}.outbox;
              INSERT INTO {to}.pending SELECT * FROM {from}.pending;
              COMMIT"
         ));
@@ -243,30 +271,47 @@ impl Store {
         Ok(q.query_row([folder], |r| r.get(0)).optional()?.flatten())
     }
 
-    pub fn listing(&self, folder: &str) -> Result<Listing> {
+    // Si los mensajes de la carpeta son los propios: interesa a quién van.
+    pub fn outgoing(&self, folder: &str) -> Result<bool> {
         let mut q = self
             .db
             .prepare_cached("SELECT kind FROM folders WHERE path = ?1")?;
         let found = q.query_row([folder], |r| r.get(0)).optional()?.map(kind);
-        let outgoing = matches!(found, Some(FolderKind::Sent | FolderKind::Drafts));
+        Ok(matches!(found, Some(FolderKind::Sent | FolderKind::Drafts)))
+    }
+
+    // Los `most` mensajes más nuevos de una carpeta.
+    pub fn listing(&self, folder: &str, most: u32) -> Result<Listing> {
+        let outgoing = self.outgoing(folder)?;
         let mut q = self.db.prepare_cached(
-            "SELECT uid, seen, header FROM messages WHERE folder = ?1 ORDER BY uid DESC",
+            "SELECT uid, seen, header FROM messages WHERE folder = ?1 ORDER BY uid DESC LIMIT ?2",
         )?;
-        let mut rows = q.query([folder])?;
-        let mut items = vec![];
+        let mut rows = q.query(params![folder, i64::from(most) + 1])?;
+        let (mut items, mut count) = (vec![], 0);
         while let Some(r) = rows.next()? {
+            count += 1;
+            if count > most {
+                break;
+            }
             let header = r.get_ref(2)?.as_blob()?;
             items.extend(summary(header, r.get(0)?, r.get(1)?, outgoing));
         }
         Ok(Listing {
             validity: self.validity(folder)?.unwrap_or_default(),
             items,
+            older: count > most,
         })
     }
 
-    // Quita lo que ya no está en el servidor y pone al día lo leído. `rows` es lo que
-    // hay allí: UID y si está leído.
-    pub fn update(&mut self, folder: &str, validity: u32, rows: &[(u32, bool)]) -> Result<Update> {
+    // Quita lo que ya no está en el servidor y pone al día lo leído. `rows` es lo que hay
+    // allí entre los UID de `span`: el UID y si está leído.
+    pub fn update(
+        &mut self,
+        folder: &str,
+        validity: u32,
+        rows: &[(u32, bool)],
+        span: RangeInclusive<u32>,
+    ) -> Result<Update> {
         let same = self.validity(folder)? == Some(validity);
         let t = self.write()?;
         let mut changed = !same;
@@ -284,9 +329,9 @@ impl Store {
             let mut q = t.prepare_cached(
                 "SELECT m.uid, m.seen, p.uid IS NOT NULL FROM messages m
                  LEFT JOIN pending p ON p.folder = m.folder AND p.uid = m.uid
-                 WHERE m.folder = ?1",
+                 WHERE m.folder = ?1 AND m.uid BETWEEN ?2 AND ?3",
             )?;
-            let mut all = q.query([folder])?;
+            let mut all = q.query(params![folder, span.start(), span.end()])?;
             while let Some(r) = all.next()? {
                 known.insert(
                     r.get::<_, u32>(0)?,
@@ -350,7 +395,7 @@ impl Store {
 
     // Guarda un mensaje abierto. Si no caben, se van los que hace más que no se abren.
     pub fn keep(&mut self, folder: &str, uid: u32, body: &[u8]) -> Result<()> {
-        self.keep_within(folder, uid, body, ROOM)
+        self.keep_within(folder, uid, body, self.room)
     }
 
     fn keep_within(&mut self, folder: &str, uid: u32, body: &[u8], room: i64) -> Result<()> {
@@ -364,12 +409,147 @@ impl Store {
         t.execute(
             "UPDATE messages SET body = NULL, opened = NULL WHERE rowid IN (
                SELECT id FROM (
-                 SELECT rowid AS id, sum(length(body)) OVER (ORDER BY opened DESC) AS total
+                 SELECT rowid AS id, sum(length(body)) OVER (ORDER BY opened DESC, uid DESC) AS total
                  FROM messages WHERE body IS NOT NULL)
                WHERE total > ?1)",
             [room],
         )?;
         t.commit()
+    }
+
+    // Lo que puede ocupar el contenido, en bytes. En la memoria, siempre lo mismo.
+    pub fn grow(&mut self, room: i64) {
+        if self.place.is_some() {
+            self.room = room.max(ROOM);
+        }
+    }
+    pub fn kept_on_disk(&self) -> bool {
+        self.place.is_some()
+    }
+    // Sitio que queda para contenido.
+    pub fn space(&self) -> Result<i64> {
+        let sum = "SELECT coalesce(sum(length(body)), 0) FROM messages";
+        let used: i64 = self.db.query_row(sum, [], |r| r.get(0))?;
+        Ok(self.room - used)
+    }
+
+    // El siguiente mensaje que falta por descargar entero: carpeta, UID y número de serie.
+    // Primero Entrada, y de cada carpeta lo más nuevo. La papelera y lo no deseado no.
+    pub fn bare(&self) -> Result<Option<(String, u32, u32)>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT m.folder, m.uid, f.validity FROM folders f JOIN messages m ON m.folder = f.path
+             WHERE m.body IS NULL AND m.opened IS NULL AND f.kind IN (0, 1, 3, 4)
+               AND f.validity IS NOT NULL
+             ORDER BY f.position, m.uid DESC LIMIT 1",
+        )?;
+        q.query_row([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()
+    }
+
+    // Guarda un mensaje que nadie ha abierto: será de los primeros en irse. Sin contenido,
+    // apunta que no hay que volver a pedirlo.
+    pub fn stock(&self, folder: &str, uid: u32, body: Option<&[u8]>) -> Result<()> {
+        self.db.execute(
+            "UPDATE messages SET body = ?3, opened = ?4
+             WHERE folder = ?1 AND uid = ?2 AND body IS NULL",
+            params![folder, uid, body, if body.is_some() { 0 } else { -1 }],
+        )?;
+        Ok(())
+    }
+
+    // Deja un mensaje en la salida. Hasta `moment` no sale solo.
+    pub fn post(&self, id: &str, letter: &[u8], bcc: &str, moment: i64) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO outbox(id, letter, bcc, state, moment, note) VALUES(?1, ?2, ?3, ?4, ?5, '')",
+            params![id, letter, bcc, WAITING, moment],
+        )?;
+        Ok(())
+    }
+
+    pub fn outbox(&self, now: i64) -> Result<Vec<Outgoing>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT id, letter, bcc, state, moment, note FROM outbox ORDER BY rowid",
+        )?;
+        let rows = q.query_map([], |r| {
+            let bcc: String = r.get(2)?;
+            let head = summary(&whole(r.get_ref(1)?.as_blob()?, &bcc), 0, true, true);
+            let held = r.get::<_, i64>(4)? > now;
+            let mut note: String = r.get(5)?;
+            let state = match r.get::<_, u8>(3)? {
+                TAKEN | LEAVING if held => SendState::Sending,
+                REFUSED => SendState::Refused,
+                LEAVING | UNSURE => {
+                    if note.is_empty() {
+                        note = "Buzón se cerró mientras lo enviaba: puede que haya salido.".into();
+                    }
+                    SendState::Unsure
+                }
+                _ => SendState::Waiting,
+            };
+            let (people, subject) = head.map(|h| (h.people, h.subject)).unwrap_or_default();
+            Ok(Outgoing {
+                id: r.get(0)?,
+                people,
+                subject,
+                state,
+                note,
+            })
+        })?;
+        rows.collect()
+    }
+
+    // Reserva un mensaje para entregarlo, y así no lo mandan dos ventanas a la vez. Sin
+    // `asked` solo se lleva lo que se puede repetir sin peligro.
+    pub fn claim(&self, id: &str, now: i64, asked: bool) -> Result<Option<(Vec<u8>, String)>> {
+        let mut q = self.db.prepare_cached(
+            "UPDATE outbox SET state = ?5, moment = ?2 + ?3, note = '' WHERE id = ?1 AND
+               CASE WHEN ?4 THEN state NOT IN (?5, ?6) OR moment <= ?2
+                    ELSE state IN (?7, ?5) AND moment <= ?2 END
+             RETURNING letter, bcc",
+        )?;
+        let values = params![id, now, LEASE, asked, TAKEN, LEAVING, WAITING];
+        q.query_row(values, |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+    }
+
+    // Desde aquí, si Buzón se cierra no se sabrá si ha salido.
+    pub fn leaving(&self, id: &str, now: i64) -> Result<()> {
+        self.db.execute(
+            "UPDATE outbox SET state = ?2, moment = ?3 WHERE id = ?1",
+            params![id, LEAVING, now + LEASE],
+        )?;
+        Ok(())
+    }
+
+    // No se ha podido entregar.
+    pub fn hold(&self, id: &str, state: SendState, now: i64, note: &str) -> Result<()> {
+        let state = match state {
+            SendState::Refused => REFUSED,
+            SendState::Unsure => UNSURE,
+            _ => WAITING,
+        };
+        self.db.execute(
+            "UPDATE outbox SET state = ?2, moment = ?3, note = ?4 WHERE id = ?1",
+            params![id, state, now, note],
+        )?;
+        Ok(())
+    }
+
+    // Saca un mensaje de la salida, si nadie lo está entregando.
+    pub fn unpost(&self, id: &str, now: i64) -> Result<Option<Vec<u8>>> {
+        let mut q = self.db.prepare_cached(
+            "DELETE FROM outbox WHERE id = ?1 AND (state NOT IN (?3, ?4) OR moment <= ?2)
+             RETURNING letter, bcc",
+        )?;
+        q.query_row(params![id, now, TAKEN, LEAVING], |r| {
+            Ok(whole(r.get_ref(0)?.as_blob()?, &r.get::<_, String>(1)?))
+        })
+        .optional()
+    }
+
+    pub fn delivered(&self, id: &str) -> Result<()> {
+        self.db.execute("DELETE FROM outbox WHERE id = ?1", [id])?;
+        Ok(())
     }
 
     pub fn seen(&self, folder: &str, uid: u32) -> Result<Option<bool>> {
@@ -379,8 +559,8 @@ impl Store {
         q.query_row(params![folder, uid], |r| r.get(0)).optional()
     }
 
-    // `told`: el servidor ya lo sabe.
-    pub fn mark(&mut self, folder: &str, uid: u32, seen: bool, told: bool) -> Result<()> {
+    // `told`: el servidor ya lo sabe. Dice si el mensaje está en la copia.
+    pub fn mark(&mut self, folder: &str, uid: u32, seen: bool, told: bool) -> Result<bool> {
         let t = self.write()?;
         let found = t.execute(
             "UPDATE messages SET seen = ?3 WHERE folder = ?1 AND uid = ?2",
@@ -397,7 +577,8 @@ impl Store {
                 params![folder, uid, seen],
             )?;
         }
-        t.commit()
+        t.commit()?;
+        Ok(found > 0)
     }
 
     pub fn pending(&self, folder: &str) -> Result<Vec<(u32, bool)>> {
@@ -441,7 +622,7 @@ mod tests {
         file
     }
     fn fill(store: &mut Store) {
-        store.update("INBOX", 7, &[]).unwrap();
+        store.update("INBOX", 7, &[], 0..=u32::MAX).unwrap();
         let header = b"From: Uno <uno@example.org>\r\nSubject: Claustro\r\n\r\n";
         store
             .add("INBOX", &[(1, false, header), (2, true, header)])
@@ -465,7 +646,10 @@ mod tests {
         }
         drop(store);
         let store = Store::on_disk(&place, KEY).unwrap();
-        assert_eq!(store.listing("INBOX").unwrap().items[1].subject, "Claustro");
+        assert_eq!(
+            store.listing("INBOX", 200).unwrap().items[1].subject,
+            "Claustro"
+        );
         assert_eq!(store.body("INBOX", 1).unwrap().unwrap(), b"cuerpo secreto");
         store.erase();
         assert!(!place.exists());
@@ -487,7 +671,7 @@ mod tests {
         store.mark("INBOX", 1, true, true).unwrap();
         drop(store);
         let store = Store::on_disk(&place, KEY).unwrap();
-        let items = store.listing("INBOX").unwrap().items;
+        let items = store.listing("INBOX", 200).unwrap().items;
         assert_eq!(
             items.iter().map(|m| (m.uid, m.seen)).collect::<Vec<_>>(),
             [(2, false), (1, true)]
@@ -505,7 +689,7 @@ mod tests {
         store.mark("INBOX", 2, false, false).unwrap();
         store.lift(KEY);
         assert!(!place.exists());
-        assert_eq!(store.listing("INBOX").unwrap().items.len(), 2);
+        assert_eq!(store.listing("INBOX", 200).unwrap().items.len(), 2);
         assert_eq!(store.validity("INBOX").unwrap(), Some(7));
         assert_eq!(store.body("INBOX", 1).unwrap().unwrap(), b"cuerpo");
         assert_eq!(store.pending("INBOX").unwrap(), [(2, false)]);
@@ -514,7 +698,7 @@ mod tests {
         assert!(!place.exists());
         // En la memoria no hay nada que mover.
         store.lift(KEY);
-        assert_eq!(store.listing("INBOX").unwrap().items.len(), 2);
+        assert_eq!(store.listing("INBOX", 200).unwrap().items.len(), 2);
     }
     #[test]
     fn el_archivo_se_borra_aunque_no_se_pueda_leer() {
@@ -523,7 +707,7 @@ mod tests {
         fill(&mut store);
         store.lift(OTHER);
         assert!(!place.exists());
-        assert!(store.listing("INBOX").unwrap().items.is_empty());
+        assert!(store.listing("INBOX", 200).unwrap().items.is_empty());
         store.set_folders(&[]).unwrap();
     }
     #[test]
@@ -531,7 +715,7 @@ mod tests {
         let place = place("otra-clave");
         fill(&mut Store::on_disk(&place, KEY).unwrap());
         let store = Store::on_disk(&place, OTHER).unwrap();
-        assert!(store.listing("INBOX").unwrap().items.is_empty());
+        assert!(store.listing("INBOX", 200).unwrap().items.is_empty());
     }
     #[test]
     fn dos_ventanas_pueden_usar_la_misma_copia_a_la_vez() {
@@ -543,7 +727,7 @@ mod tests {
             ready.wait();
             for i in 0..500 {
                 let rows = [(1, i % 2 == odd), (2, i % 2 != odd)];
-                store.update("INBOX", 7, &rows).unwrap();
+                store.update("INBOX", 7, &rows, 0..=u32::MAX).unwrap();
                 store.mark("INBOX", 1, i % 2 == odd, true).unwrap();
             }
         };
@@ -567,7 +751,7 @@ mod tests {
         assert!(store.body("INBOX", 2).unwrap().is_none());
         assert!(store.body("INBOX", 1).unwrap().is_some());
         // El mensaje sigue en la lista.
-        assert_eq!(store.listing("INBOX").unwrap().items.len(), 2);
+        assert_eq!(store.listing("INBOX", 200).unwrap().items.len(), 2);
     }
     #[test]
     fn una_marca_que_cambia_mientras_se_avisa_sigue_pendiente() {
@@ -575,7 +759,9 @@ mod tests {
         fill(&mut store);
         store.mark("INBOX", 1, true, false).unwrap();
         // Una lista pedida antes no la pisa.
-        store.update("INBOX", 7, &[(1, false), (2, true)]).unwrap();
+        store
+            .update("INBOX", 7, &[(1, false), (2, true)], 0..=u32::MAX)
+            .unwrap();
         assert_eq!(store.seen("INBOX", 1).unwrap(), Some(true));
         store.mark("INBOX", 1, false, false).unwrap();
         store.told("INBOX", 1, true).unwrap();
@@ -596,14 +782,14 @@ mod tests {
         assert!(store
             .set_folders(&[inbox, folder("Viaje", FolderKind::Other)])
             .unwrap());
-        store.update("Viaje", 3, &[]).unwrap();
+        store.update("Viaje", 3, &[], 0..=u32::MAX).unwrap();
         store
             .add("Viaje", &[(1, true, b"Subject: x\r\n\r\n")])
             .unwrap();
-        assert_eq!(store.listing("INBOX").unwrap().items.len(), 2);
+        assert_eq!(store.listing("INBOX", 200).unwrap().items.len(), 2);
         let inbox = folder("INBOX", FolderKind::Inbox);
         assert!(store.set_folders(&[inbox]).unwrap());
-        assert!(store.listing("Viaje").unwrap().items.is_empty());
+        assert!(store.listing("Viaje", 200).unwrap().items.is_empty());
         let inbox = folder("INBOX", FolderKind::Inbox);
         assert!(!store.set_folders(&[inbox]).unwrap());
     }

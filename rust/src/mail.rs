@@ -10,8 +10,7 @@ use lettre::{
 };
 use mailparse::{MailAddr, MailHeader, MailHeaderMap, ParsedMail};
 use std::{
-    collections::{hash_map::RandomState, HashMap},
-    hash::{BuildHasher, Hasher},
+    collections::HashMap,
     io::{Read, Write},
     net::ToSocketAddrs,
     time::Duration,
@@ -31,7 +30,7 @@ pub const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT
 // Mensajes anteriores que se citan como mucho al responder.
 const THREAD: usize = 20;
 // Mensaje completo, con los adjuntos codificados.
-const LIMIT: u32 = 40 * 1024 * 1024;
+pub const LIMIT: u32 = 40 * 1024 * 1024;
 // Un HTML mayor no es un correo normal y tardaría demasiado en convertirse.
 const HTML: usize = 8 * 1024 * 1024;
 // Etiquetas una dentro de otra. Un correo normal no pasa de unas decenas; con miles, la
@@ -46,6 +45,8 @@ const TABLES: usize = 8;
 const LINE: usize = 100_000;
 // Con adjuntos, el servidor puede tardar en revisarlos antes de confirmar el envío.
 const DELIVERY: Duration = Duration::from_secs(120);
+// Mensajes que se enseñan como mucho de cada carpeta al buscar.
+const FOUND: usize = 100;
 
 // Nombres habituales, para los servidores que no dicen para qué sirve cada carpeta.
 const USUAL: [(FolderKind, &str, &[&str]); 5] = [
@@ -248,12 +249,6 @@ fn thread(headers: &[MailHeader<'_>]) -> String {
     let mut all = earlier(headers);
     all.push(own);
     all[all.len().saturating_sub(THREAD)..].join(" ")
-}
-
-fn new_message_id() -> String {
-    // Cada `RandomState` trae claves aleatorias: basta para que no se repita.
-    let random = || RandomState::new().build_hasher().finish();
-    format!("<{:016x}{:016x}@educa.madrid.org>", random(), random())
 }
 
 // `outgoing`: carpeta con mensajes propios, donde interesa a quién van y no de quién son.
@@ -558,14 +553,16 @@ fn safe_name(raw: &str) -> String {
     stem + &extension
 }
 
-// Abre la carpeta con permiso de escritura y comprueba que el mensaje sigue siendo el mismo.
+// Abre la carpeta con permiso de escritura y comprueba que los mensajes siguen siendo los
+// mismos.
 pub fn open<T: Read + Write>(
     s: &mut imap::Session<T>,
     folder: &str,
-    uid: u32,
+    uids: &[u32],
     validity: u32,
 ) -> Result<(), String> {
-    if s.select(folder).map_err(|_| NETWORK)?.uid_validity != Some(validity) || uid == 0 {
+    let same = s.select(folder).map_err(|_| NETWORK)?.uid_validity == Some(validity);
+    if !same || uids.is_empty() || uids.contains(&0) {
         return Err(CHANGED.into());
     }
     Ok(())
@@ -596,14 +593,15 @@ pub fn content(raw: &[u8]) -> Result<Content, String> {
     })
 }
 
-// Descarga un mensaje entero.
+// Descarga un mensaje entero, si no pasa de `limit`.
 pub fn fetch_in<T: Read + Write>(
     s: &mut imap::Session<T>,
     folder: &str,
     uid: u32,
     validity: u32,
+    limit: u32,
 ) -> Result<Vec<u8>, String> {
-    open(s, folder, uid, validity)?;
+    open(s, folder, &[uid], validity)?;
     let rows = s
         .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
         .map_err(|_| NETWORK)?;
@@ -612,7 +610,7 @@ pub fn fetch_in<T: Read + Write>(
         .find(|r| r.uid == Some(uid))
         .and_then(|r| r.size)
         .ok_or(CHANGED)?;
-    if size > LIMIT {
+    if size > limit {
         return Err("El mensaje supera los 40 MiB. Ábrelo en el correo web.".into());
     }
     let body = s
@@ -633,39 +631,83 @@ pub fn read_in<T: Read + Write>(
     uid: u32,
     validity: u32,
 ) -> Result<(Vec<u8>, Content), String> {
-    let raw = fetch_in(s, folder, uid, validity)?;
+    let raw = fetch_in(s, folder, uid, validity, LIMIT)?;
     let content = content(&raw)?;
     // Solo cuando ya hay algo que enseñar. Si falla, el mensaje se puede leer igual.
     let _ = s.uid_store(uid.to_string(), "+FLAGS.SILENT (\\Seen)");
     Ok((raw, content))
 }
 
+// Lo que se encuentra en una carpeta: su número de serie, si hay más de lo que se devuelve y,
+// de cada mensaje, su UID, si está leído y sus cabeceras. Busca en todo el mensaje, y tienen
+// que salir todas las palabras.
+pub type Found = (u32, bool, Vec<(u32, bool, Vec<u8>)>);
+pub fn search_in<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    folder: &str,
+    text: &str,
+) -> Result<Found, String> {
+    let clean = |w: &str| w.replace(|c: char| c.is_control() || c == '"' || c == '\\', "");
+    let words: Vec<String> = text
+        .split_whitespace()
+        .map(clean)
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() {
+        return Err("Escribe qué quieres buscar.".into());
+    }
+    let words: Vec<String> = words.iter().map(|w| format!("TEXT \"{w}\"")).collect();
+    let mut query = words.join(" ");
+    if !query.is_ascii() {
+        query.insert_str(0, "CHARSET UTF-8 ");
+    }
+    let validity = s.examine(folder).map_err(|_| NETWORK)?.uid_validity;
+    let found = s.uid_search(query).map_err(|e| match e {
+        imap::Error::No(_) | imap::Error::Bad(_) => "El servidor no ha podido buscar eso.",
+        _ => NETWORK,
+    })?;
+    let mut uids: Vec<u32> = found.into_iter().collect();
+    // Primero lo más nuevo.
+    uids.sort_unstable_by(|a, b| b.cmp(a));
+    let more = uids.len() > FOUND;
+    uids.truncate(FOUND);
+    let mut rows = vec![];
+    if !uids.is_empty() {
+        let all = s.uid_fetch(set(&uids), HEADERS).map_err(|_| NETWORK)?;
+        rows.extend(all.iter().filter_map(|r| {
+            let seen = r.flags().contains(&imap::types::Flag::Seen);
+            Some((r.uid?, seen, r.header()?.to_vec()))
+        }));
+    }
+    Ok((validity.ok_or(CHANGED)?, more, rows))
+}
+
 pub fn move_in<T: Read + Write>(
     s: &mut imap::Session<T>,
     folder: &str,
-    uid: u32,
+    uids: &[u32],
     validity: u32,
     to: &str,
 ) -> Result<(), String> {
-    let failed = |_| "No se ha podido mover el mensaje. Actualiza la lista antes de repetirlo.";
+    let failed = |_| "No se ha podido mover. Actualiza la lista antes de repetirlo.";
     if to.is_empty() || to == folder || to.contains(['\r', '\n', '\0']) {
         return Err("Carpeta de destino no válida.".into());
     }
-    open(s, folder, uid, validity)?;
+    open(s, folder, uids, validity)?;
     let (can_move, can_expunge) = {
         let c = s.capabilities().map_err(|_| NETWORK)?;
         (c.has_str("MOVE"), c.has_str("UIDPLUS"))
     };
-    let uid = uid.to_string();
+    let set = set(uids);
     if can_move {
-        s.uid_mv(uid, to).map_err(failed)?;
+        s.uid_mv(set, to).map_err(failed)?;
     } else if can_expunge {
         // Copiar y borrar el original. `uid_copy` no entrecomilla el destino.
         let quoted = to.replace('\\', "\\\\").replace('"', "\\\"");
-        s.uid_copy(&uid, format!("\"{quoted}\"")).map_err(failed)?;
-        s.uid_store(&uid, "+FLAGS.SILENT (\\Deleted)")
+        s.uid_copy(&set, format!("\"{quoted}\"")).map_err(failed)?;
+        s.uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
             .map_err(failed)?;
-        s.uid_expunge(&uid).map_err(failed)?;
+        s.uid_expunge(&set).map_err(failed)?;
     } else {
         // Un EXPUNGE sin UID borraría también otros mensajes marcados.
         return Err(
@@ -713,13 +755,13 @@ fn content_type(name: &str) -> ContentType {
     ContentType::parse(kind).expect("los tipos de la lista son válidos")
 }
 
-fn build(user: &str, draft: Draft) -> Result<Message, String> {
+fn build(user: &str, draft: Draft, id: String) -> Result<Message, String> {
     if draft.subject.trim().is_empty()
         || (draft.body.trim().is_empty() && draft.attachments.is_empty())
     {
         return Err("Revisa el asunto y el texto.".into());
     }
-    write(user, draft, new_message_id(), false)
+    write(user, draft, id, false)
 }
 
 // `unfinished`: puede faltar cualquier cosa, también los destinatarios.
@@ -877,16 +919,25 @@ pub fn erase_in<T: Read + Write>(s: &mut imap::Session<T>, set: &str) -> Result<
     Ok(())
 }
 
-// Fallo con la certeza de que el mensaje no ha salido: se puede repetir el envío.
-fn not_sent(e: &lettre::transport::smtp::Error, rejected: &str) -> String {
-    let cause = if e.is_permanent() {
-        rejected
+// Por qué no se ha podido entregar un mensaje.
+#[derive(Debug)]
+pub enum Fault {
+    // No ha salido y se puede volver a intentar sin más: no hay red o el servidor no puede.
+    Later(String),
+    // No ha salido y repetirlo daría lo mismo: hay que cambiar algo.
+    Refused(String),
+    // No se sabe si ha salido. Repetirlo podría mandarlo dos veces.
+    Unsure(String),
+}
+
+fn not_sent(e: &lettre::transport::smtp::Error, rejected: &str) -> Fault {
+    if e.is_permanent() {
+        Fault::Refused(format!("No se ha enviado: {rejected}"))
     } else if e.is_transient() {
-        "el servidor no puede atenderlo ahora. Inténtalo más tarde."
+        Fault::Later("El servidor no puede atenderlo ahora.".into())
     } else {
-        "no se pudo conectar con el servidor. Comprueba la red e inténtalo de nuevo."
-    };
-    format!("No se ha enviado: {cause}")
+        Fault::Later("No hay conexión con el servidor.".into())
+    }
 }
 
 fn smtp_tls(server: &Server) -> Result<TlsParameters, lettre::transport::smtp::Error> {
@@ -919,14 +970,16 @@ fn reach_smtp(
     }
 }
 
-// Entrega por SMTP. `tls` solo falta en las pruebas con el servidor falso local.
+// Entrega por SMTP. `tls` solo falta en las pruebas con el servidor falso local. `before` se
+// llama justo antes de mandar el mensaje: desde ahí, un corte deja la duda de si salió.
 fn deliver(
     server: impl ToSocketAddrs + Copy,
     tls: Option<&TlsParameters>,
     user: &str,
     password: &str,
-    message: &Message,
-) -> Result<(), String> {
+    (envelope, letter): (&Envelope, &[u8]),
+    before: impl FnOnce() -> Result<(), String>,
+) -> Result<(), Fault> {
     let mut conn = reach_smtp(server, tls)
         .map_err(|e| not_sent(&e, "el servidor ha rechazado la conexión."))?;
     conn.auth(
@@ -935,7 +988,8 @@ fn deliver(
     )
     .map_err(|e| not_sent(&e, "el servidor ha rechazado el usuario o la contraseña."))?;
     let _ = conn.set_timeout(Some(DELIVERY));
-    conn.send(message.envelope(), &message.formatted())
+    before().map_err(Fault::Later)?;
+    conn.send(envelope, letter)
         .map_err(|e| {
             if e.is_permanent() || e.is_transient() || e.is_client() {
                 not_sent(
@@ -944,22 +998,64 @@ fn deliver(
                 )
             } else {
                 // Sin respuesta no se sabe si el mensaje llegó a salir.
-                "El servidor no ha confirmado el envío. Comprueba el buzón antes de repetirlo."
-                    .into()
+                Fault::Unsure(
+                    "El servidor no ha confirmado el envío: puede que haya salido.".into(),
+                )
             }
         })?;
     conn.abort();
     Ok(())
 }
 
-// Devuelve la copia que hay que guardar en Enviados.
-pub fn send(server: &Server, user: &str, password: &str, draft: Draft) -> Result<Vec<u8>, String> {
-    let bcc = draft.bcc.clone();
-    let message = build(user, draft)?;
-    let tls = smtp_tls(server).map_err(|_| NETWORK)?;
+// Un mensaje listo para salir: lo que se manda y, aparte, a quién va con copia oculta.
+pub fn letter(user: &str, draft: Draft, id: &str) -> Result<(Vec<u8>, String), String> {
+    let bcc = draft.bcc.iter().map(|a| a.trim()).collect::<Vec<_>>();
+    let bcc = bcc.join(", ");
+    let message = build(user, draft, own_id(id)?)?;
+    Ok((message.formatted(), bcc))
+}
+
+// El mismo mensaje con su copia oculta a la vista, para Enviados o para volver a escribirlo.
+pub fn whole(letter: &[u8], bcc: &str) -> Vec<u8> {
+    let mut copy = vec![];
+    if !bcc.is_empty() {
+        copy.extend(format!("Bcc: {}\r\n", bcc.replace(", ", ",\r\n ")).bytes());
+    }
+    copy.extend(letter);
+    copy
+}
+
+pub fn send(
+    server: &Server,
+    user: &str,
+    password: &str,
+    letter: &[u8],
+    bcc: &str,
+    before: impl FnOnce() -> Result<(), String>,
+) -> Result<(), Fault> {
+    let wrong = |_| Fault::Refused("Revisa los destinatarios y el mensaje.".into());
+    let raw = whole(letter, bcc);
+    let parsed =
+        mailparse::parse_mail(&raw).map_err(|_| Fault::Refused("Revisa el mensaje.".into()))?;
+    let to: Vec<String> = people(&parsed.headers, &["To", "Cc", "Bcc"])
+        .into_iter()
+        .map(|p| p.email)
+        .collect();
+    let to = addresses(&to).map_err(Fault::Refused)?;
+    let from = format!("{user}@educa.madrid.org").parse().map_err(wrong)?;
+    let to = to.into_iter().map(|m| m.email).collect();
+    let envelope = Envelope::new(Some(from), to)
+        .map_err(|_| Fault::Refused("Revisa los destinatarios y el mensaje.".into()))?;
+    let tls = smtp_tls(server).map_err(|_| Fault::Later(NETWORK.into()))?;
     let place = (server.smtp.as_str(), server.smtp_port);
-    deliver(place, Some(&tls), user, password, &message)?;
-    Ok(sent_copy(&message, &bcc))
+    deliver(
+        place,
+        Some(&tls),
+        user,
+        password,
+        (&envelope, letter),
+        before,
+    )
 }
 
 pub fn save_sent<T: Read + Write>(s: &mut imap::Session<T>, copy: &[u8]) -> Result<bool, String> {
@@ -1045,7 +1141,7 @@ mod tests {
         }
     }
     fn enviado(thread: &str) -> String {
-        let m = build("ficticio", borrador(thread)).unwrap();
+        let m = build("ficticio", borrador(thread), ID.into()).unwrap();
         String::from_utf8(m.formatted()).unwrap()
     }
     #[test]
@@ -1055,7 +1151,7 @@ mod tests {
         d.cc = vec!["d@example.org".into()];
         d.bcc = vec!["oculta@example.org".into(), "otra@example.org".into()];
         let bcc = d.bcc.clone();
-        let m = build("ficticio", d).unwrap();
+        let m = build("ficticio", d, ID.into()).unwrap();
         // Llega a todos, pero en el mensaje que sale no consta la copia oculta.
         let to: Vec<_> = m.envelope().to().iter().map(|a| a.to_string()).collect();
         assert_eq!(to.len(), 5);
@@ -1086,7 +1182,7 @@ mod tests {
     fn sin_destinatarios_o_con_uno_malo_no_se_envia() {
         let mut d = borrador("");
         d.to.clear();
-        assert!(build("ficticio", d).is_err());
+        assert!(build("ficticio", d, ID.into()).is_err());
         for bad in [
             "",
             "ana",
@@ -1096,13 +1192,13 @@ mod tests {
             for field in 0..3 {
                 let mut d = borrador("");
                 [&mut d.to, &mut d.cc, &mut d.bcc][field].push(bad.into());
-                assert!(build("ficticio", d).is_err(), "{bad:?} {field}");
+                assert!(build("ficticio", d, ID.into()).is_err(), "{bad:?} {field}");
             }
         }
         let mut d = borrador("");
         d.to.clear();
         d.bcc = vec!["b@example.org".into()];
-        assert!(build("ficticio", d).is_ok());
+        assert!(build("ficticio", d, ID.into()).is_ok());
     }
     #[test]
     fn los_adjuntos_enviados_se_leen_igual() {
@@ -1121,7 +1217,7 @@ mod tests {
                 data: binary.clone(),
             });
         }
-        let raw = build("ficticio", d).unwrap().formatted();
+        let raw = build("ficticio", d, ID.into()).unwrap().formatted();
         assert!(raw.split(|b| *b == b'\n').all(|l| l.len() < 998));
         let parsed = mailparse::parse_mail(&raw).unwrap();
         assert!(parsed.headers.get_first_value("Bcc").is_none());
@@ -1142,14 +1238,14 @@ mod tests {
     fn con_adjuntos_el_texto_puede_ir_vacio() {
         let mut d = borrador("");
         d.body.clear();
-        assert!(build("ficticio", d).is_err());
+        assert!(build("ficticio", d, ID.into()).is_err());
         let mut d = borrador("");
         d.body.clear();
         d.attachments.push(Attachment {
             name: "a.txt".into(),
             data: vec![1],
         });
-        assert!(build("ficticio", d).is_ok());
+        assert!(build("ficticio", d, ID.into()).is_ok());
     }
     fn cabecera(message: &str, name: &str) -> Option<String> {
         let (headers, _) = mailparse::parse_headers(message.as_bytes()).unwrap();
@@ -1158,9 +1254,9 @@ mod tests {
     #[test]
     fn cada_mensaje_lleva_su_identificador() {
         let id = |m: &str| cabecera(m, "Message-ID").expect("falta Message-ID");
-        let (a, b) = (enviado(""), enviado(""));
-        assert!(id(&a).starts_with('<') && id(&a).ends_with("@educa.madrid.org>"));
-        assert_ne!(id(&a), id(&b));
+        // El de su borrador, que ya es único: así se sabe cuál quitar al enviarlo.
+        let a = enviado("");
+        assert_eq!(id(&a), ID);
         assert_eq!(cabecera(&a, "In-Reply-To"), None);
         assert_eq!(cabecera(&a, "References"), None);
     }
@@ -1417,7 +1513,7 @@ mod tests {
     }
     #[test]
     fn mover_no_borra_nada_mas() {
-        let work = |s: &mut imap::Session<TcpStream>| move_in(s, "INBOX", 5, 7, "Mis \"cosas\"");
+        let work = |s: &mut imap::Session<TcpStream>| move_in(s, "INBOX", &[5], 7, "Mis \"cosas\"");
         let (result, orders) = buzon(TEXTO, work);
         assert_eq!(result, Ok(()));
         assert!(
@@ -1449,11 +1545,11 @@ mod tests {
             })
         };
         let (result, orders) =
-            buzon_que_sabe("IDLE", TEXTO, |s| move_in(s, "INBOX", 5, 7, "Trash"));
+            buzon_que_sabe("IDLE", TEXTO, |s| move_in(s, "INBOX", &[5], 7, "Trash"));
         assert!(result.unwrap_err().contains("correo web") && safe(orders));
-        let (result, orders) = buzon(TEXTO, |s| move_in(s, "INBOX", 5, 8, "Trash"));
+        let (result, orders) = buzon(TEXTO, |s| move_in(s, "INBOX", &[5], 8, "Trash"));
         assert!(result == Err(CHANGED.into()) && safe(orders));
-        let (result, orders) = buzon(TEXTO, |s| move_in(s, "INBOX", 5, 7, "INBOX"));
+        let (result, orders) = buzon(TEXTO, |s| move_in(s, "INBOX", &[5], 7, "INBOX"));
         assert!(result.is_err() && safe(orders));
     }
     const TEXTO: &str = "Subject: x\r\n\r\nHola\r\n";
@@ -1479,7 +1575,7 @@ mod tests {
         }
     }
     // Entrega un mensaje a un servidor SMTP falso que falla en `step`.
-    fn entregar(step: &'static str, answer: Option<&'static str>) -> String {
+    fn entregar(step: &'static str, answer: Option<&'static str>) -> Result<(), Fault> {
         let mut data = false;
         let (addr, task) = servidor("220 falso\r\n", move |line| {
             let now = match line {
@@ -1501,29 +1597,38 @@ mod tests {
                 .into(),
             )
         });
-        let message = build("ficticio", borrador("")).unwrap();
-        let error = deliver(addr, None, "ficticio", "ficticia", &message)
-            .err()
-            .unwrap_or_default();
+        let message = build("ficticio", borrador(""), ID.into()).unwrap();
+        let letter = message.formatted();
+        let mail = (message.envelope(), &letter[..]);
+        let error = deliver(addr, None, "ficticio", "ficticia", mail, || Ok(()));
         task.join().unwrap();
         error
     }
     #[test]
     fn solo_se_puede_repetir_un_envio_que_no_ha_salido() {
-        assert_eq!(entregar("nunca", None), "");
-        for (error, expected) in [
-            (entregar("EHLO", None), "conectar"),
-            (entregar("AUTH", None), "conectar"),
-            (entregar("AUTH", Some("535 no")), "contraseña"),
-            (entregar("AUTH", Some("454 luego")), "más tarde"),
-            (entregar("RCPT", Some("550 no existe")), "destinatario"),
-            (entregar("FIN", Some("451 luego")), "más tarde"),
+        entregar("nunca", None).unwrap();
+        // Sin red o con el servidor ocupado se puede repetir solo.
+        for error in [
+            entregar("EHLO", None),
+            entregar("AUTH", None),
+            entregar("AUTH", Some("454 luego")),
+            entregar("FIN", Some("451 luego")),
         ] {
-            assert!(error.starts_with("No se ha enviado"), "{expected}: {error}");
-            assert!(error.contains(expected), "{expected}: {error}");
+            assert!(matches!(error, Err(Fault::Later(_))), "{error:?}");
+        }
+        // Lo que se rechaza se rechazaría otra vez.
+        for (error, expected) in [
+            (entregar("AUTH", Some("535 no")), "contraseña"),
+            (entregar("RCPT", Some("550 no existe")), "destinatario"),
+        ] {
+            let Err(Fault::Refused(text)) = error else {
+                panic!("{expected}: {error:?}");
+            };
+            assert!(text.starts_with("No se ha enviado"), "{text}");
+            assert!(text.contains(expected), "{expected}: {text}");
         }
         // El mensaje ya había salido: puede que haya llegado.
-        assert!(entregar("FIN", None).contains("antes de repetirlo"));
+        assert!(matches!(entregar("FIN", None), Err(Fault::Unsure(_))));
     }
     fn cuerpo(raw: &[u8]) -> Option<String> {
         plain(&mailparse::parse_mail(raw).unwrap())
@@ -1698,7 +1803,7 @@ mod tests {
         // Tampoco es un error verlo en la lista y abrirlo.
         assert_eq!(content(&raw).unwrap().text.trim(), "");
         // Pero enviar así, no.
-        assert!(build("ficticio", a_medias()).is_err());
+        assert!(build("ficticio", a_medias(), ID.into()).is_err());
     }
     #[test]
     fn un_borrador_de_la_web_pierde_el_formato_y_nada_mas() {

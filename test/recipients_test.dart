@@ -12,9 +12,9 @@ class _Spy extends Account {
   _Spy() : super.sample();
   Draft? sent;
   @override
-  Future<bool> send(Draft d) async {
+  Future<void> post(Draft d, String id) async {
     sent = d;
-    return true;
+    await super.post(d, id);
   }
 }
 
@@ -59,7 +59,6 @@ void main() {
     expect(find.textContaining('CC: Coordinación TIC'), findsOneWidget);
     await _press(t, 'Responder a todos');
     await t.enterText(find.byType(EditableText).last, 'Vale');
-    await _press(t, 'Simular');
     await _press(t, 'Simular');
     expect(a.sent!.to, [
       'jefatura@example.org',
@@ -124,14 +123,12 @@ void main() {
     await t.enterText(find.byType(EditableText).at(4), 'Texto');
     await _press(t, 'Simular');
     expect(find.textContaining('«eva@» no es una dirección'), findsOneWidget);
-    expect(find.textContaining('¿Simular'), findsNothing);
+    expect(a.sent, isNull);
 
     await t.enterText(to, '');
     await t.sendKeyEvent(LogicalKeyboardKey.backspace);
     await t.pumpAndSettle();
     expect(_chips(t), isNot(contains('eva@')));
-    await _press(t, 'Simular');
-    expect(find.textContaining('CCO oculta@example.org'), findsOneWidget);
     await _press(t, 'Simular');
     expect(a.sent!.to, ['ana@example.org']);
     expect(a.sent!.cc, ['luis@example.org']);
@@ -188,8 +185,6 @@ void main() {
     );
     await t.enterText(find.byType(EditableText).at(1), 'Asunto');
     await t.pumpAndSettle(const Duration(seconds: 5));
-    await _press(t, 'Simular');
-    expect(find.textContaining('1 adjunto'), findsWidgets);
     await _press(t, 'Simular');
     expect(a.sent!.attachments.single.data.length, 2048);
   });

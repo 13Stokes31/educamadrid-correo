@@ -49,17 +49,15 @@ class _Fake extends FakeAccount {
   @override
   Future<Content> read(Note n) async {
     log.add('leer');
-    setSeen(n, true);
+    setSeen([n], true);
     return plainContent('Hola');
   }
 
   @override
-  Future<void> moveOnServer(Note n, Folder to) async => log.add(to.path);
+  Future<void> moveOnServer(List<Note> all, Folder to) async =>
+      log.add(to.path);
   @override
-  Future<bool> send(Draft d) async {
-    log.add('enviar a ${d.to.join(', ')}');
-    return true;
-  }
+  void sent(Draft d) => log.add('enviar a ${d.to.join(', ')}');
 }
 
 void _size(WidgetTester t, double width) {
@@ -120,8 +118,13 @@ void main() {
     await t.enterText(find.byType(EditableText).last, 'Vale');
     await t.tap(find.text('Enviar'));
     await t.pumpAndSettle();
-    expect(find.textContaining('De tic@educa.madrid.org'), findsOneWidget);
-    await t.tap(find.text('Enviar ahora'));
+    // Hasta que pasa el tiempo de deshacer no sale. Dice desde qué cuenta y a quién.
+    expect(
+      find.text('tic · Enviando a para-tic@educa.madrid.org…'),
+      findsOneWidget,
+    );
+    expect(two.log, ['leer']);
+    await t.pump(Account.hold);
     await t.pumpAndSettle();
     expect(two.log, ['leer', 'enviar a para-tic@educa.madrid.org']);
     expect(one.log, isEmpty);
@@ -148,7 +151,7 @@ void main() {
     await t.enterText(find.byType(EditableText).last, 'Texto');
     await t.tap(find.text('Enviar'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Enviar ahora'));
+    await t.pump(Account.hold);
     await t.pumpAndSettle();
     expect(two.log, ['enviar a para-tic@educa.madrid.org']);
     expect(one.log, isEmpty);

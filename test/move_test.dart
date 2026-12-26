@@ -34,28 +34,29 @@ class _Fake extends FakeAccount {
   @override
   Future<Content> read(Note n) async => plainContent('Hola');
   @override
-  Future<void> moveOnServer(Note n, Folder to) async {
+  Future<void> moveOnServer(List<Note> all, Folder to) async {
     if (error != null) throw error!;
     await slow;
     if (closed) throw 'Esta cuenta ya está cerrada.';
-    moved.add('${n.folder.path}/${n.uid} -> ${to.path}');
+    final from = all.first.folder.path;
+    moved.add('$from/${all.map((n) => n.uid).join(',')} -> ${to.path}');
   }
 
   // Lo que hay en la papelera del servidor.
   List<int> trash = [];
   @override
-  Future<void> eraseOnServer(
-    Folder f,
-    int uid,
-    int validity, {
-    bool all = false,
-  }) async {
+  Future<void> eraseOnServer(List<Note> all) async {
     if (error != null) throw error!;
-    moved.add('${f.path} ${all ? 'hasta' : 'solo'} $uid');
-    trash = [
-      for (final u in trash)
-        if (all ? u > uid : u != uid) u,
-    ];
+    final uids = [for (final n in all) n.uid];
+    moved.add('${all.first.folder.path} solo ${uids.join(',')}');
+    trash.removeWhere(uids.contains);
+  }
+
+  @override
+  Future<void> emptyOnServer(Note last) async {
+    if (error != null) throw error!;
+    moved.add('${last.folder.path} hasta ${last.uid}');
+    trash.removeWhere((u) => u <= last.uid);
   }
 }
 

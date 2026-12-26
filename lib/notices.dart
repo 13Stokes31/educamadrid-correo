@@ -135,6 +135,11 @@ Future<void> checkAccounts(List<Account> accounts) async {
       await a.openCopy();
       a.known();
       await a.refresh(a.inbox, asked: false);
+      // Lo que se quedó sin salir por falta de red.
+      await a.readOutbox();
+      for (final m in a.waiting) {
+        if (m.state == SendState.waiting) await a.flush(m.id, asked: false);
+      }
       await showNotices(
         noticesFor(
           a,
