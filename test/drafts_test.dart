@@ -87,7 +87,7 @@ void main() {
       await _press(t, 'Excursión');
       // Está todo, también la dirección que no se había confirmado.
       expect(find.byType(Compose), findsOneWidget);
-      expect(find.text('ines@example.org'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Inés Soler'), findsOneWidget);
       expect(find.text('Primera parte'), findsOneWidget);
       await _write(t, 'Primera parte y segunda');
       await t.pump(_turn);
@@ -243,9 +243,10 @@ void main() {
       id: '<web@educa.madrid.org>',
       formatted: true,
       draft: Draft(
+        name: '',
         to: [],
         cc: [],
-        bcc: ['oculta@example.org'],
+        bcc: [Address(name: '', email: 'oculta@example.org')],
         subject: 'De la web',
         body: 'Hola',
         thread: '',

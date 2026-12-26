@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'src/rust/api.dart' show Draft;
+import 'src/rust/api.dart' show Address, Draft;
 import 'webmail.dart';
 
 // Envío programado de la web de EducaMadrid. El mensaje se queda en su servidor, que lo
@@ -27,7 +27,7 @@ Future<void> scheduleMessage(
   if (!date.isAfter(DateTime.now())) {
     throw 'Esa hora ya ha pasado. No se ha enviado nada.';
   }
-  final (to, cc, bcc) = (d.to.join(', '), d.cc.join(', '), d.bcc.join(', '));
+  final (to, cc, bcc) = (_written(d.to), _written(d.cc), _written(d.bcc));
   if ([to, cc, bcc].any((s) => s.length > maxAddresses)) {
     throw 'Son demasiados destinatarios para un envío programado.';
   }
@@ -127,6 +127,20 @@ Future<void> scheduleMessage(
     throw 'No se sabe si ha quedado programado. Míralo en Programados antes de repetirlo.';
   }
 });
+
+// Destinatarios como se escriben en la web, con su nombre si caben de sobra: allí el campo
+// tiene un límite.
+String _written(List<Address> all) {
+  final named = [
+    for (final a in all)
+      a.name.isEmpty
+          ? a.email
+          : '"${a.name.replaceAll(RegExp(r'["\\\x00-\x1f]'), '')}" <${a.email}>',
+  ].join(', ');
+  return named.length <= maxAddresses ~/ 3
+      ? named
+      : all.map((a) => a.email).join(', ');
+}
 
 String _value(String page, String name) {
   final field = RegExp('<input[^>]*name="$name"[^>]*>').firstMatch(page)?[0];

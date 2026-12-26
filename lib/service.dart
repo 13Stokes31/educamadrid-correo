@@ -13,6 +13,7 @@ import 'demo_newsletter.dart';
 import 'src/rust/api.dart' as rust;
 import 'src/rust/api.dart'
     show
+        Address,
         Attachment,
         Content,
         Draft,
@@ -29,6 +30,7 @@ import 'web_schedule.dart' as web;
 
 export 'src/rust/api.dart'
     show
+        Address,
         Attachment,
         Content,
         Draft,
@@ -47,6 +49,10 @@ Content plainContent(String text, [List<Attachment> files = const []]) =>
 
 // Parte fija del aviso de `DENIED` en rust/src/server.rs, que lo comprueba en sus pruebas.
 const deniedText = 'ha rechazado el usuario o la contraseña';
+
+// Así va en el mensaje. Un nombre que contiene otra dirección no se repite.
+Address addressOf(Person p) =>
+    Address(name: p.label == p.email ? '' : p.name, email: p.email);
 
 const inboxFolder = Folder(
   path: 'INBOX',
@@ -151,11 +157,11 @@ class Note {
       );
   // A quién se responde con «Responder a todos»: a quien escribe y a los demás, sin
   // repetir a nadie ni incluir la cuenta propia.
-  ({List<String> to, List<String> cc}) replyAll(String self) {
+  ({List<Person> to, List<Person> cc}) replyAll(String self) {
     final seen = {self.toLowerCase()};
-    List<String> others(Iterable<Person> people) => [
+    List<Person> others(Iterable<Person> people) => [
       for (final p in people)
-        if (seen.add(p.email.toLowerCase())) p.email,
+        if (seen.add(p.email.toLowerCase())) p,
     ];
     return (
       to: others([...replyTo.isEmpty ? people : replyTo, ...to]),
@@ -249,7 +255,26 @@ class Account {
   late String label = user;
   int tint = 0;
   // Agenda de la web, y si al redactar se sugieren también los enviados recientes.
-  List<Person> book = const [];
+  List<Person> _book = const [];
+  List<Person> get book => _book;
+  set book(List<Person> all) {
+    _book = all;
+    names.clear();
+    for (final p in all) {
+      if (p.label != p.email) names[p.email.toLowerCase()] = p.name;
+    }
+  }
+
+  // Cómo se llama cada dirección de la agenda. Siempre es el mismo mapa: quien lo tenga
+  // ve los cambios.
+  final names = <String, String>{};
+  // Quien usa la cuenta, si está en la agenda. Es el nombre que verá quien reciba.
+  String get name => person(email).label == email ? '' : person(email).name;
+  Person person(String email, [String name = '', String origin = '']) =>
+      Person(name, email, origin, const [], names);
+  List<Person> people(List<Address> all, String origin) => [
+    for (final a in all) person(a.email, a.name, origin),
+  ];
   bool suggestRecent = true;
   // Última vez que se trajo de la web y último intento.
   DateTime? synced, syncTried;
@@ -614,9 +639,6 @@ class Account {
   }
 
   List<Note> _notes(Folder f, rust.Listing data) {
-    List<Person> people(List<rust.Address> all, String source) => [
-      for (final a in all) Person(a.name, a.email, source),
-    ];
     return [
       for (final m in data.items)
         Note(
@@ -798,7 +820,7 @@ class Account {
       web.Scheduled(
         '${date.microsecondsSinceEpoch}-${_planned.length}',
         d.subject,
-        [...d.to, ...d.cc, ...d.bcc].join(', '),
+        people([...d.to, ...d.cc, ...d.bcc], '').map((p) => p.label).join(', '),
         '${web.two(date.day)}-${web.two(date.month)}-${date.year} ${web.two(date.hour)}:${web.two(date.minute)}',
       ),
     );
@@ -837,9 +859,6 @@ class Account {
     final d = _posted.remove(id)!;
     _forget(id);
     final f = sentFolder!;
-    List<Person> people(List<String> emails) => [
-      for (final e in emails) Person('', e, 'Enviados'),
-    ];
     mail
         .putIfAbsent(f.path, () => [])
         .insert(
@@ -851,10 +870,10 @@ class Account {
             true,
             d.subject,
             DateTime.now(),
-            people([...d.to, ...d.cc]),
-            to: people(d.to),
-            cc: people(d.cc),
-            bcc: people(d.bcc),
+            people([...d.to, ...d.cc], 'Enviados'),
+            to: people(d.to, 'Para'),
+            cc: people(d.cc, 'CC'),
+            bcc: people(d.bcc, 'CCO'),
             sample: plainContent(d.body, d.attachments),
           ),
         );
@@ -871,9 +890,6 @@ class Account {
     final uid = 1 + _kept.keys.fold<int>(100, max);
     _forget(id);
     _kept[uid] = OpenDraft(id: id, draft: d, formatted: false);
-    List<Person> people(List<String> emails) => [
-      for (final e in emails) Person('', e, 'Enviados'),
-    ];
     mail
         .putIfAbsent(f.path, () => [])
         .insert(
@@ -885,10 +901,10 @@ class Account {
             true,
             d.subject,
             DateTime.now(),
-            people([...d.to, ...d.cc]),
-            to: people(d.to),
-            cc: people(d.cc),
-            bcc: people(d.bcc),
+            people([...d.to, ...d.cc], 'Enviados'),
+            to: people(d.to, 'Para'),
+            cc: people(d.cc, 'CC'),
+            bcc: people(d.bcc, 'CCO'),
             sample: plainContent(d.body, d.attachments),
           ),
         );
@@ -968,9 +984,9 @@ class Account {
               subject,
               DateTime.now().subtract(Duration(minutes: minutes)),
               [
-                Person(
-                  name,
+                person(
                   '$alias@$domain',
+                  name,
                   folder.outgoing ? 'Enviados' : 'Remitente',
                 ),
               ],
@@ -1140,7 +1156,8 @@ class Account {
     // Se guarda en la memoria: no hay que esperar.
     saveDraft(
       const Draft(
-        to: ['biblioteca@example.org'],
+        name: '',
+        to: [Address(name: '', email: 'biblioteca@example.org')],
         cc: [],
         bcc: [],
         subject: 'Lecturas para el segundo trimestre',

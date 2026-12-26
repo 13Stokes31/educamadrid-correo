@@ -32,7 +32,8 @@ pub struct Folder {
     pub kind: FolderKind,
 }
 
-/// Persona de una cabecera.
+/// Persona de una cabecera. El nombre puede faltar.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Address {
     pub name: String,
     pub email: String,
@@ -87,9 +88,11 @@ pub struct Content {
 /// Mensaje por enviar. `thread` son los identificadores de la conversación a la que se
 /// responde.
 pub struct Draft {
-    pub to: Vec<String>,
-    pub cc: Vec<String>,
-    pub bcc: Vec<String>,
+    /// Cómo se llama quien envía, o vacío si no se sabe.
+    pub name: String,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub bcc: Vec<Address>,
     pub subject: String,
     pub body: String,
     pub thread: String,

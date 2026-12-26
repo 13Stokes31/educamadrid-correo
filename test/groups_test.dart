@@ -39,6 +39,8 @@ Future<Addresses> _field(WidgetTester t, {double width = 800}) async {
   return at;
 }
 
+List<String> _put(Addresses at) => [for (final p in at.all) p.email];
+
 void main() {
   test('Lee los grupos de la libreta y los conserva al guardarla', () {
     final book = parseBook(
@@ -91,7 +93,7 @@ void main() {
     expect(find.text('12 direcciones'), findsOneWidget);
     await t.tap(find.text('ESO1B'));
     await t.pumpAndSettle();
-    expect(at.chosen, [for (var i = 10; i < 22; i++) 'd$i@example.org']);
+    expect(_put(at), [for (var i = 10; i < 22; i++) 'd$i@example.org']);
     // Con muchas, se enseñan unas pocas hasta que se piden todas.
     expect(find.byType(InputChip), findsNWidgets(6));
     await t.tap(find.text('y 6 más'));
@@ -99,7 +101,7 @@ void main() {
     expect(find.byType(InputChip), findsNWidgets(12));
     await t.tap(find.byTooltip('Quitar').last);
     await t.pumpAndSettle();
-    expect(at.chosen, isNot(contains('d21@example.org')));
+    expect(_put(at), isNot(contains('d21@example.org')));
     expect(at.chosen, hasLength(11));
   });
   testWidgets('Borrar no quita direcciones que no se ven', (t) async {
@@ -128,7 +130,7 @@ void main() {
     expect(find.text('1 dirección'), findsOneWidget);
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pumpAndSettle();
-    expect(at.chosen, ['mateo@example.org']);
+    expect(_put(at), ['mateo@example.org']);
   });
   testWidgets('En Contactos se busca por grupo', (t) async {
     t.view.devicePixelRatio = 1;

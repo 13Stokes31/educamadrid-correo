@@ -1488,6 +1488,7 @@ mod tests {
     #[test]
     fn se_envia_aunque_el_servidor_salude_sin_cifrar() {
         let draft = || Draft {
+            name: String::new(),
             to: vec!["b@example.org".into()],
             cc: vec![],
             bcc: vec![],
@@ -1517,6 +1518,7 @@ mod tests {
         let fake = server(0);
         let e = open(&fake, None);
         let draft = Draft {
+            name: String::new(),
             to: vec!["b@example.org".into()],
             cc: vec![],
             bcc: vec!["oculta@example.org".into()],
@@ -1552,6 +1554,7 @@ mod tests {
     const ID: &str = "<b1@educa.madrid.org>";
     fn draft(body: &str) -> Draft {
         Draft {
+            name: String::new(),
             to: vec![],
             cc: vec![],
             bcc: vec![],
@@ -1600,7 +1603,7 @@ mod tests {
         let back = e.unpost(ID).unwrap();
         assert_eq!((back.id.as_str(), back.formatted), (ID, false));
         assert_eq!(back.draft.body.trim_end(), "hola\n\nadiós");
-        assert_eq!(back.draft.bcc, ["oculta@example.org"]);
+        assert_eq!(back.draft.bcc[0].email, "oculta@example.org");
         assert!(e.outbox().unwrap().is_empty());
         assert!(e.unpost(ID).is_err());
         assert!(fake.state().delivered.is_empty());

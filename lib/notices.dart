@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'contacts.dart' show storedBook;
 import 'service.dart';
 import 'widgets.dart';
 
@@ -140,6 +141,9 @@ Future<void> checkAccounts(List<Account> accounts) async {
   for (final a in accounts) {
     try {
       a.label = await store.read(key: 'buzon.name.v1.${a.user}') ?? a.label;
+      // Para decir cómo se llama quien escribe.
+      final book = await store.read(key: 'buzon.web.v2.${a.user}');
+      if (book != null) a.book = storedBook(book);
       await a.openCopy();
       a.known();
       await a.refresh(a.inbox, asked: false);

@@ -136,7 +136,7 @@ class _OutboxPage extends State<OutboxPage> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Para ${m.people.map((p) => p.email).join(', ')}',
+                              'Para ${a.people(m.people, '').map((p) => p.brief).join(', ')}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: grey,

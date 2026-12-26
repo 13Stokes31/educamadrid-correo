@@ -75,6 +75,6 @@ void main() {
     expect(find.textContaining('La respuesta irá a'), findsNothing);
     await t.tap(find.text('Responder'));
     await t.pumpAndSettle();
-    expect(to(t), 'jefatura@example.org');
+    expect(to(t), 'Jefatura de estudios  ·  jefatura@example.org');
   });
 }

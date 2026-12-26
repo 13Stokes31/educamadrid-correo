@@ -118,7 +118,7 @@ Texto original''');
       await _press(t, 'Enviar');
       await t.pump(Account.hold);
       await t.pumpAndSettle();
-      expect(a.last!.to, ['eva@example.org']);
+      expect(emails(a.last!.to), ['eva@example.org']);
       expect(a.last!.subject, 'Fwd: Horario');
       // Es otra conversación.
       expect(a.last!.thread, '');

@@ -24,6 +24,8 @@ Los contactos se traen solos al iniciar sesión. Buzón entra en [Correo web](ht
 
 Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias direcciones por ficha y líneas plegadas. No se importan fotos ni campos codificados en base64 o quoted-printable.
 
+**Nombres.** Si alguien está en la libreta y su mensaje no trae nombre, se ve el de la libreta, en la lista, al leer y en los avisos. Al redactar, de tus contactos se ve el nombre, con la dirección al poner el ratón encima o tocar la ficha; de los demás se ven las dos cosas. Lo que envías lleva también tu nombre, si tu dirección está en la libreta.
+
 **Grupos.** Se traen con los contactos. Al escribir «ESO1B» en Para, CC o CCO sale el grupo con su número de direcciones y, al pulsarlo, se añaden todas; después puedes quitar las que quieras. Da igual escribirlo con espacios, puntos o minúsculas. En **Contactos** también se busca por grupo.
 
 ## Varias cuentas

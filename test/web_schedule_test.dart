@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:buzon/src/rust/api.dart' show Attachment, Draft;
+import 'package:buzon/src/rust/api.dart' show Address, Attachment, Draft;
 import 'package:buzon/web_schedule.dart';
 import 'package:buzon/webmail.dart';
 
@@ -104,10 +104,18 @@ class _Web {
   }
 }
 
-Draft _draft({List<Attachment> files = const [], List<String>? to}) => Draft(
-  to: to ?? const ['luis@example.org', 'eva@example.org'],
+Draft _draft({
+  List<Attachment> files = const [],
+  List<String>? to,
+  String name = '',
+}) => Draft(
+  name: '',
+  to: [
+    for (final e in to ?? const ['luis@example.org', 'eva@example.org'])
+      Address(name: name, email: e),
+  ],
   cc: const [],
-  bcc: const ['oculta@example.org'],
+  bcc: const [Address(name: '', email: 'oculta@example.org')],
   subject: 'Señal & más',
   body: 'Hola €\nAdiós',
   thread: '',
@@ -159,6 +167,14 @@ void main() {
     expect(web.uploaded, contains('filename="ñ.txt"'));
     expect(web.uploaded, contains('\r\n\r\ndentro\r\n--'));
     expect(web.log.last, 'logout');
+  });
+  test('Los destinatarios van con su nombre si caben', () async {
+    const name = 'Ruiz, "Ana" (TIC)';
+    expect(await attempt(_draft(to: ['a@example.org'], name: name)), 'bien');
+    expect(web.sent, containsPair('_to', '"Ruiz, Ana (TIC)" <a@example.org>'));
+    final many = [for (var i = 0; i < 60; i++) 'persona$i@example.org'];
+    expect(await attempt(_draft(to: many, name: name)), 'bien');
+    expect(web.sent, containsPair('_to', many.join(', ')));
   });
   test('Si la web ya no permite programar, no envía nada', () async {
     web.form = _form.replaceAll('xschedule-select', 'otra-cosa');

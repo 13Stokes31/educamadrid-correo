@@ -1,16 +1,39 @@
 import 'dart:convert';
 
 class Person {
-  final String name, email, origin;
+  final String _name;
+  final String email, origin;
   // Los de la web del correo: ESO1B, Claustro, Dpto.MAT…
   final List<String> groups;
-  const Person(this.name, this.email, this.origin, [this.groups = const []]);
+  // Nombres de la libreta de su cuenta, por dirección. Se miran al enseñarlos, porque la
+  // libreta puede llegar después que los mensajes.
+  final Map<String, String> names;
+  const Person(
+    this._name,
+    this.email,
+    this.origin, [
+    this.groups = const [],
+    this.names = const {},
+  ]);
+  // Quien no trae nombre, o en su lugar trae el usuario, se llama como en la libreta.
+  String get name {
+    final own = _name.toLowerCase(), address = email.toLowerCase();
+    final plain = own.isEmpty || own == address || own == address.split('@')[0];
+    return plain ? names[address] ?? _name : _name;
+  }
+
   // El nombre lo elige quien escribe. Si contiene otra dirección, se enseña la real.
   String get label {
     final rest = name.toLowerCase().replaceAll(email.toLowerCase(), '');
     return name.isEmpty || rest.contains(RegExp('[@＠﹫]')) ? email : name;
   }
 
+  // Con su dirección, si se sabe cómo se llama.
+  String get full => label == email ? email : '$name  ·  $email';
+  // A quien está en la libreta le basta el nombre. De los demás se ve también la dirección,
+  // porque el nombre lo ha elegido quien escribe.
+  String get brief =>
+      names[email.toLowerCase()] ?? (origin == 'Libreta' ? label : full);
   String get domain => email.split('@').last.toLowerCase();
   Map<String, Object> toJson() => {
     'name': name,
@@ -54,6 +77,11 @@ List<(String, List<Person>)> findGroups(List<Person> book, String term) {
     return first != 0 ? first : normalize(a.$1).compareTo(normalize(b.$1));
   });
 }
+
+// La libreta guardada en el equipo.
+List<Person> storedBook(String raw) => List.unmodifiable([
+  for (final e in jsonDecode(raw) as List) Person.from(e, 'Libreta'),
+]);
 
 String normalize(String text) {
   const accents = 'áéíóúüñàèìòù';

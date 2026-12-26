@@ -14,7 +14,7 @@ import 'widgets.dart';
 class Compose extends StatefulWidget {
   // Cuentas desde las que se puede enviar. Se empieza con la primera.
   final List<Account> accounts;
-  final List<String> to, cc;
+  final List<Person> to, cc;
   final String subject, thread, body;
   final List<Attachment> files;
   // Carpeta y número del mensaje al que se responde, en la primera cuenta.
@@ -42,9 +42,11 @@ class ComposeState extends State<Compose> {
   late Account a = widget.accounts.first;
   late List<Person> recent = recentFor(a);
   late final Draft? opened = widget.draft?.$1.draft;
-  late final to = Addresses(opened?.to ?? widget.to);
-  late final cc = Addresses(opened?.cc ?? widget.cc);
-  late final bcc = Addresses(opened?.bcc ?? const []);
+  late final to = field(opened?.to, widget.to);
+  late final cc = field(opened?.cc, widget.cc);
+  late final bcc = field(opened?.bcc, const []);
+  Addresses field(List<Address>? kept, List<Person> asked) =>
+      Addresses(kept == null ? asked : a.people(kept, ''), a.names);
   late final subject = TextEditingController(
     text: opened?.subject ?? widget.subject,
   );
@@ -120,11 +122,12 @@ class ComposeState extends State<Compose> {
   // El mensaje tal como está, sin repetir a nadie.
   Draft get content {
     final seen = <String>{};
-    List<String> once(Addresses field) => [
-      for (final e in field.all)
-        if (seen.add(e.toLowerCase())) e,
+    List<Address> once(Addresses field) => [
+      for (final p in field.all)
+        if (seen.add(p.email.toLowerCase())) addressOf(p),
     ];
     return Draft(
+      name: a.name,
       to: once(to),
       cc: once(cc),
       bcc: once(bcc),
@@ -139,9 +142,7 @@ class ComposeState extends State<Compose> {
   String get written {
     final d = content;
     return jsonEncode([
-      d.to,
-      d.cc,
-      d.bcc,
+      for (final all in [d.to, d.cc, d.bcc]) [for (final x in all) x.email],
       d.subject,
       d.body,
       for (final f in files) identityHashCode(f),
@@ -357,7 +358,7 @@ class ComposeState extends State<Compose> {
         final gone = await clear();
         final all = [...d.to, ...d.cc, ...d.bcc];
         final status =
-            '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'}${missing(d)} a ${all.length == 1 ? all.single : '${all.length} direcciones'}…';
+            '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'}${missing(d)} a ${all.length == 1 ? a.people(all, '').single.brief : directions(all.length)}…';
         if (mounted) close(gone ? status : '$status $_left', sent: id);
         return;
       }
@@ -395,9 +396,13 @@ class ComposeState extends State<Compose> {
           [
             'Sale ${momentName(date)}\n',
             if (widget.accounts.length > 1) 'De ${a.email}',
-            if (d.to.isNotEmpty) 'Para ${d.to.join(', ')}',
-            if (d.cc.isNotEmpty) 'CC ${d.cc.join(', ')}',
-            if (d.bcc.isNotEmpty) 'CCO ${d.bcc.join(', ')}',
+            for (final (label, all) in [
+              ('Para', d.to),
+              ('CC', d.cc),
+              ('CCO', d.bcc),
+            ])
+              if (all.isNotEmpty)
+                '$label ${a.people(all, '').map((p) => p.brief).join(', ')}',
             '\n${titled(d.subject)}',
             if (files.isNotEmpty)
               files.length == 1 ? '1 adjunto' : '${files.length} adjuntos',
@@ -545,7 +550,7 @@ class ComposeState extends State<Compose> {
                         ),
                       if (widget.accounts.length == 1)
                         Text(
-                          'De  ·  ${a.email}',
+                          'De  ·  ${a.person(a.email).full}',
                           style: TextStyle(color: c.onSurfaceVariant),
                         )
                       else
@@ -561,7 +566,7 @@ class ComposeState extends State<Compose> {
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        x.email,
+                                        x.person(x.email).full,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
@@ -576,6 +581,9 @@ class ComposeState extends State<Compose> {
                               : (x) => setState(() {
                                   a = x!;
                                   recent = recentFor(a);
+                                  for (final f in [to, cc, bcc]) {
+                                    f.names = a.names;
+                                  }
                                 }),
                         ),
                       const SizedBox(height: 16),

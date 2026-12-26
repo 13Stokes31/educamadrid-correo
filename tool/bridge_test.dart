@@ -91,9 +91,10 @@ Future<void> main() async {
     const id = '<b1@educa.madrid.org>';
     Future<void> keep(String body) => engine.saveDraft(
       draft: Draft(
-        to: ['uno@example.org'],
+        name: 'Ficticio Pérez',
+        to: [Address(name: 'Uno, Dos', email: 'uno@example.org')],
         cc: [],
-        bcc: ['oculta@example.org'],
+        bcc: [Address(name: '', email: 'oculta@example.org')],
         subject: 'Excursión',
         body: body,
         thread: '<a@example.org>',
@@ -116,7 +117,8 @@ Future<void> main() async {
       draft.id == id &&
           !draft.formatted &&
           draft.draft.body == 'Primera y segunda' &&
-          draft.draft.bcc.single == 'oculta@example.org' &&
+          draft.draft.to.single.name == 'Uno, Dos' &&
+          draft.draft.bcc.single.email == 'oculta@example.org' &&
           draft.draft.thread == '<a@example.org>' &&
           utf8.decode(draft.draft.attachments.single.data) == 'datos',
       'el borrador, como estaba',
@@ -128,9 +130,10 @@ Future<void> main() async {
     // Un envío se puede deshacer o entregar, y lo enviado se encuentra buscando.
     Future<void> post(int hold) => engine.post(
       draft: Draft(
-        to: ['uno@example.org'],
+        name: 'Ficticio Pérez',
+        to: [Address(name: 'Uno, Dos', email: 'uno@example.org')],
         cc: [],
-        bcc: ['oculta@example.org'],
+        bcc: [Address(name: '', email: 'oculta@example.org')],
         subject: 'Excursión',
         body: 'Salimos a las nueve',
         thread: '',

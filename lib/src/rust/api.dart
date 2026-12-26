@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `who`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `partial_cmp`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `partial_cmp`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Engine>>
 abstract class Engine implements RustOpaqueInterface {
@@ -129,7 +129,7 @@ abstract class Engine implements RustOpaqueInterface {
   Future<OpenDraft> unpost({required String id});
 }
 
-/// Persona de una cabecera.
+/// Persona de una cabecera. El nombre puede faltar.
 class Address {
   final String name;
   final String email;
@@ -200,15 +200,18 @@ class Content {
 /// Mensaje por enviar. `thread` son los identificadores de la conversación a la que se
 /// responde.
 class Draft {
-  final List<String> to;
-  final List<String> cc;
-  final List<String> bcc;
+  /// Cómo se llama quien envía, o vacío si no se sabe.
+  final String name;
+  final List<Address> to;
+  final List<Address> cc;
+  final List<Address> bcc;
   final String subject;
   final String body;
   final String thread;
   final List<Attachment> attachments;
 
   const Draft({
+    required this.name,
     required this.to,
     required this.cc,
     required this.bcc,
@@ -220,6 +223,7 @@ class Draft {
 
   @override
   int get hashCode =>
+      name.hashCode ^
       to.hashCode ^
       cc.hashCode ^
       bcc.hashCode ^
@@ -233,6 +237,7 @@ class Draft {
       identical(this, other) ||
       other is Draft &&
           runtimeType == other.runtimeType &&
+          name == other.name &&
           to == other.to &&
           cc == other.cc &&
           bcc == other.bcc &&

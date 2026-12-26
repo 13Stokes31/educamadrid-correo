@@ -1299,16 +1299,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Draft dco_decode_draft(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return Draft(
-      to: dco_decode_list_String(arr[0]),
-      cc: dco_decode_list_String(arr[1]),
-      bcc: dco_decode_list_String(arr[2]),
-      subject: dco_decode_String(arr[3]),
-      body: dco_decode_String(arr[4]),
-      thread: dco_decode_String(arr[5]),
-      attachments: dco_decode_list_attachment(arr[6]),
+      name: dco_decode_String(arr[0]),
+      to: dco_decode_list_address(arr[1]),
+      cc: dco_decode_list_address(arr[2]),
+      bcc: dco_decode_list_address(arr[3]),
+      subject: dco_decode_String(arr[4]),
+      body: dco_decode_String(arr[5]),
+      thread: dco_decode_String(arr[6]),
+      attachments: dco_decode_list_attachment(arr[7]),
     );
   }
 
@@ -1341,12 +1342,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64 dco_decode_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeI64(raw);
-  }
-
-  @protected
-  List<String> dco_decode_list_String(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_String).toList();
   }
 
   @protected
@@ -1704,14 +1699,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   Draft sse_decode_draft(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_to = sse_decode_list_String(deserializer);
-    var var_cc = sse_decode_list_String(deserializer);
-    var var_bcc = sse_decode_list_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_to = sse_decode_list_address(deserializer);
+    var var_cc = sse_decode_list_address(deserializer);
+    var var_bcc = sse_decode_list_address(deserializer);
     var var_subject = sse_decode_String(deserializer);
     var var_body = sse_decode_String(deserializer);
     var var_thread = sse_decode_String(deserializer);
     var var_attachments = sse_decode_list_attachment(deserializer);
     return Draft(
+      name: var_name,
       to: var_to,
       cc: var_cc,
       bcc: var_bcc,
@@ -1748,18 +1745,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getPlatformInt64();
-  }
-
-  @protected
-  List<String> sse_decode_list_String(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <String>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_String(deserializer));
-    }
-    return ans_;
   }
 
   @protected
@@ -2174,9 +2159,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_draft(Draft self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_String(self.to, serializer);
-    sse_encode_list_String(self.cc, serializer);
-    sse_encode_list_String(self.bcc, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_list_address(self.to, serializer);
+    sse_encode_list_address(self.cc, serializer);
+    sse_encode_list_address(self.bcc, serializer);
     sse_encode_String(self.subject, serializer);
     sse_encode_String(self.body, serializer);
     sse_encode_String(self.thread, serializer);
@@ -2207,15 +2193,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putPlatformInt64(self);
-  }
-
-  @protected
-  void sse_encode_list_String(List<String> self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_String(item, serializer);
-    }
   }
 
   @protected

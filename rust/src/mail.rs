@@ -717,14 +717,26 @@ pub fn move_in<T: Read + Write>(
     Ok(())
 }
 
-// Mensaje completo, listo para enviar y para guardar en Enviados.
-fn addresses(list: &[String]) -> Result<Vec<Mailbox>, String> {
+// Los nombres vienen de la libreta o de otros correos: no pueden partir la cabecera.
+fn named(name: &str, address: lettre::Address) -> Mailbox {
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    let name = name.trim();
+    Mailbox::new((!name.is_empty()).then(|| name.to_owned()), address)
+}
+
+fn addresses(list: &[Address]) -> Result<Vec<Mailbox>, String> {
     list.iter()
-        .map(|a| match a.trim().parse::<lettre::Address>() {
-            Ok(address) => Ok(address.into()),
+        .map(|a| match a.email.trim().parse() {
+            Ok(address) => Ok(named(&a.name, address)),
             Err(_) => Err("Hay una dirección de correo que no es válida.".into()),
         })
         .collect()
+}
+
+// Las direcciones solas, para la copia oculta.
+fn emails(list: &[Address]) -> String {
+    let all: Vec<_> = list.iter().map(|a| a.email.trim()).collect();
+    all.join(", ")
 }
 
 // Tipo de los archivos corrientes, para que quien lo reciba en el móvil pueda abrirlos.
@@ -775,9 +787,10 @@ fn write(user: &str, draft: Draft, id: String, unfinished: bool) -> Result<Messa
     if subject.contains(['\r', '\n', '\0']) {
         return Err("Revisa el asunto.".into());
     }
-    let from: Mailbox = format!("{user}@educa.madrid.org")
+    let from = format!("{user}@educa.madrid.org")
         .parse()
         .map_err(|_| "Usuario no válido.")?;
+    let from = named(&draft.name, from);
     let ids = message_ids(&draft.thread);
     let mut message = Message::builder().message_id(Some(id));
     if unfinished {
@@ -817,23 +830,11 @@ fn write(user: &str, draft: Draft, id: String, unfinished: bool) -> Result<Messa
     .map_err(|_| "Revisa los destinatarios y el mensaje.".into())
 }
 
-// En la copia de Enviados sí consta a quién fue con copia oculta. Nadie más la ve.
-fn sent_copy(message: &Message, bcc: &[String]) -> Vec<u8> {
-    let mut copy = vec![];
-    // Ya validadas en `build`: no pueden traer saltos de línea.
-    let bcc: Vec<_> = bcc.iter().map(|a| a.trim()).collect();
-    if !bcc.is_empty() {
-        copy.extend(format!("Bcc: {}\r\n", bcc.join(",\r\n ")).bytes());
-    }
-    copy.extend(message.formatted());
-    copy
-}
-
 // Borrador tal como se guarda en el servidor. Todas sus versiones llevan el mismo `id`.
 pub fn draft_letter(user: &str, draft: Draft, id: &str) -> Result<Vec<u8>, String> {
-    let bcc = draft.bcc.clone();
+    let bcc = emails(&draft.bcc);
     let message = write(user, draft, own_id(id)?, true)?;
-    Ok(sent_copy(&message, &bcc))
+    Ok(whole(&message.formatted(), &bcc))
 }
 
 fn own_id(id: &str) -> Result<String, String> {
@@ -845,12 +846,7 @@ fn own_id(id: &str) -> Result<String, String> {
 pub fn open_draft(raw: &[u8]) -> Result<OpenDraft, String> {
     let parsed = mailparse::parse_mail(raw).map_err(|_| "Formato de mensaje desconocido.")?;
     let headers = &parsed.headers;
-    let emails = |key| {
-        people(headers, &[key])
-            .into_iter()
-            .map(|p| p.email)
-            .collect()
-    };
+    let own = people(headers, &["From"]).into_iter().next();
     let (mut pictures, mut attachments) = (vec![], vec![]);
     // Sin el HTML, las imágenes del texto quedan como adjuntos y no se pierden.
     collect_attachments(&parsed, "", &mut pictures, &mut attachments);
@@ -858,9 +854,10 @@ pub fn open_draft(raw: &[u8]) -> Result<OpenDraft, String> {
         id: own_id(&headers.get_first_value("Message-ID").unwrap_or_default()).unwrap_or_default(),
         formatted: rich(&parsed).is_some(),
         draft: Draft {
-            to: emails("To"),
-            cc: emails("Cc"),
-            bcc: emails("Bcc"),
+            name: own.map(|p| p.name).unwrap_or_default(),
+            to: people(headers, &["To"]),
+            cc: people(headers, &["Cc"]),
+            bcc: people(headers, &["Bcc"]),
             subject: headers.get_first_value("Subject").unwrap_or_default(),
             body: plain(&parsed).unwrap_or_default().replace("\r\n", "\n"),
             thread: earlier(headers).join(" "),
@@ -1009,13 +1006,13 @@ fn deliver(
 
 // Un mensaje listo para salir: lo que se manda y, aparte, a quién va con copia oculta.
 pub fn letter(user: &str, draft: Draft, id: &str) -> Result<(Vec<u8>, String), String> {
-    let bcc = draft.bcc.iter().map(|a| a.trim()).collect::<Vec<_>>();
-    let bcc = bcc.join(", ");
+    let bcc = emails(&draft.bcc);
     let message = build(user, draft, own_id(id)?)?;
     Ok((message.formatted(), bcc))
 }
 
 // El mismo mensaje con su copia oculta a la vista, para Enviados o para volver a escribirlo.
+// Nadie más la ve. Las direcciones ya están comprobadas: no traen saltos de línea.
 pub fn whole(letter: &[u8], bcc: &str) -> Vec<u8> {
     let mut copy = vec![];
     if !bcc.is_empty() {
@@ -1037,10 +1034,7 @@ pub fn send(
     let raw = whole(letter, bcc);
     let parsed =
         mailparse::parse_mail(&raw).map_err(|_| Fault::Refused("Revisa el mensaje.".into()))?;
-    let to: Vec<String> = people(&parsed.headers, &["To", "Cc", "Bcc"])
-        .into_iter()
-        .map(|p| p.email)
-        .collect();
+    let to = people(&parsed.headers, &["To", "Cc", "Bcc"]);
     let to = addresses(&to).map_err(Fault::Refused)?;
     let from = format!("{user}@educa.madrid.org").parse().map_err(wrong)?;
     let to = to.into_iter().map(|m| m.email).collect();
@@ -1129,8 +1123,57 @@ mod tests {
         assert_eq!(a.people[0].email, "a@example.org");
         assert!(HEADERS.contains("REPLY-TO"));
     }
+    impl From<&str> for Address {
+        fn from(email: &str) -> Address {
+            Address {
+                name: String::new(),
+                email: email.into(),
+            }
+        }
+    }
+    #[test]
+    fn los_nombres_llegan_enteros_y_no_cambian_a_quien_se_envia() {
+        let names = [
+            "Jesús Manuel González Meneses",
+            "Ruiz, Ana (TIC)",
+            "La \"jefa\" \\ de <estudios@example.net>",
+            "Departamento de Matemáticas; Física, Química y también Tecnología del centro",
+            "Luis",
+            "",
+        ];
+        let person = |(i, name): (usize, &&str)| Address {
+            name: name.to_string(),
+            email: format!("p{i}@example.org"),
+        };
+        let all: Vec<_> = names.iter().enumerate().map(person).collect();
+        let mut d = borrador("");
+        d.name = names[0].into();
+        (d.to, d.cc) = (all.clone(), all[..2].to_vec());
+        let m = build("ficticio", d, ID.into()).unwrap();
+        let read = summary(&m.formatted(), 1, false, false).unwrap();
+        assert_eq!(read.people[0].name, names[0]);
+        assert_eq!(read.people[0].email, "ficticio@educa.madrid.org");
+        assert_eq!((&read.to, &read.cc), (&all, &all[..2].to_vec()));
+        // Las líneas de una cabecera tienen un límite.
+        let text = String::from_utf8(m.formatted()).unwrap();
+        assert!(
+            text.lines().all(|l| l.len() < 200 && l.is_ascii()),
+            "{text}"
+        );
+        // Al deshacer el envío o seguir un borrador, también están.
+        let open = open_draft(&m.formatted()).unwrap().draft;
+        assert_eq!((open.name.as_str(), &open.to), (names[0], &all));
+
+        let mut d = borrador("");
+        d.name = "Ana\r\nBcc: malo@example.net".into();
+        d.to[0].name = "B\r\n\r\nX\0".into();
+        let text = String::from_utf8(build("ficticio", d, ID.into()).unwrap().formatted()).unwrap();
+        assert!(cabecera(&text, "Bcc").is_none(), "{text}");
+        assert_eq!(cabecera(&text, "Subject").unwrap(), "x");
+    }
     fn borrador(thread: &str) -> Draft {
         Draft {
+            name: String::new(),
             to: vec!["b@example.org".into()],
             cc: vec![],
             bcc: vec![],
@@ -1150,7 +1193,7 @@ mod tests {
         d.to.push("c@example.org".into());
         d.cc = vec!["d@example.org".into()];
         d.bcc = vec!["oculta@example.org".into(), "otra@example.org".into()];
-        let bcc = d.bcc.clone();
+        let bcc = emails(&d.bcc);
         let m = build("ficticio", d, ID.into()).unwrap();
         // Llega a todos, pero en el mensaje que sale no consta la copia oculta.
         let to: Vec<_> = m.envelope().to().iter().map(|a| a.to_string()).collect();
@@ -1164,13 +1207,13 @@ mod tests {
         assert_eq!(cabecera(&text, "Cc").unwrap(), "d@example.org");
         assert!(!text.contains("oculta@") && !text.contains("Bcc"));
         // En la copia de Enviados, sí.
-        let copy = String::from_utf8(sent_copy(&m, &bcc)).unwrap();
+        let copy = String::from_utf8(whole(&m.formatted(), &bcc)).unwrap();
         assert_eq!(
             cabecera(&copy, "Bcc").unwrap(),
             "oculta@example.org, otra@example.org"
         );
         assert!(copy.ends_with(&text));
-        assert_eq!(sent_copy(&m, &[]), m.formatted());
+        assert_eq!(whole(&m.formatted(), ""), m.formatted());
         let a = summary(copy.as_bytes(), 1, true, true).unwrap();
         assert_eq!(a.bcc[1].email, "otra@example.org");
         assert_eq!(a.cc[0].email, "d@example.org");
@@ -1745,6 +1788,7 @@ mod tests {
 
     fn a_medias() -> Draft {
         Draft {
+            name: String::new(),
             to: vec![],
             cc: vec![],
             bcc: vec![],
@@ -1769,6 +1813,7 @@ mod tests {
             vec![("acta.pdf", vec![0u8, 1, 255]), ("foto.png", vec![7; 5000])],
         ] {
             let make = |d: &Draft| Draft {
+                name: d.name.clone(),
                 to: d.to.clone(),
                 cc: d.cc.clone(),
                 bcc: d.bcc.clone(),
@@ -1819,7 +1864,8 @@ mod tests {
         let raw = b"From: ficticio@educa.madrid.org\r\nTo: Uno <uno@example.org>\r\nSubject: Web\r\nMessage-ID: <web@educa.madrid.org>\r\nIn-Reply-To: <a@example.org>\r\nContent-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Hola <b>Uno</b></p><img src=\"cid:logo\">\r\n--x\r\nContent-Type: image/png\r\nContent-ID: <logo>\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--x--\r\n";
         let open = open_draft(raw).unwrap();
         assert!(open.formatted);
-        assert_eq!(open.draft.to, ["uno@example.org"]);
+        assert_eq!(open.draft.to[0].name, "Uno");
+        assert_eq!(open.draft.to[0].email, "uno@example.org");
         assert!(open.draft.body.contains("Hola"));
         assert_eq!(open.draft.thread, "<a@example.org>");
         assert_eq!(open.draft.attachments.len(), 1);

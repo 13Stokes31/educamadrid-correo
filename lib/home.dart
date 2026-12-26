@@ -559,11 +559,7 @@ class _Home extends State<Home> {
         a.synced = DateTime.tryParse(synced ?? '');
         a.label = name ?? a.label;
         a.suggestRecent = enabled != 'off';
-        if (raw != null) {
-          a.book = List.unmodifiable(
-            (jsonDecode(raw) as List).map((e) => Person.from(e, 'Libreta')),
-          );
-        }
+        if (raw != null) a.book = storedBook(raw);
       });
       syncBooks();
     } catch (_) {
@@ -937,8 +933,8 @@ class _Home extends State<Home> {
   // mensaje. Las demás se pueden elegir en el redactor.
   Future<void> compose({
     Account? from,
-    List<String> to = const [],
-    List<String> cc = const [],
+    List<Person> to = const [],
+    List<Person> cc = const [],
     String subject = '',
     String thread = '',
     String body = '',
@@ -2866,12 +2862,7 @@ class _Home extends State<Home> {
                       child: Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          SelectableText(
-                            p.label == p.email
-                                ? p.email
-                                : '${p.name}  ·  ${p.email}',
-                            style: soft,
-                          ),
+                          SelectableText(p.full, style: soft),
                           if (!n.outgoing && a.isExternal(p))
                             const ExternalTag(),
                         ],
@@ -2890,7 +2881,8 @@ class _Home extends State<Home> {
                         MessageBody(
                           content,
                           offline: a.demo,
-                          write: (email) => compose(from: a, to: [email]),
+                          write: (email) =>
+                              compose(from: a, to: [a.person(email)]),
                           notify: (message) {
                             if (mounted) toast(context, message);
                           },
@@ -2920,7 +2912,7 @@ class _Home extends State<Home> {
     final others = n.replyAll(a.email);
     compose(
       from: a,
-      to: all ? others.to : [n.replyTarget!.email],
+      to: all ? others.to : [n.replyTarget!],
       cc: all ? others.cc : const [],
       subject: n.subject.toLowerCase().startsWith('re:')
           ? n.subject
@@ -2958,7 +2950,7 @@ class _Home extends State<Home> {
     return {
       ...all.to,
       ...all.cc,
-    }.any((e) => e.toLowerCase() != target.email.toLowerCase());
+    }.any((p) => p.email.toLowerCase() != target.email.toLowerCase());
   }
 
   Widget replyBar(Mail mail) {
@@ -3102,7 +3094,7 @@ class _Home extends State<Home> {
                     title: Text(p.label),
                     subtitle: Text(p.email),
                     trailing: const Icon(Icons.mail_outline),
-                    onTap: () => compose(to: [p.email]),
+                    onTap: () => compose(to: [p]),
                   ),
                 ),
               );

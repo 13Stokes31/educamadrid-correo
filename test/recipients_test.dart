@@ -7,6 +7,8 @@ import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_account.dart';
+
 // Cuenta de demostración que guarda lo que se iba a enviar.
 class _Spy extends Account {
   _Spy() : super.sample();
@@ -60,20 +62,20 @@ void main() {
     await _press(t, 'Responder a todos');
     await t.enterText(find.byType(EditableText).last, 'Vale');
     await _press(t, 'Simular');
-    expect(a.sent!.to, [
+    expect(emails(a.sent!.to), [
       'jefatura@example.org',
       'clara@example.org',
       'marcos@example.org',
     ]);
-    expect(a.sent!.cc, ['tic@example.org']);
-    expect(a.sent!.bcc, isEmpty);
+    expect(emails(a.sent!.cc), ['tic@example.org']);
+    expect(emails(a.sent!.bcc), isEmpty);
     expect(a.sent!.subject, 'Re: Reunión de coordinación');
   });
   testWidgets('Responder va solo a quien escribe', (t) async {
     await _home(t);
     await _press(t, 'Reunión de coordinación');
     await _press(t, 'Responder');
-    expect(_chips(t), ['jefatura@example.org']);
+    expect(_chips(t), ['Jefatura de estudios  ·  jefatura@example.org']);
     expect(find.text('CC'), findsNothing);
   });
   testWidgets('Si no hay nadie más, no se ofrece responder a todos', (t) async {
@@ -97,8 +99,9 @@ void main() {
       cc: [p('dos@example.org'), p('tres@example.org')],
     );
     final all = n.replyAll('yo@example.org');
-    expect(all.to, ['lista@example.org', 'dos@example.org']);
-    expect(all.cc, ['tres@example.org']);
+    List<String> of(List<Person> all) => [for (final p in all) p.email];
+    expect(of(all.to), ['lista@example.org', 'dos@example.org']);
+    expect(of(all.cc), ['tres@example.org']);
     // Al moverlo a otra carpeta no se pierden.
     final moved = n.copyTo(inboxFolder, 2);
     expect((moved.to.length, moved.cc.length), (3, 2));
@@ -113,7 +116,7 @@ void main() {
       'Ana <ana@example.org>, luis@example.org; ANA@example.org, eva@',
     );
     await t.pumpAndSettle();
-    expect(_chips(t), ['ana@example.org', 'luis@example.org']);
+    expect(_chips(t), ['Ana  ·  ana@example.org', 'luis@example.org']);
     expect(t.widget<EditableText>(to).controller.text, 'eva@');
 
     await _press(t, 'CC y CCO');
@@ -130,9 +133,9 @@ void main() {
     await t.pumpAndSettle();
     expect(_chips(t), isNot(contains('eva@')));
     await _press(t, 'Simular');
-    expect(a.sent!.to, ['ana@example.org']);
-    expect(a.sent!.cc, ['luis@example.org']);
-    expect(a.sent!.bcc, ['oculta@example.org']);
+    expect(emails(a.sent!.to), ['ana@example.org']);
+    expect(emails(a.sent!.cc), ['luis@example.org']);
+    expect(emails(a.sent!.bcc), ['oculta@example.org']);
   });
   testWidgets('Intro elige la primera sugerencia y el campo sigue listo', (
     t,
@@ -144,7 +147,7 @@ void main() {
     await t.pumpAndSettle();
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pumpAndSettle();
-    expect(_chips(t), ['clara@example.org']);
+    expect(_chips(t), ['Clara Ríos  ·  clara@example.org']);
     await t.enterText(to, 'clara');
     await t.pumpAndSettle();
     // Ya puesta: no se vuelve a sugerir.

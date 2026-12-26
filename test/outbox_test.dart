@@ -266,7 +266,8 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     final a = FakeAccount()..remembered = true;
     const draft = Draft(
-      to: ['uno@example.org'],
+      name: '',
+      to: [Address(name: '', email: 'uno@example.org')],
       cc: [],
       bcc: [],
       subject: 'x',

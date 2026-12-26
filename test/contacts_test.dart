@@ -104,7 +104,8 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Clara Ríos'));
       await t.pumpAndSettle();
-      expect(find.text('clara@example.org'), findsOneWidget);
+      // No está en la libreta: se ve también su dirección.
+      expect(find.text('Clara Ríos  ·  clara@example.org'), findsOneWidget);
       await t.enterText(find.byType(EditableText).at(1), 'Ejemplo');
       await t.enterText(find.byType(EditableText).at(2), 'Hola');
       await t.tap(find.text('Simular'));

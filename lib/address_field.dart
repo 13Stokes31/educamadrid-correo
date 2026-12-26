@@ -5,31 +5,35 @@ import 'contacts.dart';
 
 // Direcciones de un campo: las ya puestas y lo que se está escribiendo.
 class Addresses {
-  final List<String> chosen;
+  final List<Person> chosen;
+  // Los de la libreta de la cuenta que envía, para quien se escribe a mano.
+  Map<String, String> names;
   final text = TextEditingController();
   final focus = FocusNode();
-  Addresses(Iterable<String> initial) : chosen = [...initial];
+  Addresses(Iterable<Person> initial, [this.names = const {}])
+    : chosen = [...initial];
 
-  void add(String email) {
-    if (!chosen.any((e) => e.toLowerCase() == email.toLowerCase())) {
-      chosen.add(email);
-    }
-  }
+  bool has(Person p) =>
+      chosen.any((x) => x.email.toLowerCase() == p.email.toLowerCase());
+  void add(Person p) => has(p) ? null : chosen.add(p);
 
   // Las direcciones completas del texto y lo que no lo es.
-  (List<String>, List<String>) get _written {
-    final good = <String>[], rest = <String>[];
+  (List<Person>, List<String>) get _written {
+    final good = <Person>[], rest = <String>[];
     for (final piece in text.text.split(RegExp(r'[,;\n]'))) {
       // «Ana <ana@example.org>», como lo copian otros programas.
-      final email = (RegExp('<([^<>]*)>').firstMatch(piece)?[1] ?? piece)
-          .trim();
-      isAddress(email) ? good.add(email) : rest.add(piece.trim());
+      final both = RegExp('^(.*)<([^<>]*)>').firstMatch(piece);
+      final email = (both?[2] ?? piece).trim();
+      final name = (both?[1] ?? '').replaceAll('"', '').trim();
+      isAddress(email)
+          ? good.add(Person(name, email, '', const [], names))
+          : rest.add(piece.trim());
     }
     return (good, rest);
   }
 
   // Todas las direcciones, también las que se acaban de escribir.
-  List<String> get all => [...chosen, ..._written.$1];
+  List<Person> get all => [...chosen, ..._written.$1];
 
   // Pasa a la lista las direcciones completas del texto. Lo que no lo sea se queda.
   void commit() {
@@ -106,17 +110,33 @@ class _AddressField extends State<AddressField> {
   });
 
   void pick(List<Person> people) => setState(() {
-    for (final p in people) {
-      at.add(p.email);
-    }
+    people.forEach(at.add);
     at.text.clear();
     at.focus.requestFocus();
   });
 
   List<Person> found(List<Person> people, int limit) => people
-      .where((p) => p.matches(at.text.text) && !at.chosen.contains(p.email))
+      .where((p) => p.matches(at.text.text) && !at.has(p))
       .take(limit)
       .toList();
+
+  Widget chip(Person p, VoidCallback remove) {
+    final c = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: p.email,
+      // Con el dedo basta con tocar la ficha; con el ratón, ponerse encima.
+      triggerMode: TooltipTriggerMode.tap,
+      child: InputChip(
+        label: Text(p.brief),
+        labelStyle: TextStyle(color: c.onSecondaryContainer),
+        backgroundColor: c.secondaryContainer,
+        side: BorderSide.none,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        deleteButtonTooltipMessage: 'Quitar',
+        onDeleted: widget.enabled ? () => setState(remove) : null,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -162,20 +182,8 @@ class _AddressField extends State<AddressField> {
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final email in at.chosen.take(
-                  folded ? few : at.chosen.length,
-                ))
-                  InputChip(
-                    label: Text(email),
-                    labelStyle: TextStyle(color: c.onSecondaryContainer),
-                    backgroundColor: c.secondaryContainer,
-                    side: BorderSide.none,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    deleteButtonTooltipMessage: 'Quitar',
-                    onDeleted: widget.enabled
-                        ? () => setState(() => at.chosen.remove(email))
-                        : null,
-                  ),
+                for (final p in at.chosen.take(folded ? few : at.chosen.length))
+                  chip(p, () => at.chosen.remove(p)),
                 if (folded)
                   ActionChip(
                     label: Text('y ${at.chosen.length - few} más'),
@@ -278,7 +286,7 @@ class _RecipientLine extends State<RecipientLine> {
       padding: const EdgeInsets.only(top: 4),
       child: all
           ? SelectableText(
-              '${widget.label}:\n${[for (final p in widget.people) p.label == p.email ? p.email : '${p.name}  ·  ${p.email}'].join('\n')}',
+              '${widget.label}:\n${widget.people.map((p) => p.full).join('\n')}',
               style: soft,
             )
           : InkWell(

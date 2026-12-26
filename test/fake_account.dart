@@ -1,6 +1,12 @@
 import 'package:buzon/contacts.dart';
 import 'package:buzon/service.dart';
 
+// Direcciones sin nombre, y al revés.
+List<Address> to(List<String> emails) => [
+  for (final e in emails) Address(name: '', email: e),
+];
+List<String> emails(List<Address> all) => [for (final a in all) a.email];
+
 // Cuenta sin motor ni red, para las pruebas de la interfaz. Como en la de verdad, se
 // enseña lo descargado, y solo `sync` va al servidor. Cada prueba dice qué hay en él con
 // `fetch`.
