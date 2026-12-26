@@ -14,7 +14,8 @@ class Compose extends StatefulWidget {
   // Cuentas desde las que se puede enviar. Se empieza con la primera.
   final List<Account> accounts;
   final List<String> to, cc;
-  final String subject, thread;
+  final String subject, thread, body;
+  final List<Attachment> files;
   // Carpeta y número del mensaje al que se responde, en la primera cuenta.
   final (String, int)? reply;
   // Borrador que se sigue escribiendo, y el mensaje que lo guarda en la primera cuenta. Si
@@ -26,6 +27,8 @@ class Compose extends StatefulWidget {
     this.cc = const [],
     this.subject = '',
     this.thread = '',
+    this.body = '',
+    this.files = const [],
     this.reply,
     this.draft,
     super.key,
@@ -44,8 +47,14 @@ class ComposeState extends State<Compose> {
   late final subject = TextEditingController(
     text: opened?.subject ?? widget.subject,
   );
-  late final body = TextEditingController(text: opened?.body);
-  late List<Attachment> files = opened?.attachments ?? const [];
+  // Se empieza a escribir por delante de lo que ya haya.
+  late final body = TextEditingController.fromValue(
+    TextEditingValue(
+      text: opened?.body ?? widget.body,
+      selection: const TextSelection.collapsed(offset: 0),
+    ),
+  );
+  late List<Attachment> files = opened?.attachments ?? widget.files;
   late bool copies = cc.chosen.isNotEmpty || bcc.chosen.isNotEmpty;
   // `leaving`: se está guardando o descartando para salir.
   bool sending = false, picking = false, leaving = false;
@@ -306,6 +315,14 @@ class ComposeState extends State<Compose> {
         draft.subject.isEmpty ||
         (draft.body.trim().isEmpty && files.isEmpty)) {
       toast(context, 'Indica un destinatario válido, el asunto y el mensaje.');
+      return null;
+    }
+    // Los de un mensaje reenviado no se han elegido aquí.
+    if (files.fold(0, (sum, f) => sum + f.data.length) > maxAttachments) {
+      toast(
+        context,
+        'Los adjuntos pasan de ${fileSize(maxAttachments)} en total. Quita alguno.',
+      );
       return null;
     }
     return draft;

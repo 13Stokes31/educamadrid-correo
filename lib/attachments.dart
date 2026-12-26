@@ -4,7 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
-import 'src/rust/api.dart' show Attachment;
+import 'src/rust/api.dart' show Attachment, Content;
 import 'theme.dart';
 
 // Tipos que se abren con un toque. Lo demás solo se guarda: un programa o una
@@ -53,6 +53,21 @@ extension AttachmentInfo on Attachment {
       _documents.contains(extension);
   String get size => damaged ? 'vacío o dañado' : fileSize(data.length);
 }
+
+// Lo que hay que adjuntar para reenviar un mensaje. Las imágenes que iban dentro del texto
+// también, porque el texto se reenvía sin formato.
+List<Attachment> forwardedFiles(Content content) => [
+  ...content.attachments,
+  for (final (i, p) in content.pictures.indexed)
+    Attachment(name: 'imagen-${i + 1}.${_imageKind(p.data)}', data: p.data),
+];
+
+String _imageKind(List<int> data) => switch (data) {
+  [0x89, 0x50, ...] => 'png',
+  [0x47, 0x49, ...] => 'gif',
+  [0x52, 0x49, ...] => 'webp',
+  _ => 'jpg',
+};
 
 // Los adjuntos abiertos viven en una carpeta temporal privada, que se borra al
 // cerrar la sesión o la aplicación.

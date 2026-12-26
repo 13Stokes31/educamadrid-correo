@@ -159,6 +159,23 @@ class Note {
   }
 
   String get title => subject.isEmpty ? '(Sin asunto)' : subject;
+  // Cómo empieza al reenviarlo. La copia oculta no se cuenta a nadie.
+  String get forwarded {
+    String names(List<Person> all) => [
+      for (final p in all)
+        p.label == p.email ? p.email : '${p.label} <${p.email}>',
+    ].join(', ');
+    return [
+      '---------- Mensaje reenviado ----------',
+      // En lo enviado, `people` son los destinatarios.
+      if (!outgoing && people.isNotEmpty) 'De: ${names(people)}',
+      'Fecha: $longDate',
+      'Asunto: $subject',
+      if (to.isNotEmpty) 'Para: ${names(to)}',
+      if (cc.isNotEmpty) 'CC: ${names(cc)}',
+    ].join('\n');
+  }
+
   String get sender => people.isNotEmpty
       ? people.first.label
       : outgoing

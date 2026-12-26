@@ -913,6 +913,8 @@ class _Home extends State<Home> {
     List<String> cc = const [],
     String subject = '',
     String thread = '',
+    String body = '',
+    List<Attachment> files = const [],
     (String, int)? reply,
     (OpenDraft, Note?)? draft,
   }) async {
@@ -932,6 +934,8 @@ class _Home extends State<Home> {
               cc: cc,
               subject: subject,
               thread: thread,
+              body: body,
+              files: files,
               reply: reply,
               draft: draft,
             ),
@@ -2508,7 +2512,6 @@ class _Home extends State<Home> {
     final (:a, :n) = mail;
     final c = Theme.of(context).colorScheme;
     final soft = TextStyle(fontSize: 14, color: c.onSurfaceVariant);
-    final target = n.outgoing ? null : n.replyTarget;
     final [first, ...rest] = n.people.isEmpty ? [Person('', '', '')] : n.people;
     return Material(
       color: c.surfaceContainerLowest,
@@ -2652,35 +2655,68 @@ class _Home extends State<Home> {
               ],
             ),
           ),
-          if (target != null) replyBar(a, n, target),
+          replyBar(mail),
         ],
       ),
     );
   }
 
-  Widget replyBar(Account a, Note n, Person target) {
-    final c = Theme.of(context).colorScheme;
-    final all = n.replyAll(a.email);
-    final others = {
-      ...all.to,
-      ...all.cc,
-    }.any((e) => e.toLowerCase() != target.email.toLowerCase());
-    void reply(List<String> to, [List<String> cc = const []]) => compose(
+  void reply(Mail mail, {required bool all}) {
+    final (:a, :n) = mail;
+    final others = n.replyAll(a.email);
+    compose(
       from: a,
-      to: to,
-      cc: cc,
+      to: all ? others.to : [n.replyTarget!.email],
+      cc: all ? others.cc : const [],
       subject: n.subject.toLowerCase().startsWith('re:')
           ? n.subject
           : 'Re: ${n.subject}',
       thread: n.thread,
       reply: (n.folder.path, n.uid),
     );
+  }
+
+  // Lleva el texto y los adjuntos a un mensaje nuevo, sin destinatario.
+  Future<void> forward(Mail mail) async {
+    final (:a, :n) = mail;
+    try {
+      final content = await a.read(n);
+      if (!mounted) return;
+      await compose(
+        from: a,
+        subject:
+            RegExp(r'^(fwd?|rv):', caseSensitive: false).hasMatch(n.subject)
+            ? n.subject
+            : 'Fwd: ${n.subject}',
+        body: '\n\n${n.forwarded}\n\n${content.text}',
+        files: forwardedFiles(content),
+      );
+    } catch (e) {
+      if (mounted) toast(context, about(a, failure(e)));
+    }
+  }
+
+  // A quién se puede responder. En lo enviado, a nadie.
+  Person? targetOf(Note n) => n.outgoing ? null : n.replyTarget;
+  // Si «Responder a todos» añade a alguien.
+  bool manyIn(Mail m, Person target) {
+    final all = m.n.replyAll(m.a.email);
+    return {
+      ...all.to,
+      ...all.cc,
+    }.any((e) => e.toLowerCase() != target.email.toLowerCase());
+  }
+
+  Widget replyBar(Mail mail) {
+    final (:a, :n) = mail;
+    final c = Theme.of(context).colorScheme;
+    final target = targetOf(n);
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (n.repliesElsewhere)
+          if (target != null && n.repliesElsewhere)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Wrap(
@@ -2698,17 +2734,23 @@ class _Home extends State<Home> {
             spacing: 10,
             runSpacing: 8,
             children: [
-              FilledButton.icon(
-                onPressed: () => reply([target.email]),
-                icon: const Icon(Icons.reply, size: 20),
-                label: const Text('Responder'),
-              ),
-              if (others)
+              if (target != null)
+                FilledButton.icon(
+                  onPressed: () => reply(mail, all: false),
+                  icon: const Icon(Icons.reply, size: 20),
+                  label: const Text('Responder'),
+                ),
+              if (target != null && manyIn(mail, target))
                 OutlinedButton.icon(
-                  onPressed: () => reply(all.to, all.cc),
+                  onPressed: () => reply(mail, all: true),
                   icon: const Icon(Icons.reply_all, size: 20),
                   label: const Text('Responder a todos'),
                 ),
+              OutlinedButton.icon(
+                onPressed: () => forward(mail),
+                icon: const Icon(Icons.forward, size: 20),
+                label: const Text('Reenviar'),
+              ),
             ],
           ),
         ],
