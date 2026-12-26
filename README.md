@@ -38,12 +38,23 @@ Pulsa tu sello, arriba a la derecha, y elige **Añadir cuenta**. Todas tienen qu
 
 ## Recordar la contraseña
 
-Al entrar puedes marcar **Recordar en este equipo**. Viene desmarcada: sin ella, la contraseña solo está en memoria hasta que cierras Buzón.
+Al entrar puedes marcar **Recordar en este equipo**. Viene desmarcada: sin ella, la contraseña y los correos solo están en memoria hasta que cierras Buzón.
 
 - Se guarda en el almacén seguro del sistema (KWallet en KDE, el almacén de claves en Android), solo cuando el servidor la ha aceptado. La próxima vez Buzón se abre directamente con las cuentas guardadas.
-- **Cerrar sesión** la borra del almacén. Cerrar la ventana no.
+- Con ella se guarda también una copia de los correos, para verlos al momento y sin conexión (ver **Copia local**).
+- **Cerrar sesión** borra la contraseña del almacén y la copia de los correos. Cerrar la ventana no.
 - Si cambias la contraseña en EducaMadrid, Buzón avisará de que el servidor la rechaza: cierra la sesión y vuelve a entrar con la nueva.
 - Quien use tu sesión del ordenador con el almacén abierto puede leer tu correo. No la marques en un equipo compartido.
+
+## Copia local
+
+La lista y los mensajes se leen siempre de una copia en el equipo, y el motor la pone al día por detrás. Por eso Buzón abre al momento, aunque no haya red, y un mensaje ya leído se reabre sin conexión.
+
+- **Qué guarda:** los 200 mensajes más recientes de cada carpeta que abres (remitente, asunto y fecha), y el contenido de los que lees, hasta 200 MiB por cuenta. Si se pasa, olvida el contenido de los más antiguos.
+- **Dónde:** solo en disco si la cuenta está recordada. El archivo va cifrado entero, con una clave al azar que está en el almacén seguro. En Linux, en `~/.local/share/org.proyectocorreo.buzon/`; en Android, en una carpeta privada que no entra en las copias de seguridad.
+- **Correo nuevo:** el motor deja una conexión a la espera en Entrada, y el servidor avisa en cuanto llega algo. En Android solo mientras Buzón está a la vista.
+- **Sin red** se puede leer y marcar como leído; se comunica al servidor al volver la conexión. Mover y enviar necesitan red.
+- **Entradas al servidor:** Buzón mantiene la sesión abierta y limita cuántas veces entra, para que EducaMadrid no lo tome por un ataque. Una contraseña rechazada no se vuelve a probar sola.
 
 ## Envíos programados
 
@@ -63,7 +74,7 @@ Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: den
 
 Esta versión es experimental. Se ha probado sin credenciales reales. Para una prueba piloto utiliza una cuenta autorizada de pruebas desde España, en un equipo personal y sin datos del alumnado. No compartas contraseñas ni archivos VCF reales con el desarrollador.
 
-Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión, salvo que pidas recordarla. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera, con los 50 mensajes más recientes de cada una (100 en Enviados y Borradores). Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. En pantallas estrechas están en **Carpetas**. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestran mensajes que pesen como máximo 40 MiB en total, con sus adjuntos.
+Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión, salvo que pidas recordarla. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera, con los 200 mensajes más recientes de cada una. Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. En pantallas estrechas están en **Carpetas**. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestran mensajes que pesen como máximo 40 MiB en total, con sus adjuntos.
 
 **Formato.** Los mensajes se ven con sus colores, tablas e imágenes. Las imágenes que viajan dentro del mensaje, como el logo de una firma, salen siempre. Las de internet no se piden hasta pulsar **Mostrar imágenes**, porque avisan al remitente de que lo has abierto; hay que pulsarlo en cada mensaje. No se ejecuta nada ni se muestran formularios. No se aplican los estilos definidos aparte, en `<style>`: algunos mensajes se verán más sencillos que en la web. Si un mensaje es demasiado enrevesado para dibujarlo sin atascar la aplicación, sale solo el texto.
 
@@ -75,7 +86,7 @@ Los adjuntos se pueden guardar y, en Linux y Android, abrir con el programa del 
 
 El envío real requiere confirmación y va en texto plano. Admite varios destinatarios, CC y CCO: la copia oculta no aparece en el mensaje que reciben los demás, solo en tu copia de Enviados. Si el servidor rechaza una dirección, no se envía a nadie. Se pueden adjuntar archivos, hasta 25 MB en total; es un tope de Buzón, porque no se ha encontrado publicado el de EducaMadrid, que puede ser menor. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación, y «Responder a todos» añade a los demás de Para y CC, sin tu propia dirección. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
 
-El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No hay notificaciones, trabajo en segundo plano, reenvío, edición de contactos web ni caché de correo sin conexión en esta versión.
+El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No hay notificaciones, trabajo en segundo plano, reenvío ni edición de contactos web en esta versión.
 
 [Clientes de correo](https://ayuda.educa.madrid.org/books/correo/page/clientes-de-correo) · [Exportación de contactos](https://ayuda.educa.madrid.org/books/correo/page/grupos-de-contactos)
 
@@ -93,7 +104,9 @@ Se ha usado Flutter 3.50.4, Dart 3.14.4 y Rust estable con Cargo. El código gen
 - Android ARM64. Requiere el SDK de Android, NDK, JDK y Flutter configurados. Define ANDROID_NDK_HOME con la ruta del NDK instalado. Instala cargo-ndk mediante `cargo install cargo-ndk --locked` y ejecuta `./compilar.sh android`. Se usa la firma de pruebas de la plantilla. No distribuyas esta compilación como versión oficial.
 - Windows x64. Usa el entorno de Visual Studio con desarrollo de escritorio de C++, Rust MSVC y Flutter para Windows. Desde PowerShell ejecuta `.\compilar.ps1`. Conserva el directorio Release completo.
 
-Para verificar el proyecto, ejecuta desde la raíz después de compilar el núcleo de escritorio.
+El motor incluye SQLCipher y OpenSSL, que se compilan desde su código: la primera compilación tarda unos minutos más y necesita Perl y un compilador de C.
+
+Para verificar el proyecto, ejecuta desde la raíz después de compilar el núcleo de escritorio. `cargo test` compila también el servidor falso que usa `bridge_test.dart`.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml --release --locked

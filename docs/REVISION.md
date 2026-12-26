@@ -109,25 +109,37 @@ Cada hallazgo indica su base:
 
 ### A1. El motor no guarda estado
 
+- **Estado:** corregido. Una sesión para las órdenes y otra que espera correo nuevo (`rust/src/engine.rs`).
+
 `list`, `read` y `send` abren cada uno su conexión (`mail.rs:35`). Al entrar se hacen dos sesiones completas, una para Entrada y otra para Enviados. Abrir un mensaje exige otra, y reabrirlo la repite.
 
 ### A2. Se descarga el mensaje completo
+
+- **Estado:** pendiente. Desde la fase 3 se descarga una sola vez y se guarda en la copia local.
 
 `mail.rs:183` pide todo el mensaje, hasta 8 MiB, aunque solo se muestre el texto. Hay que pedir antes la estructura (`BODYSTRUCTURE`) y bajar solo la parte necesaria.
 
 ### A3. No hay copia local
 
+- **Estado:** corregido (`rust/src/store.rs`). Guarda los 200 mensajes más recientes de cada carpeta que se abre, y el contenido de los que se leen, hasta 200 MiB por cuenta. Para buscar en todo el correo (fase 4) habrá que preguntar al servidor o ampliar ese límite.
+
 Sin ella no son posibles la lectura sin conexión, la búsqueda completa, las notificaciones fiables ni una bandeja de salida.
 
 ### A4. JSON entre Rust y Dart
+
+- **Estado:** corregido.
 
 `service.dart:61` interpreta texto sin tipos. El puente permite devolver estructuras propias, que evitan errores de nombre o de tipo.
 
 ### A5. No se puede probar la red
 
+- **Estado:** corregido (`rust/src/server.rs` y el servidor falso, `rust/src/fake.rs`).
+
 El servidor está fijo en `mail.rs:15` y `mail.rs:222`. Hay que recibir servidor, puertos y certificados como configuración para probar contra un servidor falso.
 
 ### A6. Casi toda la interfaz en un archivo
+
+- **Estado:** corregido.
 
 `lib/main.dart` tiene 987 líneas y mezcla pantallas, estado y almacenamiento.
 
@@ -136,12 +148,12 @@ El servidor está fijo en `mail.rs:15` y `mail.rs:222`. Hay que recibir servidor
 - `imap` 2.4.1 usa `imap-proto` 0.10.2, que futuras versiones de Rust rechazarán.
 - Por esa vía llega `lexical-core` 0.7.6, con el aviso RUSTSEC-2023-0086, corregido en la 1.0.0.
 - No encontré otras versiones instaladas afectadas por avisos con corrección publicada. `cargo audit` (25-12-2026) lo confirma: solo avisa de `lexical-core` y de que `chrono` ya no tiene mantenimiento.
-- Alternativa que hay que evaluar: `async-imap`.
+- Alternativa que hay que evaluar: `async-imap`. En la fase 3 se conservó `imap`: hace todo lo que necesita el motor, y cambiarla no arreglaba ningún fallo visible.
 
 ## Seguridad en el centro
 
-- **Equipos compartidos.** En ordenadores con sesión congelada, los datos locales desaparecen al reiniciar. Y mientras tanto no deben quedar al alcance de otra persona. Hace falta un modo que no guarde nada y se cierre por inactividad.
-- **Equipo privado.** La copia local debe ir cifrada, con la clave en el almacén del sistema.
+- **Equipos compartidos.** En ordenadores con sesión congelada, los datos locales desaparecen al reiniciar. Y mientras tanto no deben quedar al alcance de otra persona. Hace falta un modo que no guarde nada y se cierre por inactividad. Sin **Recordar en este equipo** ya no se guarda nada; falta el cierre.
+- **Equipo privado.** La copia local va cifrada, con la clave en el almacén del sistema (hecho en la fase 3).
 - **Doble factor.** La ayuda oficial de clientes de correo no lo menciona. Está sin comprobar.
 - **Normas.** La misma ayuda indica que el acceso con clientes está cortado desde fuera de España y que no se permiten clientes de terceros con transferencias internacionales de datos. Conviene pedir confirmación antes de repartir la aplicación.
 

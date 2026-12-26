@@ -32,14 +32,14 @@ Prueba desechable, en una rama aparte.
 
 ## Fase 3. Motor con copia local
 
-- [ ] Servidor, puertos y certificados como configuración.
-- [ ] Servidor IMAP y SMTP falso para las pruebas.
-- [ ] Tipos propios en el puente, en lugar de JSON.
-- [ ] Sesión persistente con reconexión, una por cuenta y con límite de inicios de sesión.
-- [ ] SQLite cifrado para cabeceras, textos y estados. Una base por cuenta: al quitar la cuenta se borra entera.
-- [ ] Sincronización por UID: altas, bajas y cambios de estado.
-- [ ] Rust avisa a Flutter de los cambios. La interfaz lee solo de la copia local.
-- [ ] Modo de equipo compartido, sin nada en disco.
+- [x] Servidor, puertos y certificados como configuración.
+- [x] Servidor IMAP y SMTP falso para las pruebas.
+- [x] Tipos propios en el puente, en lugar de JSON.
+- [x] Sesión persistente con reconexión, una por cuenta y con límite de inicios de sesión.
+- [x] SQLite cifrado (SQLCipher) para cabeceras, textos y estados. Una base por cuenta: al quitar la cuenta se borra entera.
+- [x] Sincronización por UID: altas, bajas y cambios de estado, de los 200 mensajes más recientes de cada carpeta.
+- [x] Rust avisa a Flutter de los cambios. La interfaz lee solo de la copia local.
+- [ ] Modo de equipo compartido. Sin **Recordar en este equipo** ya no se escribe nada en disco. Falta cerrarse por inactividad.
 - [x] `lib/main.dart` dividido por pantallas y tema en un archivo propio.
 
 **Terminada cuando** la aplicación abre sin red mostrando lo último descargado, un mensaje ya leído se reabre sin conexión y las pruebas cubren un corte en mitad de la descarga.
