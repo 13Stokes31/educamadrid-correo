@@ -108,6 +108,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Demo (emulador, Android 16).** Dos cuentas, carpetas, modo oscuro, aviso al descartar con el botón Atrás, abrir y guardar un adjunto, responder a todos adjuntando dos archivos, importar contactos y recordar las cuentas.
 - [x] **Equipo propio y compartido (emulador, servidor falso, 26-12-2026).** Sin marcar: al salir con Atrás se corta la conexión y al volver pide la contraseña; sin uso avisa y se cierra. Marcado: vuelve a entrar solo, y al pasarlo a compartido se borra la copia sin cerrar la sesión.
 - [x] **Fase 4 (emulador, demo, 26-12-2026).** Mantener pulsado selecciona, seleccionar todos, elegir carpeta, Atrás quita la selección y reenviar.
+- [x] **Icono (emulador, 26-12-2026).** Sale en el lanzador y en los ajustes, en un círculo porque así los recorta ese Android.
 - [x] **Envíos (emulador, servidor falso, 26-12-2026).** Deshacer, enviar y quedarse sin red: el mensaje sale solo y una vez al volver, con Buzón abierto, en segundo plano y cerrado.
 - [ ] **Varios en el móvil.** Mantén pulsado un mensaje, toca otros dos y archívalos; **Deshacer** los devuelve.
 - [ ] **Deshacer un envío y reenviar**, como en el ordenador.
