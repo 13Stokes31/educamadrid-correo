@@ -70,7 +70,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Varias cuentas de EducaMadrid a la vez, con todas las entradas juntas.
 - [x] Recordar las cuentas y sus contraseñas en el almacén seguro del sistema, solo si se marca al entrar.
 - [x] Ver los contactos sin tener que exportar el VCF a mano.
-- [ ] Con varias cuentas, traer los contactos una sola vez (idea del autor, 26-12-2026). Las libretas de casi todas sus cuentas son iguales, porque Ágora las repone cada día y las sincroniza si hay cambios. Basta con que se traigan bien desde una cuenta y sirvan para todas; si falla, se prueba con la siguiente. Hoy cada cuenta trae la suya. Antes de hacerlo, decidir qué pasa con los contactos que solo estén en una.
+- [ ] Con varias cuentas, traer los contactos una sola vez (idea del autor, 26-12-2026). Las libretas de casi todas sus cuentas son iguales, porque Ágora las repone cada día y las sincroniza si hay cambios. Basta con que se traigan bien desde una cuenta y sirvan para todas; si falla, se prueba con la siguiente. Hoy cada cuenta trae la suya. No hace falta unir libretas: Ágora borra y repone la libreta entera en cada cambio, así que ninguna cuenta tiene contactos propios.
 
 ## Fase 5. Diseño definitivo
 
@@ -85,7 +85,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [ ] Aviso para usar CCO con muchos destinatarios externos.
 - [ ] Aplazar según el horario del docente.
 - [x] Android: compilación y mismas funciones que en Linux, comprobadas en el emulador.
-- [ ] Android: sincronización periódica y notificaciones, también con Buzón cerrado (lo espera el autor, 26-12-2026). Sin servidor propio no hay aviso inmediato: Android solo deja mirar cada 15 minutos o más, salvo con un servicio siempre activo y su aviso fijo.
+- [ ] Android: sincronización periódica y notificaciones, también con Buzón cerrado (lo espera el autor, 26-12-2026). Sin servidor propio no hay aviso inmediato: decidido mirar cada cierto tiempo, no quedarse siempre activo. Propuesto cada 15 minutos, el mínimo de Android, que puede retrasarlo con el móvil en reposo.
 - [ ] Windows, en dos versiones (pedido por el autor el 26-12-2026): instalable y portable, una carpeta que se abre sin instalar nada. La portable le interesa para ordenadores donde no se pueden instalar programas. Falta compilarla en Windows, incluir las bibliotecas de Visual C++ y hacer allí el icono de segundo plano y las notificaciones.
 
 ## Preguntas abiertas para el autor
