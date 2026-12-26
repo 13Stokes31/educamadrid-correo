@@ -185,6 +185,24 @@ void main() {
     expect(a.done, ['enviar']);
     expect(a.closed, isTrue);
   });
+  testWidgets('Con Buzón en segundo plano, Android también lo envía', (
+    t,
+  ) async {
+    final a = (await _open(t))
+      ..remembered = true
+      ..down = 'No hay conexión con el servidor.';
+    await _send(t);
+    await _wait(t);
+    expect(a.done, isEmpty);
+    a.down = null;
+    await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'buzon/avisos',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('revisar')),
+      null,
+    );
+    await t.pumpAndSettle();
+    expect(a.done, ['enviar']);
+  });
   test('Android también lo envía al mirar el correo', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final a = FakeAccount()..remembered = true;

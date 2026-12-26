@@ -331,6 +331,8 @@ class _Home extends State<Home> {
       try {
         await a.refresh(a.inbox, asked: false);
         if (mounted && accounts.contains(a)) await announce(a);
+        // Lo que se quedó sin salir por falta de red.
+        if (mounted && accounts.contains(a)) await sendWaiting(a);
       } catch (e) {
         // Con la contraseña rechazada no se insiste: podría bloquear la cuenta.
         a.denied = failure(e).contains(deniedText);
