@@ -257,6 +257,22 @@ class Account {
     if (rest.length < all.length) await _write(rest);
   }
 
+  // Deja de guardarla sin cerrar la sesión. Primero los correos, que se van de este
+  // equipo aunque falle el almacén.
+  Future<void> unsave() async {
+    final key = _key;
+    remembered = false;
+    _key = null;
+    if (key != null) {
+      final engine = await _opening?.then<rust.Engine?>(
+        (e) => e,
+        onError: (_) => null,
+      );
+      await engine?.lift(key: key).catchError((_) {});
+    }
+    await forget();
+  }
+
   // Orienta, pero no demuestra que un remitente interno sea auténtico.
   bool isExternal(Person p) => p.domain != email.split('@').last;
   static Future<void>? _ready;

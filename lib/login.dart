@@ -25,7 +25,9 @@ class Login extends StatefulWidget {
 
 class _Login extends State<Login> {
   final user = TextEditingController(), pass = TextEditingController();
-  bool busy = false, show = false, remember = false;
+  bool busy = false, show = false;
+  // Si aquí ya se mantiene otra cuenta, el equipo es suyo.
+  late bool remember = widget.open.any((a) => a.remembered);
   bool get adding => widget.open.isNotEmpty;
   late String error = widget.notice;
   @override
@@ -172,7 +174,9 @@ class _Login extends State<Login> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            title: const Text('Recordar en este equipo'),
+                            title: const Text(
+                              'Este equipo es mío: mantener la sesión',
+                            ),
                           ),
                         ),
                       ),
@@ -206,7 +210,7 @@ class _Login extends State<Login> {
                         ),
                       Text(
                         // Siempre el mismo texto: si cambiara de largo, la ficha se movería.
-                        'Si lo marcas, la contraseña se guarda en el almacén seguro del sistema, y tus correos, cifrados en este equipo, hasta que uses «Cerrar sesión». Si no, al cerrar Buzón no queda nada. No lo marques en un equipo compartido.',
+                        'Si lo marcas, la contraseña se guarda en el almacén seguro del sistema, y tus correos, cifrados en este equipo, hasta que uses «Cerrar sesión». Si no, la sesión se cierra al cerrar Buzón o tras 15 minutos sin usarlo, y no queda nada. No lo marques en un equipo compartido.',
                         style: TextStyle(
                           fontSize: 13,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,

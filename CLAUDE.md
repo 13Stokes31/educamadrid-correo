@@ -51,6 +51,7 @@ flutter test
 ## Mapa del código
 
 - `lib/main.dart`: arranque. Las pantallas: `lib/login.dart` (entrar), `lib/home.dart` (principal) y `lib/compose.dart` (redactar). `lib/widgets.dart`: avisos y etiquetas que comparten.
+- `lib/idle.dart`: tiempo sin usar la aplicación, para cerrar la sesión en equipos compartidos. `lib/tray.dart`: seguir en segundo plano al cerrar la ventana; en Linux lo hacen `linux/runner/my_application.cc` y `linux/runner/tray.cc`.
 - `lib/theme.dart`: colores, letra y formas del diseño. Es el único sitio donde se escriben colores.
 - `lib/stamp.dart`: sello, franja y nombre de la aplicación.
 - `lib/message.dart`: texto de un mensaje, con su formato, enlaces e imágenes. Ninguna imagen de internet se pide sin permiso. `lib/mail_layout.dart`: columnas, medidas y letra como en un navegador.

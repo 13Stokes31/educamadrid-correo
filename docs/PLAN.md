@@ -39,7 +39,8 @@ Prueba desechable, en una rama aparte.
 - [x] SQLite cifrado (SQLCipher) para cabeceras, textos y estados. Una base por cuenta: al quitar la cuenta se borra entera.
 - [x] Sincronización por UID: altas, bajas y cambios de estado, de los 200 mensajes más recientes de cada carpeta.
 - [x] Rust avisa a Flutter de los cambios. La interfaz lee solo de la copia local.
-- [ ] Modo de equipo compartido. Sin **Recordar en este equipo** ya no se escribe nada en disco. Falta cerrarse por inactividad.
+- [x] Modo de equipo compartido: no se escribe nada en disco y la sesión se cierra con la ventana o tras 15 minutos sin uso.
+- [x] Equipo propio (pedido por el autor el 26-12-2026): se marca en cada aparato y, en Linux, Buzón sigue en segundo plano con un icono junto al reloj.
 - [x] `lib/main.dart` dividido por pantallas y tema en un archivo propio.
 
 **Terminada cuando** la aplicación abre sin red mostrando lo último descargado, un mensaje ya leído se reabre sin conexión y las pruebas cubren un corte en mitad de la descarga.

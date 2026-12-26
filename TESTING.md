@@ -52,7 +52,11 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Varias cuentas.** Al cerrar la sesión de una, la otra sigue funcionando.
 - [x] **Recordar.** Con la casilla marcada, cerrar la ventana y volver a abrir Buzón entra sin pedir la contraseña, con las dos cuentas.
 - [ ] **Recordar.** Tras **Cerrar sesión** en una cuenta, al volver a abrir Buzón esa cuenta ya no está.
-- [ ] **Recordar.** Sin marcar la casilla, al volver a abrir Buzón se pide la contraseña.
+- [ ] **Equipo compartido.** Entra sin marcar **Este equipo es mío**, cierra la ventana y vuelve a abrir Buzón: pide la contraseña.
+- [ ] **Equipo compartido.** Igual, y déjalo 15 minutos sin tocar: avisa un minuto antes y se cierra la sesión.
+- [x] **Equipo propio (pantalla virtual en X11 y Wayland, panel y servidor falsos, 26-12-2026).** Esconder la ventana, volver con el icono o abriendo Buzón otra vez, correo recibido mientras tanto, reinicio del panel y **Salir**. Falta verlo en el Plasma de verdad.
+- [ ] **Equipo propio.** Cierra la ventana: queda un icono junto al reloj. Al pulsarlo vuelve la ventana, al momento y al día. En su menú, **Salir** lo cierra del todo.
+- [ ] **Equipo propio.** En el menú de tu sello, **Este equipo**, elige **Es compartido**: al cerrar y volver a abrir pide la contraseña. Vuelve a dejarlo en **Es mío**.
 - [ ] **Responder a todos.** En un mensaje con más destinatarios, la respuesta los incluye a todos y no a tu propia cuenta.
 - [ ] **CC y CCO.** Enviar un mensaje a una cuenta propia y poner la otra en CCO: llega a las dos, en la recibida no se ve la copia oculta y en Enviados sí.
 - [ ] **Adjuntar.** Enviarse un PDF y una foto: llegan completos, también vistos desde la web.
@@ -64,7 +68,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Grupos.** Sincroniza los contactos, escribe «ESO1B» en Para y elige el grupo: deben salir las mismas direcciones que en la web.
 
 - [x] **Motor nuevo (26-12-2026, Linux, sin pasar por la pantalla).** Con la cuenta del autor: las ocho carpetas coinciden con lo que ve otro programa, leer, marcar, archivar y devolver llegan al servidor, y un mensaje enviado aparece solo a los 13 segundos. La misma sesión aguanta 14 minutos abierta sin un corte.
-- [ ] **Copia local.** Entra con **Recordar en este equipo**, abre unos mensajes, cierra Buzón, quita la red y ábrelo: salen la lista y esos mensajes. Al volver la red se actualiza solo.
+- [ ] **Copia local.** En un equipo propio, abre unos mensajes, sal de Buzón, quita la red y ábrelo: salen la lista y esos mensajes. Al volver la red se actualiza solo.
 - [ ] **Correo nuevo.** Con Buzón abierto, escríbete desde otra cuenta: aparece en menos de medio minuto sin pulsar nada.
 - [ ] Deja Buzón abierto una mañana: no pide la contraseña ni dice «Demasiadas conexiones seguidas».
 
@@ -75,7 +79,8 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Formato (emulador, demo, 26-12-2026; repetido con el arreglo de tablas).** El mensaje se ve igual que en Linux y su enlace, tras preguntar, se abre en el navegador.
 - [x] Entra en EducaMadrid, enseña Entrada, sincroniza los contactos y pide los programados (26-12-2026, emulador, una cuenta).
 - [x] **Demo (emulador, Android 16).** Dos cuentas, carpetas, modo oscuro, aviso al descartar con el botón Atrás, abrir y guardar un adjunto, responder a todos adjuntando dos archivos, importar contactos y recordar las cuentas.
+- [x] **Equipo propio y compartido (emulador, servidor falso, 26-12-2026).** Sin marcar: al salir con Atrás se corta la conexión y al volver pide la contraseña; sin uso avisa y se cierra. Marcado: vuelve a entrar solo, y al pasarlo a compartido se borra la copia sin cerrar la sesión.
 - [ ] En un móvil real: entrar con la cuenta, leer y recibir un mensaje.
 - [ ] Mover un mensaje a Archivo y salir enseguida de Buzón: en la web aparece movido.
 - [ ] Abrir un PDF y una foto adjuntos, y guardar uno.
-- [ ] Con **Recordar en este equipo**, cerrar Buzón del todo y volver a abrirlo: entra sin pedir la contraseña.
+- [ ] Con **Este equipo es mío**, cerrar Buzón del todo y volver a abrirlo: entra sin pedir la contraseña.

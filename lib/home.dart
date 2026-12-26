@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show AppExitResponse;
+import 'dart:io' show Platform;
+import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -10,18 +11,22 @@ import 'address_field.dart';
 import 'attachments.dart';
 import 'compose.dart';
 import 'contacts.dart';
+import 'idle.dart';
 import 'login.dart';
 import 'message.dart';
 import 'scheduled.dart';
 import 'service.dart';
 import 'stamp.dart';
 import 'theme.dart';
+import 'tray.dart';
 import 'webmail.dart' show webDenied;
 import 'widgets.dart';
 
 class Home extends StatefulWidget {
   final List<Account> accounts;
-  const Home(this.accounts, {super.key});
+  // Se cambia en las pruebas.
+  final DateTime Function() now;
+  const Home(this.accounts, {this.now = DateTime.now, super.key});
   @override
   State<Home> createState() => _Home();
 }
@@ -67,6 +72,12 @@ class _Home extends State<Home> {
   String syncKey(Account a) => 'buzon.sync.v1.${a.user}';
   String nameKey(Account a) => 'buzon.name.v1.${a.user}';
   late final AppLifecycleListener lifecycle;
+  // Cuentas que este equipo no mantiene: se cierran con la ventana o sin uso.
+  List<Account> get guests => [
+    for (final a in accounts)
+      if (!a.remembered && !a.demo) a,
+  ];
+  late final Idle idle;
 
   // Lo que está a la vista: una carpeta, o la misma en todas las cuentas.
   List<(Account, Folder)> get boxes => switch ((shown, current)) {
@@ -88,8 +99,37 @@ class _Home extends State<Home> {
   void initState() {
     super.initState();
     every = Timer.periodic(const Duration(minutes: 3), (_) => autoRefresh());
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? warning;
+    idle = Idle(
+      now: widget.now,
+      soon: () {
+        if (guests.isEmpty) return;
+        warning = ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            duration: Idle.notice,
+            content: Text(
+              'La sesión se cerrará en un minuto por no usarse. Lo que estés escribiendo se perderá.',
+            ),
+          ),
+        );
+      },
+      again: () {
+        warning?.close();
+        warning = null;
+      },
+      over: () => closeGuests(
+        'Se ha cerrado la sesión tras 15 minutos sin usar Buzón.',
+      ),
+    );
+    onQuit(() async {
+      await settle();
+      await WidgetsBinding.instance.exitApplication(AppExitType.required);
+    });
     lifecycle = AppLifecycleListener(
       onResume: () {
+        // En segundo plano el móvil puede haber parado la cuenta.
+        idle.check();
+        if (!mounted) return;
         for (final a in accounts) {
           a.rest(false);
         }
@@ -104,14 +144,35 @@ class _Home extends State<Home> {
         }
       },
       onExitRequested: () async {
-        attachmentFiles.clear();
-        commitMove();
-        await working.timeout(const Duration(seconds: 10), onTimeout: () {});
+        // En un equipo propio sigue en segundo plano, solo con las cuentas que mantiene.
+        if (accounts.any((a) => a.remembered) && await hideWindow()) {
+          closeGuests();
+          settle().ignore();
+          return AppExitResponse.cancel;
+        }
+        await settle();
         return AppExitResponse.exit;
       },
     );
     for (final (i, a) in accounts.indexed) {
       prepare(a, i);
+    }
+  }
+
+  // Borra las copias abiertas y termina lo que se estuviera moviendo.
+  Future<void> settle() {
+    attachmentFiles.clear();
+    commitMove();
+    return working.timeout(const Duration(seconds: 10), onTimeout: () {});
+  }
+
+  void closeGuests([String notice = '']) {
+    final leaving = guests;
+    if (leaving.isEmpty) return;
+    // Lo que hubiera encima, como un mensaje a medias, también es de esas cuentas.
+    Navigator.popUntil(context, (route) => route.isFirst);
+    for (final a in leaving) {
+      logout(a, notice: notice);
     }
   }
 
@@ -169,6 +230,8 @@ class _Home extends State<Home> {
 
   @override
   void dispose() {
+    idle.dispose();
+    onQuit(null);
     every?.cancel();
     undoTimer?.cancel();
     recent?.cancel();
@@ -258,9 +321,9 @@ class _Home extends State<Home> {
     syncBook(a, quiet: true);
   }
 
-  // Guarda un ajuste de una cuenta. En la demo no se guarda nada.
+  // Guarda un ajuste de una cuenta, si este equipo la mantiene.
   Future<void> remember(Account a, String key, String value) async {
-    if (a.demo) return;
+    if (!a.remembered) return;
     try {
       await store.write(key: key, value: value);
     } catch (_) {
@@ -303,6 +366,76 @@ class _Home extends State<Home> {
     setState(() => a.suggestRecent = value);
     await remember(a, prefKey(a), value ? 'on' : 'off');
   }
+
+  // Quien usa Buzón dice si el equipo es suyo. La marca es de este equipo: no viaja a
+  // los demás.
+  Future<void> device() async {
+    final kept = accounts.where((a) => a.remembered).length;
+    final before = switch (kept) {
+      0 => false,
+      _ when kept == accounts.length => true,
+      _ => null,
+    };
+    final mine = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Este equipo'),
+        children: [
+          for (final v in [true, false])
+            ListTile(
+              leading: Icon(
+                before == v
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: Text(v ? 'Es mío' : 'Es compartido'),
+              subtitle: Text(
+                !v
+                    ? 'La sesión se cierra al cerrar Buzón o tras 15 minutos sin usarlo. No queda nada guardado.'
+                    : Platform.isLinux
+                    ? 'La sesión se mantiene. Al cerrar la ventana, Buzón sigue en segundo plano, con su icono junto al reloj.'
+                    : 'La sesión se mantiene al cerrar Buzón.',
+              ),
+              onTap: () => Navigator.pop(ctx, v),
+            ),
+        ],
+      ),
+    );
+    if (mine == null || mine == before || !mounted) return;
+    var done = true;
+    // De una en una: todas se apuntan en la misma ficha del almacén.
+    for (final a in [...accounts]) {
+      try {
+        if (mine != a.remembered) await (mine ? keep(a) : unkeep(a));
+      } catch (_) {
+        done = false;
+      }
+    }
+    if (!mounted) return;
+    setState(() {});
+    toast(context, switch ((mine, done)) {
+      (true, true) => 'Este equipo mantendrá la sesión.',
+      (false, true) => 'Este equipo ya no guarda nada de Buzón.',
+      (true, false) => 'No se pudo usar el almacén seguro. La sesión se cerrará al cerrar Buzón.',
+      (false, false) => 'No se pudo comprobar el almacén seguro. La contraseña puede seguir en él.',
+    });
+  }
+
+  Future<void> keep(Account a) async {
+    await a.save();
+    await remember(a, nameKey(a), a.label);
+    await remember(a, prefKey(a), a.suggestRecent ? 'on' : 'off');
+    if (a.synced case final t?) {
+      await remember(a, bookKey(a), jsonEncode(a.book));
+      await remember(a, syncKey(a), t.toIso8601String());
+    }
+  }
+
+  Future<void> unkeep(Account a) => Future.wait([
+    a.unsave(),
+    for (final key in [bookKey(a), syncKey(a), nameKey(a), prefKey(a)])
+      store.delete(key: key),
+  ]);
 
   Future<void> load(Account a, Folder? f, {bool quiet = false}) async {
     if (f == null) return;
@@ -413,12 +546,11 @@ class _Home extends State<Home> {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Consultar en esta sesión'),
             ),
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text(
-                'Recordar esta copia en mi dispositivo privado',
+            if (a.remembered)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Recordar esta copia en este equipo'),
               ),
-            ),
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancelar'),
@@ -799,7 +931,7 @@ class _Home extends State<Home> {
     prepare(a, tint);
   }
 
-  void logout(Account a) {
+  void logout(Account a, {String notice = ''}) {
     commitMove();
     final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (!a.demo) {
@@ -827,10 +959,11 @@ class _Home extends State<Home> {
     if (!several) {
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const Login()),
+        MaterialPageRoute(builder: (_) => Login(notice: notice)),
       );
       return;
     }
+    if (notice.isNotEmpty) toast(context, about(a, notice));
     // Las copias abiertas no dicen de qué cuenta son: se borran todas.
     attachmentFiles.clear();
     setState(() {
@@ -913,6 +1046,8 @@ class _Home extends State<Home> {
         // La demo solo trae dos cuentas.
         if (!demo || !several)
           PopupMenuItem(value: addAccount, child: const Text('Añadir cuenta')),
+        if (!demo)
+          PopupMenuItem(value: device, child: const Text('Este equipo')),
         if (!several)
           PopupMenuItem(
             value: () => logout(a),

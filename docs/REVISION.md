@@ -104,6 +104,7 @@ Cada hallazgo indica su base:
 | M10 | `mail.rs`, `html_text` | Un HTML malicioso con decenas de miles de etiquetas anidadas tarda mucho en convertirse (20 000, unos 4 s; 50 000, unos 23 s). La interfaz sigue respondiendo, pero ese mensaje no se abre. Corregido el 26-12-2026 con un límite de anidamiento | Reproducido |
 | M11 | `message.dart` | No se aplican los estilos de `<style>`. Los usan 11 de los 62 mensajes con formato medidos en la cuenta del autor, y 10 llevan marcas de Outlook | Medido |
 | M12 | `mail_layout.dart` | En pantallas estrechas, una tabla con ancho en tanto por ciento no crece aunque no quepa: hay que desplazarla con el dedo | Visto en un mensaje de 35 |
+| M13 | `compose.dart` | Al cerrar la ventana en un equipo compartido, al elegir «Salir» en el icono o al acabarse el tiempo sin uso se pierde el mensaje a medias, sin preguntar. Se resolverá con los borradores (fase 4) | Leído |
 
 ## Arquitectura
 
@@ -152,7 +153,7 @@ El servidor está fijo en `mail.rs:15` y `mail.rs:222`. Hay que recibir servidor
 
 ## Seguridad en el centro
 
-- **Equipos compartidos.** En ordenadores con sesión congelada, los datos locales desaparecen al reiniciar. Y mientras tanto no deben quedar al alcance de otra persona. Hace falta un modo que no guarde nada y se cierre por inactividad. Sin **Recordar en este equipo** ya no se guarda nada; falta el cierre.
+- **Equipos compartidos.** En ordenadores con sesión congelada, los datos locales desaparecen al reiniciar. Y mientras tanto no deben quedar al alcance de otra persona. Corregido el 26-12-2026: si el equipo no se marca como propio no se guarda nada, y la sesión se cierra con la ventana o tras 15 minutos sin uso.
 - **Equipo privado.** La copia local va cifrada, con la clave en el almacén del sistema (hecho en la fase 3).
 - **Doble factor.** La ayuda oficial de clientes de correo no lo menciona. Está sin comprobar.
 - **Normas.** La misma ayuda indica que el acceso con clientes está cortado desde fuera de España y que no se permiten clientes de terceros con transferencias internacionales de datos. Conviene pedir confirmación antes de repartir la aplicación.

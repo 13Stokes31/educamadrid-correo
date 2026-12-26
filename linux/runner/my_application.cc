@@ -3,10 +3,13 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "tray.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  // Con lib/tray.dart.
+  FlMethodChannel* channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -16,9 +19,55 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// En Wayland, Flutter 3.50 dibuja en una superficie que se pierde al esconder la ventana, y
+// no pide otra hasta que se recoloca su contenido. Sin esto la ventana vuelve en negro.
+static void place_again(GtkWidget* widget, gpointer) {
+  gtk_widget_queue_resize(widget);
+  if (GTK_IS_CONTAINER(widget)) {
+    gtk_container_forall(GTK_CONTAINER(widget), place_again, nullptr);
+  }
+}
+
+// Vuelve a enseñar la ventana. `token` es el permiso del escritorio para ponerla delante.
+static void show_window(gpointer data, const gchar* token) {
+  GList* windows = gtk_application_get_windows(GTK_APPLICATION(data));
+  if (windows == nullptr) return;
+  tray_hide();
+  GtkWindow* window = GTK_WINDOW(windows->data);
+  gtk_widget_show(GTK_WIDGET(window));
+  place_again(GTK_WIDGET(window), nullptr);
+  if (token != nullptr) gtk_window_set_startup_id(window, token);
+  gtk_window_present(window);
+}
+
+// «Salir»: Dart termina lo que tenga a medias y cierra la aplicación.
+static void quit(gpointer data) {
+  fl_method_channel_invoke_method(MY_APPLICATION(data)->channel, "salir",
+                                  nullptr, nullptr, nullptr, nullptr);
+}
+
+static void channel_cb(FlMethodChannel* channel, FlMethodCall* call,
+                       gpointer data) {
+  if (g_strcmp0(fl_method_call_get_name(call), "esconder") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  GList* windows = gtk_application_get_windows(GTK_APPLICATION(data));
+  gboolean hidden = windows != nullptr && tray_show(show_window, quit, data);
+  if (hidden) gtk_widget_hide(GTK_WIDGET(windows->data));
+  g_autoptr(FlValue) result = fl_value_new_bool(hidden);
+  fl_method_call_respond_success(call, result, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+
+  // Buzón ya estaba abierto, quizá en segundo plano: se enseña esa ventana.
+  if (self->channel != nullptr) {
+    show_window(self, nullptr);
+    return;
+  }
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
@@ -55,6 +104,13 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "buzon/ventana",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->channel, channel_cb, self,
+                                            nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -94,6 +150,7 @@ static void my_application_shutdown(GApplication* application) {
   // MyApplication* self = MY_APPLICATION(object);
 
   // Perform any actions required at application shutdown.
+  tray_hide();
 
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
@@ -102,6 +159,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -123,7 +181,8 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
+  // Una sola a la vez: abrirla de nuevo enseña la que estaba en segundo plano.
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     G_APPLICATION_DEFAULT_FLAGS, nullptr));
 }
