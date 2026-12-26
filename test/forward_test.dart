@@ -12,7 +12,10 @@ import 'package:material_ui/material_ui.dart';
 import 'fake_account.dart';
 
 const _sent = Folder(path: 'En', name: 'En', kind: FolderKind.sent);
-final _date = DateTime(2026, 12, 3, 9, 5);
+// De hoy: quien lo reciba puede leerlo otro día, y «hoy» no le serviría.
+final _date = DateTime.now().copyWith(hour: 9, minute: 5);
+String _day(DateTime d) =>
+    '${'${d.day}'.padLeft(2, '0')}/${'${d.month}'.padLeft(2, '0')}/${d.year}';
 
 class _Fake extends FakeAccount {
   _Fake() {
@@ -105,7 +108,7 @@ void main() {
 
 ---------- Mensaje reenviado ----------
 De: Ana Ruiz <ana@educa.madrid.org>
-Fecha: ${a.copy['INBOX']!.single.longDate}
+Fecha: ${_day(_date)} a las 09:05
 Asunto: Horario
 Para: ficticio@educa.madrid.org, Luis <luis@educa.madrid.org>
 

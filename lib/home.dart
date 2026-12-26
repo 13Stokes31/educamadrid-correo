@@ -1184,12 +1184,14 @@ class _Home extends State<Home> {
   Folder? trashFor(Account a, Note n) =>
       n.folder.kind == FolderKind.trash ? null : a.folderFor(FolderKind.trash);
 
-  // Si un mensaje puede ir a esa carpeta. Un borrador solo se puede tirar, y en Borradores
-  // no entra nada que no lo sea.
+  // Si un mensaje puede ir a esa carpeta. Un borrador solo se puede tirar, en Borradores no
+  // entra nada que no lo sea y a Enviados solo vuelve lo que escribió la cuenta.
   bool fits(Mail m, Account a, Folder to) =>
       m.a == a &&
       m.n.folder.path != to.path &&
       to.kind != FolderKind.drafts &&
+      (to.kind != FolderKind.sent ||
+          m.n.people.any((p) => p.email.toLowerCase() == a.email)) &&
       (m.n.folder.kind != FolderKind.drafts || to.kind == FolderKind.trash);
 
   // Lo que hay que mover para llevar cada mensaje adonde diga `place`.
@@ -2255,18 +2257,23 @@ class _Home extends State<Home> {
   Widget list({required bool wide, required bool compact}) {
     final c = Theme.of(context).colorScheme;
     final term = normalize(search.text);
-    final notes = <Mail>[
-      if (sought != null)
-        for (final a in accounts)
-          for (final n in a.hits) (a: a, n: n)
-      else
-        for (final (a, f) in boxes)
-          for (final n in a.notes(f))
-            if (normalize(
-              '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
-            ).contains(term))
-              (a: a, n: n),
-    ]..sort((x, y) => y.n.date.compareTo(x.n.date));
+    final notes =
+        <Mail>[
+          if (sought != null)
+            for (final a in accounts)
+              for (final n in a.hits) (a: a, n: n)
+          else
+            for (final (a, f) in boxes)
+              for (final n in a.notes(f))
+                if (normalize(
+                  '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
+                ).contains(term))
+                  (a: a, n: n),
+        ]..sort((x, y) {
+          // Los de un mismo segundo, siempre en el mismo orden.
+          final late = y.n.date.compareTo(x.n.date);
+          return late != 0 ? late : y.n.uid - x.n.uid;
+        });
     showing = notes;
     // Lo que ya no se ve no sigue marcado.
     chosen.retainAll({for (final m in notes) keyOf(m)});
@@ -2554,6 +2561,10 @@ class _Home extends State<Home> {
     final (:a, :n) = mail;
     final c = Theme.of(context).colorScheme;
     final archive = archiveFor(a, n), trash = trashFor(a, n);
+    final ground = Color.alphaBlend(
+      Theme.of(context).hoverColor,
+      (child as Material).color!,
+    );
     Widget quick(IconData icon, String label, Folder to) => IconButton(
       tooltip: label,
       visualDensity: VisualDensity.compact,
@@ -2592,11 +2603,17 @@ class _Home extends State<Home> {
                 top: 0,
                 bottom: 0,
                 right: 0,
-                child: ColoredBox(
-                  color: (child as Material).color!,
+                child: DecoratedBox(
+                  // Del color de la ficha, y tapa la fecha poco a poco.
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [ground.withValues(alpha: 0), ground],
+                      stops: const [0, .3],
+                    ),
+                  ),
                   child: Row(
                     children: [
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 34),
                       if (archive != null)
                         quick(Icons.archive_outlined, 'Archivar', archive),
                       if (trash != null)
@@ -2908,6 +2925,7 @@ class _Home extends State<Home> {
     final (:a, :n) = mail;
     final c = Theme.of(context).colorScheme;
     final target = targetOf(n);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
       child: Column(
@@ -2937,17 +2955,20 @@ class _Home extends State<Home> {
                   icon: const Icon(Icons.reply, size: 20),
                   label: const Text('Responder'),
                 ),
-              if (target != null && manyIn(mail, target))
-                OutlinedButton.icon(
-                  onPressed: () => reply(mail, all: true),
-                  icon: const Icon(Icons.reply_all, size: 20),
-                  label: const Text('Responder a todos'),
-                ),
-              OutlinedButton.icon(
-                onPressed: () => forward(mail),
-                icon: const Icon(Icons.forward, size: 20),
-                label: const Text('Reenviar'),
-              ),
+              // En estrecho, «Reenviar» cabe al lado del primero y se ahorra una fila.
+              for (final all in narrow ? [false, true] : [true, false])
+                if (!all)
+                  OutlinedButton.icon(
+                    onPressed: () => forward(mail),
+                    icon: const Icon(Icons.forward, size: 20),
+                    label: const Text('Reenviar'),
+                  )
+                else if (target != null && manyIn(mail, target))
+                  OutlinedButton.icon(
+                    onPressed: () => reply(mail, all: true),
+                    icon: const Icon(Icons.reply_all, size: 20),
+                    label: const Text('Responder a todos'),
+                  ),
             ],
           ),
         ],

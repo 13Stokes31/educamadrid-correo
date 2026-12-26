@@ -85,8 +85,10 @@ String newDraftId() {
 String when(DateTime d) => switch (_daysAgo(d, DateTime.now())) {
   0 => 'hoy a las ${clock(d)}',
   1 => 'ayer a las ${clock(d)}',
-  _ => '${_pad(d.day)}/${_pad(d.month)}/${d.year} a las ${clock(d)}',
+  _ => fullDate(d),
 };
+String fullDate(DateTime d) =>
+    '${_pad(d.day)}/${_pad(d.month)}/${d.year} a las ${clock(d)}';
 
 class Note {
   final int uid, validity;
@@ -169,7 +171,8 @@ class Note {
       '---------- Mensaje reenviado ----------',
       // En lo enviado, `people` son los destinatarios.
       if (!outgoing && people.isNotEmpty) 'De: ${names(people)}',
-      'Fecha: $longDate',
+      // «Hoy» no valdría para quien lo lea otro día.
+      'Fecha: ${fullDate(date)}',
       'Asunto: $subject',
       if (to.isNotEmpty) 'Para: ${names(to)}',
       if (cc.isNotEmpty) 'CC: ${names(cc)}',

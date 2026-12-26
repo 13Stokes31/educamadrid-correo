@@ -12,11 +12,12 @@ import 'fake_account.dart';
 
 const _archive = Folder(path: 'Ar', name: 'Ar', kind: FolderKind.archive);
 const _course = Folder(path: '1B', name: 'Curso 1B', kind: FolderKind.other);
+const _sent = Folder(path: 'En', name: 'En', kind: FolderKind.sent);
 const _trash = Folder(path: 'Pa', name: 'Pa', kind: FolderKind.trash);
 
 class _Fake extends FakeAccount {
   _Fake([super.user = 'ana']) {
-    folders = const [inboxFolder, _archive, _course, _trash];
+    folders = const [inboxFolder, _sent, _archive, _course, _trash];
     copy['INBOX'] = [for (var i = 6; i > 0; i--) _note(i, inboxFolder)];
     copy['Pa'] = [for (var i = 3; i > 0; i--) _note(i, _trash)];
   }
@@ -181,6 +182,35 @@ void main() {
     await t.pumpAndSettle();
     expect(a.done, ['mover 5,4 a 1B']);
   });
+  testWidgets('A Enviados solo vuelve lo que escribió la cuenta', (t) async {
+    final [a] = await _open(t, width: 390);
+    Future<bool> offered(String text) async {
+      await t.longPress(find.text(text));
+      await t.pumpAndSettle();
+      await _tap(t, find.byTooltip('Mover a…'));
+      final there = find
+          .descendant(
+            of: find.byType(SimpleDialog),
+            matching: find.text('Enviados'),
+          )
+          .evaluate()
+          .isNotEmpty;
+      await t.tapAt(const Offset(5, 5));
+      await t.pumpAndSettle();
+      await _tap(t, several);
+      return there;
+    }
+
+    expect(await offered('Entrada 5 de ana'), isFalse);
+    a.copy['Pa'] = [
+      Note(9, 1, _trash, true, 'Mío', DateTime.now(), [
+        Person('', a.email, ''),
+      ]),
+    ];
+    await _tap(t, find.text('Carpetas'));
+    await _tap(t, find.text('Papelera').last);
+    expect(await offered('Mío'), isTrue);
+  });
   testWidgets('Un mensaje abierto también, y cancelar lo deja abierto', (
     t,
   ) async {
@@ -294,6 +324,25 @@ void main() {
     await t.pump(_undo);
     expect(a.done.length, 2);
   });
+  testWidgets('Los de un mismo segundo salen siempre en el mismo orden', (
+    t,
+  ) async {
+    final a = _Fake();
+    final date = DateTime.now();
+    a.copy['INBOX'] = [
+      for (var i = 60; i > 0; i--)
+        Note(i, 1, inboxFolder, true, 'Igual $i', date, const []),
+    ];
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 6000);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpAndSettle();
+    final tops = [
+      for (var i = 60; i > 0; i--) t.getTopLeft(find.text('Igual $i')).dy,
+    ];
+    expect(tops, [...tops]..sort());
+  });
   _desktop('Al pasar el ratón salen los iconos sin mover nada', (t) async {
     final [a] = await _open(t);
     expect(find.byTooltip('Archivar'), findsNothing);
@@ -314,7 +363,10 @@ void main() {
   });
   _desktop('Con dos cuentas no se arrastra a la carpeta de la otra', (t) async {
     final [ana, tic] = await _open(t, users: ['ana', 'tic']);
-    // La segunda está plegada en el lateral.
+    // Para que quepan en el lateral las carpetas de las dos.
+    t.view.physicalSize = const Size(1250, 1100);
+    await t.pumpAndSettle();
+    // La segunda está plegada.
     Finder courses() => find.text('Curso 1B');
     expect(courses(), findsOneWidget);
     final mouse = await t.startGesture(
