@@ -430,10 +430,14 @@ class Account {
   final older = <String>{};
   // Mensajes que se están moviendo: ya no se enseñan, pero se puede deshacer.
   final hidden = <Note>[];
-  List<Note> notes(Folder? f) => [
-    for (final n in mail[f?.path] ?? const <Note>[])
-      if (!hidden.any(n.same)) n,
-  ];
+  List<Note> notes(Folder? f) {
+    final gone = {for (final n in hidden) (n.folder.path, n.validity, n.uid)};
+    return [
+      for (final n in mail[f?.path] ?? const <Note>[])
+        if (!gone.contains((n.folder.path, n.validity, n.uid))) n,
+    ];
+  }
+
   Folder? folderFor(FolderKind kind) =>
       folders.where((f) => f.kind == kind).firstOrNull;
   Folder? get sentFolder => folderFor(FolderKind.sent);

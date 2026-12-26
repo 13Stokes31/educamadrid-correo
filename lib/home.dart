@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:math' show max, min;
 import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -50,6 +52,12 @@ class _Home extends State<Home> {
   // Cuentas que esconden sus carpetas en el lateral.
   late final folded = {...accounts.skip(1)};
   Mail? selected;
+  // Los mensajes de la lista, en su orden, y cuáles están marcados para hacer algo con todos.
+  List<Mail> showing = const [];
+  final chosen = <MailKey>{};
+  // El último que se tocó: con Mayús se marca desde él.
+  MailKey? anchor;
+  bool get mobile => defaultTargetPlatform == TargetPlatform.android;
   // Cambia cada vez que se abre un mensaje, aunque sea el mismo.
   Key opening = UniqueKey();
   // Avisa de que una carpeta vuelve a actualizarse después de un fallo.
@@ -66,8 +74,8 @@ class _Home extends State<Home> {
   // Actualización automática: cada tres minutos y al volver a la ventana, salvo que
   // se acabe de actualizar.
   Timer? every, recent;
-  // Último mensaje movido, mientras se pueda deshacer.
-  ({Account a, Note note, Folder to})? moving;
+  // Últimos mensajes movidos, mientras se pueda deshacer.
+  List<Shift>? moving;
   Timer? undoTimer;
   // Último mensaje enviado, mientras se pueda deshacer.
   ({Account a, String id})? leaving;
@@ -1072,21 +1080,38 @@ class _Home extends State<Home> {
     return body;
   }
 
+  void move(Account a, Note n, Folder to) => moveAll([
+    (a: a, notes: [n], to: to),
+  ]);
+
   // El servidor no se toca hasta que pasa el tiempo de deshacer. Así, deshacer no
   // depende de encontrar después el mensaje en la otra carpeta.
-  void move(Account a, Note n, Folder to) {
+  void moveAll(List<Shift> all) {
+    if (all.isEmpty) return;
     commitMove();
+    final gone = {
+      for (final s in all)
+        for (final n in s.notes) keyOf((a: s.a, n: n)),
+    };
     setState(() {
-      a.hidden.add(n);
-      moving = (a: a, note: n, to: to);
+      for (final s in all) {
+        s.a.hidden.addAll(s.notes);
+      }
+      if (selected case final m? when gone.contains(keyOf(m))) selected = null;
+      chosen.clear();
+      moving = all;
     });
     undoTimer = Timer(const Duration(seconds: 6), commitMove);
+    final to = all.first.to;
+    final (what, ending) = gone.length == 1
+        ? ('Mensaje', '')
+        : ('${gone.length} mensajes', 's');
     toast(
       context,
       switch (to.kind) {
-        FolderKind.archive => 'Mensaje archivado.',
-        FolderKind.trash => 'Mensaje movido a la papelera.',
-        _ => 'Mensaje movido a ${to.label}.',
+        FolderKind.archive => '$what archivado$ending.',
+        FolderKind.trash => '$what movido$ending a la papelera.',
+        _ => '$what movido$ending a ${to.label}.',
       },
       duration: const Duration(seconds: 6),
       action: SnackBarAction(label: 'Deshacer', onPressed: undoMove),
@@ -1095,34 +1120,40 @@ class _Home extends State<Home> {
 
   void undoMove() {
     undoTimer?.cancel();
-    final m = moving;
-    if (m == null) return;
+    final all = moving;
+    if (all == null) return;
     moving = null;
-    setState(() => m.a.hidden.remove(m.note));
+    setState(() {
+      for (final s in all) {
+        s.notes.forEach(s.a.hidden.remove);
+      }
+    });
   }
 
   void commitMove() {
     undoTimer?.cancel();
-    final m = moving;
-    if (m == null) return;
+    final all = moving;
+    if (all == null) return;
     moving = null;
     // Ya no se puede deshacer: se retira el aviso que lo ofrece.
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    working = Future.wait([working, send(m.a, m.note, m.to)]).then((_) {});
+    working = Future.wait([working, for (final s in all) shift(s)])
+        .then((_) {});
   }
 
-  Future<void> send(Account a, Note n, Folder to) async {
+  Future<void> shift(Shift s) async {
+    final (:a, :notes, :to) = s;
     String? error;
     try {
-      await a.move([n], to);
+      await a.move(notes, to);
     } catch (e) {
       error = failure(e);
     }
-    a.hidden.remove(n);
+    notes.forEach(a.hidden.remove);
     if (!mounted) return;
     setState(() {});
     if (error != null) {
-      toast(context, error);
+      toast(context, about(a, error));
     } else if (!a.demo && visible(a, to)) {
       load(a, to, quiet: true);
     }
@@ -1135,6 +1166,201 @@ class _Home extends State<Home> {
       : a.folderFor(FolderKind.archive);
   Folder? trashFor(Account a, Note n) =>
       n.folder.kind == FolderKind.trash ? null : a.folderFor(FolderKind.trash);
+
+  // Si un mensaje puede ir a esa carpeta. Un borrador solo se puede tirar, y en Borradores
+  // no entra nada que no lo sea.
+  bool fits(Mail m, Account a, Folder to) =>
+      m.a == a &&
+      m.n.folder.path != to.path &&
+      to.kind != FolderKind.drafts &&
+      (m.n.folder.kind != FolderKind.drafts || to.kind == FolderKind.trash);
+
+  // Lo que hay que mover para llevar cada mensaje adonde diga `place`.
+  List<Shift> shifts(List<Mail> all, Folder? Function(Account, Note) place) {
+    final parts = <(Account, String), Shift>{};
+    for (final (:a, :n) in all) {
+      if (place(a, n) case final to?) {
+        parts
+            .putIfAbsent((a, to.path), () => (a: a, notes: [], to: to))
+            .notes
+            .add(n);
+      }
+    }
+    return [...parts.values];
+  }
+
+  // Lleva unos mensajes de una misma cuenta a la carpeta que se elija.
+  Future<List<Shift>> askPlace(List<Mail> all) async {
+    final a = all.first.a;
+    final to = await showDialog<Folder>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Mover a…'),
+        children: [
+          for (final f in a.folders)
+            if (all.any((m) => fits(m, a, f)))
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: Icon(icons[f.kind]),
+                title: Text(f.label),
+                onTap: () => Navigator.pop(ctx, f),
+              ),
+        ],
+      ),
+    );
+    if (to == null || !mounted) return const [];
+    return shifts(all, (a, n) => fits((a: a, n: n), a, to) ? to : null);
+  }
+
+  // Marca o desmarca un mensaje. Con `range`, desde el último que se tocó hasta él.
+  void choose(Mail m, {bool range = false}) {
+    int at(MailKey? key) => showing.indexWhere((x) => keyOf(x) == key);
+    final key = keyOf(m), from = at(anchor), to = at(key);
+    setState(() {
+      if (range && from >= 0 && to >= 0) {
+        for (var i = min(from, to); i <= max(from, to); i++) {
+          chosen.add(keyOf(showing[i]));
+        }
+        return;
+      }
+      if (!chosen.remove(key)) chosen.add(key);
+      anchor = key;
+    });
+  }
+
+  void tap(Mail m, {required bool wide}) {
+    final keys = HardwareKeyboard.instance;
+    final add = keys.isControlPressed || keys.isMetaPressed;
+    if (keys.isShiftPressed || add) {
+      // El que está abierto al lado ya cuenta como marcado.
+      if (selected case final open?
+          when chosen.isEmpty && wide && keyOf(open) != keyOf(m)) {
+        chosen.add(anchor = keyOf(open));
+      }
+      return choose(m, range: keys.isShiftPressed);
+    }
+    if (mobile && chosen.isNotEmpty) return choose(m);
+    if (chosen.isNotEmpty) setState(chosen.clear);
+    pick(m, wide: wide);
+  }
+
+  Future<void> markAll(List<Mail> all, {required bool seen}) async {
+    final parts = <Account, List<Note>>{};
+    for (final (:a, :n) in all) {
+      parts.putIfAbsent(a, () => []).add(n);
+    }
+    final done = [
+      for (final MapEntry(key: a, value: notes) in parts.entries)
+        a.mark(notes, seen: seen),
+    ];
+    setState(chosen.clear);
+    try {
+      await Future.wait(done);
+    } catch (e) {
+      if (mounted) toast(context, failure(e));
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> eraseAll(List<Mail> all) async {
+    final many = all.length > 1;
+    if (!await sure(
+      many ? '¿Eliminar ${all.length} mensajes?' : '¿Eliminar este mensaje?',
+      '${many ? 'Se eliminarán' : '«${all.single.n.title}» se eliminará'} del todo, también en la web. No se puede deshacer.',
+      'Eliminar',
+    )) {
+      return;
+    }
+    final parts = <Account, List<Note>>{};
+    for (final (:a, :n) in all) {
+      parts.putIfAbsent(a, () => []).add(n);
+    }
+    setState(() {
+      if (all.any((m) => selected != null && keyOf(m) == keyOf(selected!))) {
+        selected = null;
+      }
+      chosen.clear();
+    });
+    for (final MapEntry(key: a, value: notes) in parts.entries) {
+      await erasing(
+        a,
+        notes,
+        () => a.erase(notes),
+        many ? '${notes.length} mensajes eliminados.' : 'Mensaje eliminado.',
+      );
+    }
+  }
+
+  // Ocupa el sitio del título mientras hay mensajes marcados.
+  Widget chosenBar(List<Mail> all) {
+    final one = all.every((m) => m.a == all.first.a);
+    final trash = all.every((m) => m.n.folder.kind == FolderKind.trash);
+    final archived = shifts(all, archiveFor);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 8, 8, 4),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Quitar la selección',
+            onPressed: () => setState(chosen.clear),
+            icon: const Icon(Icons.close),
+          ),
+          Expanded(
+            child: Text(
+              '${all.length}',
+              semanticsLabel: '${all.length} seleccionados',
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            ),
+          ),
+          if (archived.isNotEmpty)
+            IconButton(
+              tooltip: 'Archivar',
+              onPressed: () => moveAll(archived),
+              icon: const Icon(Icons.archive_outlined),
+            ),
+          // Las carpetas de una cuenta no son las de otra.
+          if (one && all.any((m) => m.n.folder.kind != FolderKind.drafts))
+            IconButton(
+              tooltip: 'Mover a…',
+              onPressed: () async => moveAll(await askPlace(all)),
+              icon: const Icon(Icons.drive_file_move_outlined),
+            ),
+          if (trash)
+            IconButton(
+              tooltip: 'Eliminar',
+              onPressed: () => eraseAll(all),
+              icon: const Icon(Icons.delete_forever_outlined),
+            )
+          else
+            IconButton(
+              tooltip: 'Mover a la papelera',
+              onPressed: () => moveAll(shifts(all, trashFor)),
+              icon: const Icon(Icons.delete_outline),
+            ),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Más',
+            onSelected: (act) => act(),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: () => setState(() => chosen.addAll(showing.map(keyOf))),
+                child: const Text('Seleccionar todos'),
+              ),
+              if (all.any((m) => !m.n.seen))
+                PopupMenuItem(
+                  value: () => markAll(all, seen: true),
+                  child: const Text('Marcar como leídos'),
+                ),
+              if (all.any((m) => m.n.seen && !m.n.outgoing))
+                PopupMenuItem(
+                  value: () => markAll(all, seen: false),
+                  child: const Text('Marcar como no leídos'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
   // En el móvil solo caben los iconos, con su descripción.
   List<Widget> actions(
@@ -1169,6 +1395,7 @@ class _Home extends State<Home> {
 
     final kind = n.folder.kind;
     final archive = archiveFor(a, n), trash = trashFor(a, n);
+    var place = const <Shift>[];
     return [
       // Hasta que no se ha leído no hay nada que deshacer.
       if (!n.outgoing)
@@ -1206,6 +1433,12 @@ class _Home extends State<Home> {
             'Eliminar',
           ),
         ),
+      button(
+        Icons.drive_file_move_outlined,
+        'Mover a…',
+        () => moveAll(place),
+        ask: () async => (place = await askPlace([(a: a, n: n)])).isNotEmpty,
+      ),
     ];
   }
 
@@ -1239,11 +1472,11 @@ class _Home extends State<Home> {
   Future<void> emptyTrash(Account a, Folder trash) async {
     // Lo que se acaba de sacar de la papelera tiene que haber salido antes de vaciarla. Si
     // no ha podido, ya se ha dicho y no se sigue.
-    final leaving = moving?.note;
+    final gone = [...?moving?.expand((s) => s.notes)];
     commitMove();
     await working;
     if (!mounted ||
-        leaving != null && a.notes(trash).any(leaving.same) ||
+        a.notes(trash).any((n) => gone.any(n.same)) ||
         !await sure(
           '¿Vaciar la papelera?',
           'Se eliminarán del todo los mensajes de la papelera${several ? ' de ${a.label}' : ''}, también los antiguos que no salen en la lista. En la web también desaparecen y no se puede deshacer.',
@@ -1296,6 +1529,7 @@ class _Home extends State<Home> {
       shown = a;
       current = f;
       selected = null;
+      chosen.clear();
       stuck = false;
       search.clear();
     });
@@ -1367,11 +1601,21 @@ class _Home extends State<Home> {
       if (several) accountTile(a),
       if (!several || !folded.contains(a))
         for (final f in a.folders)
-          sideTile(
-            icons[f.kind]!,
-            f.label,
-            here: !joined && visible(a, f),
-            onTap: () => change(a, f),
+          // Aquí se pueden soltar mensajes arrastrados desde la lista.
+          DragTarget<List<Mail>>(
+            onWillAcceptWithDetails: (d) =>
+                d.data.every((m) => m.a == a) &&
+                d.data.any((m) => fits(m, a, f)),
+            onAcceptWithDetails: (d) => moveAll(
+              shifts(d.data, (a, n) => fits((a: a, n: n), a, f) ? f : null),
+            ),
+            builder: (_, over, _) => sideTile(
+              icons[f.kind]!,
+              f.label,
+              here: !joined && visible(a, f),
+              over: over.isNotEmpty,
+              onTap: () => change(a, f),
+            ),
           ),
     ],
   ];
@@ -1383,15 +1627,24 @@ class _Home extends State<Home> {
       padding: const EdgeInsets.only(top: 8, bottom: 2),
       child: Semantics(
         expanded: !closed,
-        child: sideTile(
-          closed ? Icons.chevron_right : Icons.expand_more,
-          a.label,
-          // Plegada, señala que la carpeta a la vista está dentro.
-          here: closed && shown == a && current != null,
-          account: inks[a.tint % inks.length],
-          onTap: () => setState(() {
-            closed ? folded.remove(a) : folded.add(a);
-          }),
+        child: DragTarget<List<Mail>>(
+          // Al pasar por encima arrastrando un mensaje, enseña sus carpetas.
+          onWillAcceptWithDetails: (d) {
+            if (closed && d.data.every((m) => m.a == a)) {
+              setState(() => folded.remove(a));
+            }
+            return false;
+          },
+          builder: (_, _, _) => sideTile(
+            closed ? Icons.chevron_right : Icons.expand_more,
+            a.label,
+            // Plegada, señala que la carpeta a la vista está dentro.
+            here: closed && shown == a && current != null,
+            account: inks[a.tint % inks.length],
+            onTap: () => setState(() {
+              closed ? folded.remove(a) : folded.add(a);
+            }),
+          ),
         ),
       ),
     );
@@ -1402,6 +1655,8 @@ class _Home extends State<Home> {
     String label, {
     required bool here,
     required VoidCallback onTap,
+    // Se está arrastrando algo encima.
+    bool over = false,
     // Color de la cuenta, si es el título de una.
     Color? account,
   }) {
@@ -1409,7 +1664,11 @@ class _Home extends State<Home> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
-        color: here ? c.surfaceContainerLowest : Colors.transparent,
+        color: over
+            ? c.secondaryContainer
+            : here
+            ? c.surfaceContainerLowest
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -1470,6 +1729,7 @@ class _Home extends State<Home> {
       shown = null;
       current = inboxFolder;
       selected = null;
+      chosen.clear();
       search.clear();
     });
     prepare(a, tint);
@@ -1725,6 +1985,13 @@ class _Home extends State<Home> {
           ).contains(term))
             (a: a, n: n),
     ]..sort((x, y) => y.n.date.compareTo(x.n.date));
+    showing = notes;
+    // Lo que ya no se ve no sigue marcado.
+    chosen.retainAll({for (final m in notes) keyOf(m)});
+    final marked = [
+      for (final m in notes)
+        if (chosen.contains(keyOf(m))) m,
+    ];
     // Un título por cada día y, debajo, sus mensajes en fichas pegadas.
     final now = DateTime.now();
     final more = boxes.any((b) => b.$1.older.contains(b.$2.path));
@@ -1737,31 +2004,40 @@ class _Home extends State<Home> {
         // Si falta parte por descargar, contarlo engañaría.
         () => dayTitle(day, more && day == 'Anteriores' ? null : items.length),
         for (final (i, m) in items.indexed)
-          () => card(m, wide: wide, top: i == 0, bottom: i == items.length - 1),
+          () => card(
+            m,
+            marked: marked,
+            wide: wide,
+            top: i == 0,
+            bottom: i == items.length - 1,
+          ),
       ],
     ];
     return Column(
       children: [
-        heading(
-          joined && current!.kind == FolderKind.inbox
-              ? 'Todas las entradas'
-              : current!.label,
-          size: compact && !joined ? 30 : 26,
-          end: [
-            if (several && !joined) AccountTag(shown!),
-            for (final (a, f) in boxes)
-              if (f.kind == FolderKind.trash && a.notes(f).isNotEmpty)
-                TextButton(
-                  onPressed: () => emptyTrash(a, f),
-                  child: const Text('Vaciar'),
-                ),
-            IconButton(
-              tooltip: 'Actualizar',
-              onPressed: loading.containsValue(true) ? null : refresh,
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
+        if (marked.isNotEmpty)
+          chosenBar(marked)
+        else
+          heading(
+            joined && current!.kind == FolderKind.inbox
+                ? 'Todas las entradas'
+                : current!.label,
+            size: compact && !joined ? 30 : 26,
+            end: [
+              if (several && !joined) AccountTag(shown!),
+              for (final (a, f) in boxes)
+                if (f.kind == FolderKind.trash && a.notes(f).isNotEmpty)
+                  TextButton(
+                    onPressed: () => emptyTrash(a, f),
+                    child: const Text('Vaciar'),
+                  ),
+              IconButton(
+                tooltip: 'Actualizar',
+                onPressed: loading.containsValue(true) ? null : refresh,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
         Expanded(
           child: rows.isEmpty && !more
               ? Center(
@@ -1834,13 +2110,15 @@ class _Home extends State<Home> {
 
   Widget card(
     Mail mail, {
+    required List<Mail> marked,
     required bool wide,
     required bool top,
     required bool bottom,
   }) {
     final c = Theme.of(context).colorScheme;
     final (:a, :n) = mail;
-    final picked = wide && a == selected?.a && n.same(selected?.n);
+    final mark = chosen.contains(keyOf(mail));
+    final picked = mark || wide && a == selected?.a && n.same(selected?.n);
     final soft = picked ? c.onSecondaryContainer : c.onSurfaceVariant;
     final shape = BorderRadius.vertical(
       top: Radius.circular(top ? 16 : 5),
@@ -1852,8 +2130,9 @@ class _Home extends State<Home> {
       // tocan sin dejar hueco.
       child: ClipRRect(
         borderRadius: shape,
-        child: swipe(
+        child: hands(
           mail,
+          marked: mark ? marked : [mail],
           Material(
             color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
             child: ListTile(
@@ -1861,7 +2140,26 @@ class _Home extends State<Home> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 12),
               horizontalTitleGap: 12,
               minVerticalPadding: 9,
-              leading: Stamp(n.sender),
+              // El sello también marca el mensaje.
+              leading: Semantics(
+                button: true,
+                checked: mark,
+                label: 'Seleccionar',
+                child: GestureDetector(
+                  onTap: () => choose(mail),
+                  child: mark
+                      ? Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: c.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.check, color: c.onPrimary),
+                        )
+                      : Stamp(n.sender),
+                ),
+              ),
               title: Row(
                 children: [
                   if (!n.seen)
@@ -1907,9 +2205,79 @@ class _Home extends State<Home> {
                   if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
                 ],
               ),
-              onTap: () => pick(mail, wide: wide),
+              onTap: () => tap(mail, wide: wide),
+              onLongPress: mobile ? () => choose(mail) : null,
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  // Lo que se puede hacer con un mensaje sin abrirlo: deslizarlo en Android y, en el
+  // ordenador, arrastrarlo a una carpeta o usar los iconos que salen al pasar el ratón.
+  Widget hands(Mail mail, Widget child, {required List<Mail> marked}) {
+    if (mobile) return swipe(mail, child);
+    final (:a, :n) = mail;
+    final c = Theme.of(context).colorScheme;
+    final archive = archiveFor(a, n), trash = trashFor(a, n);
+    Widget quick(IconData icon, String label, Folder to) => IconButton(
+      tooltip: label,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(icon, size: 20),
+      onPressed: () => move(a, n, to),
+    );
+    return Draggable<List<Mail>>(
+      data: marked,
+      // Las carpetas están a la izquierda: hacia arriba y abajo no se arrastra.
+      affinity: Axis.horizontal,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: Material(
+        color: c.secondaryContainer,
+        elevation: 4,
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 260),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Text(
+              marked.length == 1 ? n.title : '${marked.length} mensajes',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c.onSecondaryContainer),
+            ),
+          ),
+        ),
+      ),
+      child: Hover(
+        (over) => Stack(
+          children: [
+            child,
+            // Encima de la fecha, para que nada se mueva.
+            if (over && chosen.isEmpty && (archive ?? trash) != null)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                child: ColoredBox(
+                  color: (child as Material).color!,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 6),
+                      if (archive != null)
+                        quick(Icons.archive_outlined, 'Archivar', archive),
+                      if (trash != null)
+                        quick(
+                          Icons.delete_outline,
+                          'Mover a la papelera',
+                          trash,
+                        ),
+                      const SizedBox(width: 6),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -1920,10 +2288,7 @@ class _Home extends State<Home> {
   Widget swipe(Mail mail, Widget child) {
     final (:a, :n) = mail;
     final archive = archiveFor(a, n), trash = trashFor(a, n);
-    if (defaultTargetPlatform != TargetPlatform.android ||
-        (archive == null && trash == null)) {
-      return child;
-    }
+    if (archive == null && trash == null) return child;
     final c = Theme.of(context).colorScheme;
     Widget under(IconData icon, Color color, Color on, Alignment side) =>
         ColoredBox(
@@ -1938,7 +2303,9 @@ class _Home extends State<Home> {
         );
     return Dismissible(
       key: ValueKey((a.user, n.folder.path, n.validity, n.uid)),
-      direction: archive == null
+      direction: chosen.isNotEmpty
+          ? DismissDirection.none
+          : archive == null
           ? DismissDirection.endToStart
           : trash == null
           ? DismissDirection.startToEnd
@@ -1964,6 +2331,7 @@ class _Home extends State<Home> {
   // Abre un mensaje: al lado de la lista si cabe y, si no, en su propia pantalla.
   void pick(Mail mail, {required bool wide}) {
     final (:a, :n) = mail;
+    anchor = keyOf(mail);
     if (n.folder.kind == FolderKind.drafts) {
       resume(a, n);
     } else if (wide) {
@@ -2401,152 +2769,161 @@ class _Home extends State<Home> {
         ),
       ],
     );
-    return Scaffold(
-      body: SafeArea(
-        child: !desktop
-            ? Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                    child: searchBox(compact: true),
-                  ),
-                  Expanded(child: main),
-                ],
-              )
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      children: [
-                        const SizedBox(
-                          width: side,
-                          child: Padding(
-                            padding: EdgeInsets.only(left: 20),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Brand(),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 560),
-                              child: searchBox(compact: false),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 240),
-                          child: accountMenu(named: true),
-                        ),
-                        const SizedBox(width: 10),
-                      ],
+    return PopScope(
+      // En el móvil, «Atrás» quita primero la selección.
+      canPop: chosen.isEmpty,
+      onPopInvokedWithResult: (done, _) {
+        if (!done) setState(chosen.clear);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: !desktop
+              ? Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                      child: searchBox(compact: true),
                     ),
-                  ),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(
-                          width: side,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    minimumSize: const Size(44, 52),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
+                    Expanded(child: main),
+                  ],
+                )
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                            width: side,
+                            child: Padding(
+                              padding: EdgeInsets.only(left: 20),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Brand(),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 560,
+                                ),
+                                child: searchBox(compact: false),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 240),
+                            child: accountMenu(named: true),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            width: side,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(44, 52),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
                                     ),
+                                    onPressed: () => compose(),
+                                    icon: const Icon(Icons.edit_outlined),
+                                    label: const Text('Redactar'),
                                   ),
-                                  onPressed: () => compose(),
-                                  icon: const Icon(Icons.edit_outlined),
-                                  label: const Text('Redactar'),
-                                ),
-                                const SizedBox(height: 16),
-                                Expanded(
-                                  child: ListView(children: folderTiles()),
-                                ),
-                                const Divider(),
-                                sideTile(
-                                  Icons.schedule_send_outlined,
-                                  'Programados',
-                                  here: false,
-                                  onTap: showScheduled,
-                                ),
-                                sideTile(
-                                  Icons.people_outline,
-                                  'Contactos',
-                                  here: current == null,
-                                  onTap: () =>
-                                      change(shown ?? accounts.first, null),
-                                ),
-                              ],
+                                  const SizedBox(height: 16),
+                                  Expanded(
+                                    child: ListView(children: folderTiles()),
+                                  ),
+                                  const Divider(),
+                                  sideTile(
+                                    Icons.schedule_send_outlined,
+                                    'Programados',
+                                    here: false,
+                                    onTap: showScheduled,
+                                  ),
+                                  sideTile(
+                                    Icons.people_outline,
+                                    'Contactos',
+                                    here: current == null,
+                                    onTap: () =>
+                                        change(shown ?? accounts.first, null),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: Material(
-                            color: c.surface,
-                            borderRadius: const BorderRadius.only(
-                              topLeft: Radius.circular(16),
+                          Expanded(
+                            child: Material(
+                              color: c.surface,
+                              borderRadius: const BorderRadius.only(
+                                topLeft: Radius.circular(16),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: main,
                             ),
-                            clipBehavior: Clip.antiAlias,
-                            child: main,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                  ],
+                ),
+        ),
+        floatingActionButton: desktop
+            ? null
+            : FloatingActionButton(
+                tooltip: 'Redactar',
+                onPressed: () => compose(),
+                child: const Icon(Icons.edit_outlined),
+              ),
+        bottomNavigationBar: desktop
+            ? null
+            : NavigationBar(
+                selectedIndex: switch (current?.kind) {
+                  null => 3,
+                  FolderKind.inbox => 0,
+                  FolderKind.sent => 1,
+                  _ => 2,
+                },
+                onDestinationSelected: (i) => switch (i) {
+                  0 => change(all, inboxFolder),
+                  1 when sent != null => change(all, sent),
+                  3 => change(shown ?? accounts.first, null),
+                  _ => pickFolder(),
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.inbox_outlined),
+                    label: 'Entrada',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.send_outlined),
+                    label: 'Enviados',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.folder_outlined),
+                    label: 'Carpetas',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.people_outline),
+                    label: 'Contactos',
                   ),
                 ],
               ),
       ),
-      floatingActionButton: desktop
-          ? null
-          : FloatingActionButton(
-              tooltip: 'Redactar',
-              onPressed: () => compose(),
-              child: const Icon(Icons.edit_outlined),
-            ),
-      bottomNavigationBar: desktop
-          ? null
-          : NavigationBar(
-              selectedIndex: switch (current?.kind) {
-                null => 3,
-                FolderKind.inbox => 0,
-                FolderKind.sent => 1,
-                _ => 2,
-              },
-              onDestinationSelected: (i) => switch (i) {
-                0 => change(all, inboxFolder),
-                1 when sent != null => change(all, sent),
-                3 => change(shown ?? accounts.first, null),
-                _ => pickFolder(),
-              },
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.inbox_outlined),
-                  label: 'Entrada',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.send_outlined),
-                  label: 'Enviados',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.folder_outlined),
-                  label: 'Carpetas',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.people_outline),
-                  label: 'Contactos',
-                ),
-              ],
-            ),
     );
   }
 }

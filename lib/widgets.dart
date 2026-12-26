@@ -81,3 +81,26 @@ class AccountTag extends StatelessWidget {
 
 // Un mensaje y la cuenta que lo recibió: en dos cuentas puede haber números iguales.
 typedef Mail = ({Account a, Note n});
+// Para reconocerlo aunque la lista se haya vuelto a leer.
+typedef MailKey = (Account, String, int, int);
+MailKey keyOf(Mail m) => (m.a, m.n.folder.path, m.n.validity, m.n.uid);
+// Mensajes de una cuenta que van a otra de sus carpetas.
+typedef Shift = ({Account a, List<Note> notes, Folder to});
+
+// Dice si el ratón está encima.
+class Hover extends StatefulWidget {
+  final Widget Function(bool over) builder;
+  const Hover(this.builder, {super.key});
+  @override
+  State<Hover> createState() => _Hover();
+}
+
+class _Hover extends State<Hover> {
+  bool over = false;
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => over = true),
+    onExit: (_) => setState(() => over = false),
+    child: widget.builder(over),
+  );
+}
