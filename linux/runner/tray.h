@@ -9,9 +9,6 @@
 typedef void (*TrayOpen)(gpointer data, const gchar* token);
 typedef void (*TrayQuit)(gpointer data);
 
-// Dibujo de Buzón, de `side` píxeles de lado: 16, 22, 24, 32, 48, 64, 128 o 256.
-gchar* icon_file(int side);
-
 // Devuelve FALSE, y no hace nada, si el escritorio no tiene dónde ponerlo. Si después lo
 // rechaza, llama a `open`.
 gboolean tray_show(TrayOpen open, TrayQuit quit, gpointer data);

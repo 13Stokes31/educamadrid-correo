@@ -1,6 +1,5 @@
 #include "tray.h"
 
-#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <unistd.h>
 
 namespace {
@@ -19,7 +18,6 @@ constexpr char kXml[] = R"xml(<node>
     <property name="Title" type="s" access="read"/>
     <property name="Status" type="s" access="read"/>
     <property name="IconName" type="s" access="read"/>
-    <property name="IconPixmap" type="a(iiay)" access="read"/>
     <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
     <property name="ItemIsMenu" type="b" access="read"/>
     <property name="Menu" type="o" access="read"/>
@@ -119,33 +117,6 @@ void item_call(GDBusConnection*, const gchar*, const gchar*, const gchar*,
   }
 }
 
-// Va el dibujo y no su nombre, porque el escritorio solo encuentra por el nombre los iconos
-// de programas instalados. El protocolo pide cada píxel como opacidad, rojo, verde y azul.
-GVariant* drawing() {
-  GVariantBuilder all;
-  g_variant_builder_init(&all, G_VARIANT_TYPE("a(iiay)"));
-  const int sides[] = {22, 32, 48, 64};
-  for (int side : sides) {
-    g_autofree gchar* file = icon_file(side);
-    g_autoptr(GdkPixbuf) image = gdk_pixbuf_new_from_file(file, nullptr);
-    if (image == nullptr || !gdk_pixbuf_get_has_alpha(image)) continue;
-    const guint8* pixels = gdk_pixbuf_read_pixels(image);
-    int stride = gdk_pixbuf_get_rowstride(image);
-    g_autoptr(GByteArray) argb = g_byte_array_new();
-    for (int y = 0; y < side; y++) {
-      for (int x = 0; x < side; x++) {
-        const guint8* p = pixels + y * stride + x * 4;
-        const guint8 one[] = {p[3], p[0], p[1], p[2]};
-        g_byte_array_append(argb, one, sizeof(one));
-      }
-    }
-    g_variant_builder_add(&all, "(ii@ay)", side, side,
-                          g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE,
-                                                    argb->data, argb->len, 1));
-  }
-  return g_variant_builder_end(&all);
-}
-
 GVariant* item_get(GDBusConnection*, const gchar*, const gchar*, const gchar*,
                    const gchar* name, GError**, gpointer) {
   if (g_strcmp0(name, "Category") == 0) {
@@ -154,12 +125,10 @@ GVariant* item_get(GDBusConnection*, const gchar*, const gchar*, const gchar*,
   if (g_strcmp0(name, "Id") == 0) return g_variant_new_string(APPLICATION_ID);
   if (g_strcmp0(name, "Status") == 0) return g_variant_new_string("Active");
   if (g_strcmp0(name, "IconName") == 0) {
-    // Solo si falta el dibujo: sin nada que pulsar no se podría volver a la ventana.
-    g_autofree gchar* file = icon_file(22);
-    gboolean drawn = g_file_test(file, G_FILE_TEST_EXISTS);
-    return g_variant_new_string(drawn ? "" : "mail-unread");
+    // El sobre de línea fina del tema del escritorio, como los demás iconos del panel, y no
+    // el azul de Buzón: lo prefiere el autor, y el escritorio lo pinta claro u oscuro.
+    return g_variant_new_string("mail-unread");
   }
-  if (g_strcmp0(name, "IconPixmap") == 0) return drawing();
   if (g_strcmp0(name, "ToolTip") == 0) {
     return g_variant_new("(sa(iiay)ss)", "", nullptr, "Buzón",
                          "Sigue abierto en segundo plano");
@@ -267,13 +236,6 @@ gboolean has_place(GDBusConnection* bus) {
 }
 
 }  // namespace
-
-gchar* icon_file(int side) {
-  g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
-  g_autofree gchar* folder = g_path_get_dirname(program ? program : ".");
-  return g_strdup_printf("%s/share/icons/hicolor/%dx%d/apps/%s.png", folder,
-                         side, side, APPLICATION_ID);
-}
 
 gboolean tray_show(TrayOpen open, TrayQuit quit, gpointer data) {
   if (tray.item != 0) return TRUE;

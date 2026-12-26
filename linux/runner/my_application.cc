@@ -90,7 +90,11 @@ static void notices_cb(FlMethodChannel*, FlMethodCall* call, gpointer data) {
         fl_value_get_string(fl_value_lookup_string(args, "title")));
     g_notification_set_body(
         notice, fl_value_get_string(fl_value_lookup_string(args, "body")));
-    g_autofree gchar* drawing = icon_file(128);
+    g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
+    g_autofree gchar* folder = g_path_get_dirname(program ? program : ".");
+    g_autofree gchar* drawing =
+        g_strdup_printf("%s/share/icons/hicolor/128x128/apps/%s.png", folder,
+                        APPLICATION_ID);
     g_autoptr(GFile) file = g_file_new_for_path(drawing);
     g_autoptr(GIcon) icon = g_file_icon_new(file);
     g_notification_set_icon(notice, icon);
