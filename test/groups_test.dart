@@ -8,6 +8,8 @@ import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_account.dart';
+
 String _card(String name, String groups) =>
     'BEGIN:VCARD\r\nFN:$name\r\nEMAIL:${name.toLowerCase()}@example.org\r\n$groups\r\nEND:VCARD\r\n';
 
@@ -40,6 +42,11 @@ Future<Addresses> _field(WidgetTester t, {double width = 800}) async {
 }
 
 List<String> _put(Addresses at) => [for (final p in at.all) p.email];
+
+List<String> _chips(WidgetTester t) => [
+  for (final chip in t.widgetList<InputChip>(find.byType(InputChip)))
+    (chip.label as Text).data!,
+];
 
 void main() {
   test('Lee los grupos de la libreta y los conserva al guardarla', () {
@@ -85,37 +92,121 @@ void main() {
     expect(findGroups(_book, 'eso1b').first.$2, hasLength(12));
     expect([...names(''), ...names('e'), ...names('º')], isEmpty);
   });
-  testWidgets('Al escribir ESO1B se añaden sus direcciones', (t) async {
-    final at = await _field(t);
-    await t.enterText(find.byType(TextField), 'eso1b');
+  for (final width in [360.0, 800.0]) {
+    testWidgets('Un grupo es una ficha con su gente dentro, a $width px', (
+      t,
+    ) async {
+      final at = await _field(t, width: width);
+      await t.enterText(find.byType(TextField), 'eso1b');
+      await t.pumpAndSettle();
+      expect(find.text('Grupos'), findsOneWidget);
+      expect(find.text('12 direcciones'), findsOneWidget);
+      await t.tap(find.text('ESO1B'));
+      await t.pumpAndSettle();
+      expect(_put(at), [for (var i = 10; i < 22; i++) 'd$i@example.org']);
+      expect(_chips(t), ['ESO1B · 12']);
+
+      await t.tap(find.text('ESO1B · 12'));
+      await t.pumpAndSettle();
+      expect(_chips(t), hasLength(13));
+      expect(find.text('Docente 21'), findsOneWidget);
+      // Quitar a uno deja el grupo con los demás, y lo dice.
+      await t.tap(find.byTooltip('Quitar').last);
+      await t.pumpAndSettle();
+      expect(_put(at), isNot(contains('d21@example.org')));
+      expect(_chips(t).first, 'ESO1B · 11 de 12');
+      await t.tap(find.text('ESO1B · 11 de 12'));
+      await t.pumpAndSettle();
+      expect(_chips(t), ['ESO1B · 11 de 12']);
+      // Quitar el grupo los quita a todos.
+      await t.tap(find.byTooltip('Quitar el grupo'));
+      await t.pumpAndSettle();
+      expect(at.chosen, isEmpty);
+    });
+  }
+  test(
+    'Quien está suelto y en dos grupos cuenta una vez y se quita de todos',
+    () {
+      Person p(String e) => Person('', e, '');
+      final at = Addresses([p('a@example.org')]);
+      addTearDown(at.dispose);
+      at.addGroup('Uno', [p('A@example.org'), p('b@example.org')]);
+      at.addGroup('Dos', [p('b@example.org'), p('c@example.org')]);
+      expect(at.all, hasLength(3));
+      // Al quitar un grupo no falta nadie de lo demás.
+      at.chosen.removeWhere((e) => e.group == 'Uno');
+      expect(_put(at), ['a@example.org', 'b@example.org', 'c@example.org']);
+      at.addGroup('Uno', [p('A@example.org'), p('b@example.org')]);
+      at.remove(p('B@example.org'));
+      expect(_put(at).map((e) => e.toLowerCase()), [
+        'a@example.org',
+        'c@example.org',
+      ]);
+      expect(at.chosen.map((e) => e.label), [
+        'a@example.org',
+        'Dos · 1 de 2',
+        'Uno · 1 de 2',
+      ]);
+      // Al elegirlo otra vez vuelve entero.
+      at.addGroup('Dos', [p('b@example.org'), p('c@example.org')]);
+      expect(at.chosen[1].label, 'Dos · 2');
+      at
+        ..remove(p('a@example.org'))
+        ..remove(p('b@example.org'))
+        ..remove(p('c@example.org'));
+      expect(at.chosen, isEmpty);
+    },
+  );
+  testWidgets('Al deshacer el envío, los grupos siguen siendo grupos', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1250, 900);
+    addTearDown(t.view.reset);
+    final a = FakeAccount()..book = _book;
+    await t.pumpWidget(MaterialApp(home: Home([a])));
     await t.pumpAndSettle();
-    expect(find.text('Grupos'), findsOneWidget);
-    expect(find.text('12 direcciones'), findsOneWidget);
-    await t.tap(find.text('ESO1B'));
+    Future<void> press(Finder f) async {
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await press(find.text('Redactar'));
+    await t.enterText(find.byType(EditableText).first, 'eso1b');
     await t.pumpAndSettle();
-    expect(_put(at), [for (var i = 10; i < 22; i++) 'd$i@example.org']);
-    // Con muchas, se enseñan unas pocas hasta que se piden todas.
-    expect(find.byType(InputChip), findsNWidgets(6));
-    await t.tap(find.text('y 6 más'));
+    await press(find.text('ESO1B'));
+    await press(find.text('ESO1B · 12'));
+    await press(find.byTooltip('Quitar').last);
+    await t.enterText(find.byType(EditableText).first, 'otra@example.org');
+    await t.enterText(find.byType(EditableText).at(1), 'Excursión');
+    await press(find.text('Enviar'));
+    expect(
+      find.textContaining('Enviando sin el texto a 12 direcciones'),
+      findsOneWidget,
+    );
+    expect(a.posted.values.single.to, hasLength(12));
+    await press(find.text('Deshacer'));
+    expect(_chips(t), ['otra@example.org', 'ESO1B · 11 de 12']);
+    await press(find.byTooltip('Quitar').first);
+    await press(find.text('Enviar'));
+    expect(find.textContaining('a ESO1B · 11 de 12…'), findsOneWidget);
+    await t.pump(Account.hold);
     await t.pumpAndSettle();
-    expect(find.byType(InputChip), findsNWidgets(12));
-    await t.tap(find.byTooltip('Quitar').last);
-    await t.pumpAndSettle();
-    expect(_put(at), isNot(contains('d21@example.org')));
-    expect(at.chosen, hasLength(11));
+    expect(a.done, contains('enviar'));
   });
-  testWidgets('Borrar no quita direcciones que no se ven', (t) async {
+  testWidgets('Con muchas sueltas se enseñan unas pocas', (t) async {
     final at = await _field(t);
-    await t.enterText(find.byType(TextField), 'eso1b');
+    await t.enterText(
+      find.byType(TextField),
+      [for (var i = 10; i < 22; i++) 'x$i@example.org'].join(', '),
+    );
     await t.pumpAndSettle();
-    // Intro elige la primera sugerencia.
-    await t.testTextInput.receiveAction(TextInputAction.done);
-    await t.pumpAndSettle();
-    expect(at.chosen, hasLength(12));
+    expect(_chips(t), hasLength(6));
+    expect(find.text('y 6 más'), findsOneWidget);
+    // Borrar no quita direcciones que no se ven: primero se enseñan.
     await t.sendKeyEvent(LogicalKeyboardKey.backspace);
     await t.pumpAndSettle();
-    expect(at.chosen, hasLength(12));
-    expect(find.byType(InputChip), findsNWidgets(12));
+    expect((at.chosen.length, _chips(t).length), (12, 12));
     await t.sendKeyEvent(LogicalKeyboardKey.backspace);
     await t.pumpAndSettle();
     expect(at.chosen, hasLength(11));

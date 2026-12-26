@@ -83,6 +83,11 @@ class ComposeState extends State<Compose> {
     super.initState();
     saved = written;
     if (widget.draft case (final open, final note)) {
+      if (a.grouped[open.id] case final all?) {
+        for (final (i, groups) in all.indexed) {
+          [to, cc, bcc][i].regroup(groups);
+        }
+      }
       final same = open.id.isNotEmpty && !open.formatted;
       id = same ? open.id : newDraftId();
       same ? kept.add(a) : replaced = note;
@@ -153,9 +158,15 @@ class ComposeState extends State<Compose> {
   // que se guarda es lo que hay al llamarla, aunque después se cierre la pantalla.
   Future<String?> save({bool asked = true}) {
     if (sending) return Future.value();
+    remember();
     final from = a, text = written, d = content;
     return queue = queue.then((_) => keep(from, text, d, asked));
   }
+
+  // El mensaje no dice qué grupos se eligieron. Hace falta al deshacer el envío.
+  void remember() => a.grouped[id] = [
+    for (final f in [to, cc, bcc]) f.groups,
+  ];
 
   Future<String?> keep(Account from, String text, Draft d, bool asked) async {
     final fresh = text == saved && (kept.isEmpty || kept.contains(from));
@@ -351,14 +362,14 @@ class ComposeState extends State<Compose> {
     setState(() => sending = true);
     try {
       if (date == null) {
+        remember();
         await queue;
         await a.post(d, id);
         // Su borrador se quita al entregarlo. Las demás versiones ya sobran.
         kept.remove(a);
         final gone = await clear();
-        final all = [...d.to, ...d.cc, ...d.bcc];
         final status =
-            '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'}${missing(d)} a ${all.length == 1 ? a.people(all, '').single.brief : directions(all.length)}…';
+            '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'}${missing(d)} a ${whom(d)}…';
         if (mounted) close(gone ? status : '$status $_left', sent: id);
         return;
       }
@@ -379,6 +390,12 @@ class ComposeState extends State<Compose> {
     }
   }
 
+  // A quién va, en pocas palabras.
+  String whom(Draft d) => switch ([...to.chosen, ...cc.chosen, ...bcc.chosen]) {
+    [final e] => e.label,
+    _ => directions(d.to.length + d.cc.length + d.bcc.length),
+  };
+
   // Se dice al enviar, por si es un descuido: aún se puede deshacer.
   String missing(Draft d) => d.subject.isEmpty
       ? ' sin el asunto'
@@ -396,13 +413,13 @@ class ComposeState extends State<Compose> {
           [
             'Sale ${momentName(date)}\n',
             if (widget.accounts.length > 1) 'De ${a.email}',
-            for (final (label, all) in [
-              ('Para', d.to),
-              ('CC', d.cc),
-              ('CCO', d.bcc),
+            for (final (label, field) in [
+              ('Para', to),
+              ('CC', cc),
+              ('CCO', bcc),
             ])
-              if (all.isNotEmpty)
-                '$label ${a.people(all, '').map((p) => p.brief).join(', ')}',
+              if (field.chosen.isNotEmpty)
+                '$label ${field.chosen.map((e) => e.label).join(', ')}',
             '\n${titled(d.subject)}',
             if (files.isNotEmpty)
               files.length == 1 ? '1 adjunto' : '${files.length} adjuntos',

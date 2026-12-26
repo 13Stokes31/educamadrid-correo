@@ -3,19 +3,72 @@ import 'package:material_ui/material_ui.dart';
 
 import 'contacts.dart';
 
+// Lo que se ha puesto en un campo: una persona o, con nombre, un grupo y su gente.
+class Entry {
+  final String group;
+  final int total;
+  final List<Person> people;
+  Entry(this.people, [this.group = '', int? total])
+    : total = total ?? people.length;
+  // Si se ha quitado a alguien del grupo, también lo dice.
+  String get label => group.isEmpty
+      ? people.single.brief
+      : people.length == total
+      ? '$group · $total'
+      : '$group · ${people.length} de $total';
+}
+
+String _key(Person p) => p.email.toLowerCase();
+
 // Direcciones de un campo: las ya puestas y lo que se está escribiendo.
 class Addresses {
-  final List<Person> chosen;
+  final List<Entry> chosen;
   // Los de la libreta de la cuenta que envía, para quien se escribe a mano.
   Map<String, String> names;
   final text = TextEditingController();
   final focus = FocusNode();
   Addresses(Iterable<Person> initial, [this.names = const {}])
-    : chosen = [...initial];
+    : chosen = [
+        for (final p in initial) Entry([p]),
+      ];
 
   bool has(Person p) =>
-      chosen.any((x) => x.email.toLowerCase() == p.email.toLowerCase());
-  void add(Person p) => has(p) ? null : chosen.add(p);
+      chosen.any((e) => e.people.any((x) => _key(x) == _key(p)));
+  void add(Person p) => has(p) ? null : chosen.add(Entry([p]));
+  // Entra entero aunque alguien ya esté puesto: si se quita lo otro, no falta nadie. Al
+  // enviar no se repite ninguna dirección.
+  void addGroup(String name, List<Person> people) {
+    final i = chosen.indexWhere((e) => e.group == name);
+    final entry = Entry([...people], name);
+    i < 0 ? chosen.add(entry) : chosen[i] = entry;
+  }
+
+  // A quien se quita no le debe llegar: también sale de los otros grupos del campo.
+  void remove(Person p) {
+    for (final e in chosen) {
+      e.people.removeWhere((x) => _key(x) == _key(p));
+    }
+    chosen.removeWhere((e) => e.people.isEmpty);
+  }
+
+  List<Grouping> get groups => [
+    for (final e in chosen)
+      if (e.group.isNotEmpty)
+        (name: e.group, total: e.total, emails: {...e.people.map(_key)}),
+  ];
+  // Junta otra vez los grupos de un mensaje que se vuelve a abrir.
+  void regroup(List<Grouping> groups) {
+    final all = this.all;
+    for (final g in groups) {
+      final people = [...all.where((p) => g.emails.contains(_key(p)))];
+      if (people.isEmpty) continue;
+      chosen
+        ..removeWhere(
+          (e) => e.group.isEmpty && g.emails.contains(_key(e.people.single)),
+        )
+        ..add(Entry(people, g.name, g.total));
+    }
+  }
 
   // Las direcciones completas del texto y lo que no lo es.
   (List<Person>, List<String>) get _written {
@@ -32,8 +85,13 @@ class Addresses {
     return (good, rest);
   }
 
-  // Todas las direcciones, también las que se acaban de escribir.
-  List<Person> get all => [...chosen, ..._written.$1];
+  // Todas las direcciones sin repetir, también las que se acaban de escribir.
+  List<Person> get all => [
+    ...{
+      for (final p in [...chosen.expand((e) => e.people), ..._written.$1])
+        _key(p): p,
+    }.values,
+  ];
 
   // Pasa a la lista las direcciones completas del texto. Lo que no lo sea se queda.
   void commit() {
@@ -70,9 +128,11 @@ class AddressField extends StatefulWidget {
 
 class _AddressField extends State<AddressField> {
   Addresses get at => widget.addresses;
-  // Con muchas direcciones, como al elegir un grupo, se enseñan unas pocas.
+  // Con muchas direcciones, como al responder a todos, se enseñan unas pocas.
   static const few = 6;
   bool all = false;
+  // Grupos desplegados.
+  final open = <String>{};
   bool get folded => !all && at.chosen.length > few + 2;
   @override
   void initState() {
@@ -109,8 +169,8 @@ class _AddressField extends State<AddressField> {
     }
   });
 
-  void pick(List<Person> people) => setState(() {
-    people.forEach(at.add);
+  void pick(VoidCallback add) => setState(() {
+    add();
     at.text.clear();
     at.focus.requestFocus();
   });
@@ -120,7 +180,51 @@ class _AddressField extends State<AddressField> {
       .take(limit)
       .toList();
 
-  Widget chip(Person p, VoidCallback remove) {
+  // Un grupo es una ficha. Al pulsarla se ve quién hay dentro, y se puede quitar a alguien.
+  List<Widget> group(Entry e) {
+    final c = Theme.of(context).colorScheme;
+    final shown = open.contains(e.group);
+    return [
+      InputChip(
+        avatar: Icon(
+          shown ? Icons.expand_less : Icons.expand_more,
+          color: c.onSecondaryContainer,
+        ),
+        label: Text(e.label),
+        labelStyle: TextStyle(
+          color: c.onSecondaryContainer,
+          fontWeight: FontWeight.w600,
+        ),
+        backgroundColor: c.secondaryContainer,
+        side: BorderSide.none,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        tooltip: shown ? 'Plegar' : 'Ver quién hay en el grupo',
+        onPressed: () =>
+            setState(() => shown ? open.remove(e.group) : open.add(e.group)),
+        deleteButtonTooltipMessage: 'Quitar el grupo',
+        onDeleted: widget.enabled
+            ? () => setState(() => at.chosen.remove(e))
+            : null,
+      ),
+      if (shown)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(color: c.secondaryContainer, width: 3),
+            ),
+          ),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [for (final p in e.people) chip(p)],
+          ),
+        ),
+    ];
+  }
+
+  Widget chip(Person p) {
     final c = Theme.of(context).colorScheme;
     return Tooltip(
       message: p.email,
@@ -133,7 +237,7 @@ class _AddressField extends State<AddressField> {
         side: BorderSide.none,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         deleteButtonTooltipMessage: 'Quitar',
-        onDeleted: widget.enabled ? () => setState(remove) : null,
+        onDeleted: widget.enabled ? () => setState(() => at.remove(p)) : null,
       ),
     );
   }
@@ -142,9 +246,10 @@ class _AddressField extends State<AddressField> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final searching = at.focus.hasFocus && at.text.text.trim().isNotEmpty;
-    // Cada sugerencia: título, detalle y a quién añade.
-    List<(String, String, List<Person>)> one(List<Person> people) => [
-      for (final p in people) (p.label, p.name.isEmpty ? '' : p.email, [p]),
+    // Cada sugerencia: título, detalle y qué añade.
+    List<(String, String, VoidCallback)> one(List<Person> people) => [
+      for (final p in people)
+        (p.label, p.name.isEmpty ? '' : p.email, () => at.add(p)),
     ];
     final sections = [
       if (searching) ...[
@@ -158,7 +263,11 @@ class _AddressField extends State<AddressField> {
               widget.contacts,
               at.text.text,
             ).take(6))
-              (name, directions(people.length), people),
+              (
+                name,
+                directions(people.length),
+                () => at.addGroup(name, people),
+              ),
           ],
         ),
         ('Enviados recientes', Icons.history, one(found(widget.recent, 4))),
@@ -182,8 +291,8 @@ class _AddressField extends State<AddressField> {
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final p in at.chosen.take(folded ? few : at.chosen.length))
-                  chip(p, () => at.chosen.remove(p)),
+                for (final e in at.chosen.take(folded ? few : at.chosen.length))
+                  if (e.group.isEmpty) chip(e.people.single) else ...group(e),
                 if (folded)
                   ActionChip(
                     label: Text('y ${at.chosen.length - few} más'),
@@ -250,11 +359,11 @@ class _AddressField extends State<AddressField> {
                       ],
                     ),
                   ),
-                  for (final (name, detail, people) in rows)
+                  for (final (name, detail, add) in rows)
                     ListTile(
                       title: Text(name),
                       subtitle: detail.isEmpty ? null : Text(detail),
-                      onTap: () => pick(people),
+                      onTap: () => pick(add),
                     ),
                 ],
             ],

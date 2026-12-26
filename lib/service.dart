@@ -265,6 +265,9 @@ class Account {
     }
   }
 
+  // Los grupos de cada borrador, campo por campo, mientras Buzón siga abierto.
+  final grouped = <String, List<List<Grouping>>>{};
+
   // Cómo se llama cada dirección de la agenda. Siempre es el mismo mapa: quien lo tenga
   // ve los cambios.
   final names = <String, String>{};

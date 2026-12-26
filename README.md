@@ -26,7 +26,7 @@ Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias dir
 
 **Nombres.** Si alguien está en la libreta y su mensaje no trae nombre, se ve el de la libreta, en la lista, al leer y en los avisos. Al redactar, de tus contactos se ve el nombre, con la dirección al poner el ratón encima o tocar la ficha; de los demás se ven las dos cosas. Lo que envías lleva también tu nombre, si tu dirección está en la libreta.
 
-**Grupos.** Se traen con los contactos. Al escribir «ESO1B» en Para, CC o CCO sale el grupo con su número de direcciones y, al pulsarlo, se añaden todas; después puedes quitar las que quieras. Da igual escribirlo con espacios, puntos o minúsculas. En **Contactos** también se busca por grupo.
+**Grupos.** Se traen con los contactos. Al escribir «ESO1B» en Para, CC o CCO sale el grupo con su número de direcciones y, al pulsarlo, se pone como una sola ficha: «ESO1B · 19». Púlsala para ver quién hay dentro y quitar a quien no quieras: el grupo sigue con los demás y dice «18 de 19». Su aspa los quita a todos. Quien esté en dos grupos recibe un solo mensaje, y al quitarlo de uno se quita de los dos. El mensaje solo lleva las direcciones: al deshacer un envío el grupo sigue siéndolo, pero un borrador abierto otro día, en la web o en otro aparato las enseña sueltas. Da igual escribirlo con espacios, puntos o minúsculas. En **Contactos** también se busca por grupo.
 
 ## Varias cuentas
 
@@ -105,7 +105,8 @@ La lista y los mensajes se leen siempre de una copia en el equipo, y el motor la
 
 Al pulsar **Enviar** no se pregunta nada: hay 10 segundos para **Deshacer**, y hasta entonces el mensaje no sale. Deshacer lo abre otra vez para seguir escribiendo.
 
-- **Sin red** queda en espera y sale solo cuando vuelve. En Android, también con Buzón cerrado, al mirar el correo.
+- **Sin asunto o sin texto** se puede enviar, y el aviso de deshacer lo dice. Vacío del todo, no.
+- **Sin red** queda en espera y sale solo unos segundos después de volver. En Android, también con Buzón cerrado, al mirar el correo.
 - **Si el servidor lo rechaza**, por ejemplo por una dirección mal escrita, no se repite solo: el aviso de encima de la lista lleva a **Sin enviar**, donde se corrige, se descarta o se envía otra vez.
 - **Si la conexión se corta justo al entregarlo**, puede que haya salido. Buzón lo dice y no lo repite sin preguntarte.
 - **En un equipo compartido**, lo que no haya podido salir se pierde al cerrar la sesión. Al cerrarla tú o cerrar la ventana, avisa antes; si se cierra por inactividad estando sin red, no.

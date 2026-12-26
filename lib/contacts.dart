@@ -57,6 +57,10 @@ class Person {
 String _short(String text) =>
     normalize(text).replaceAll(RegExp('[^a-z0-9]'), '');
 
+// Un grupo puesto en un mensaje. En el mensaje solo van las direcciones: con esto se vuelve
+// a juntar al abrirlo otra vez. `total`: cuántos eran al elegirlo.
+typedef Grouping = ({String name, int total, Set<String> emails});
+
 String directions(int n) => n == 1 ? '1 dirección' : '$n direcciones';
 
 // Grupos que coinciden, con su gente. Primero el que coincide entero.
