@@ -35,6 +35,14 @@ class _Fake extends FakeAccount {
     if (error != null) throw error!;
     return rows;
   }
+
+  int opened = 0;
+  @override
+  Future<Content> read(Note n) async {
+    opened++;
+    if (error != null) throw error!;
+    return plainContent('Texto de ${n.subject}');
+  }
 }
 
 // Tarda en leer la copia.
@@ -177,4 +185,30 @@ void main() {
     expect(a.resting, isFalse);
     await t.pumpAndSettle();
   });
+  for (final width in [1250.0, 420.0]) {
+    testWidgets('Lo que no se pudo abrir se abre al volver la red, a $width', (
+      t,
+    ) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = Size(width, 810);
+      addTearDown(t.view.reset);
+      final a = await open(t);
+      a.error = 'Sin red';
+      a.tell!(const News(kind: NewsKind.offline, folder: ''));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Primero'));
+      await t.pumpAndSettle();
+      expect(find.text('Sin red'), findsOneWidget);
+      a.error = null;
+      a.tell!(const News(kind: NewsKind.online, folder: ''));
+      await t.pumpAndSettle();
+      expect(find.text('Sin red'), findsNothing);
+      expect(find.text('Texto de Primero'), findsOneWidget);
+      expect(a.opened, 2);
+      // Lo ya abierto, o cerrado, no se vuelve a pedir.
+      a.tell!(const News(kind: NewsKind.online, folder: ''));
+      await t.pumpAndSettle();
+      expect(a.opened, 2);
+    });
+  }
 }

@@ -40,7 +40,10 @@ class _Home extends State<Home> {
   // Cuentas que esconden sus carpetas en el lateral.
   late final folded = {...accounts.skip(1)};
   Mail? selected;
-  Future<Content>? reading;
+  // Cambia cada vez que se abre un mensaje, aunque sea el mismo.
+  Key opening = UniqueKey();
+  // Avisa de que una carpeta vuelve a actualizarse después de un fallo.
+  final back = ValueNotifier(0);
   final search = TextEditingController();
   bool importing = false;
   // Cuentas cuya agenda se está trayendo de la web.
@@ -172,6 +175,7 @@ class _Home extends State<Home> {
     lifecycle.dispose();
     attachmentFiles.clear();
     search.dispose();
+    back.dispose();
     super.dispose();
   }
 
@@ -313,7 +317,7 @@ class _Home extends State<Home> {
         if (mounted) setState(() {});
       }
       await a.refresh(f, asked: !quiet);
-      errors.remove(box);
+      if (errors.remove(box) != null) back.value++;
       a.denied = false;
     } catch (e) {
       final error = errors[box] = failure(e);
@@ -1148,21 +1152,27 @@ class _Home extends State<Home> {
             ],
           ),
           onTap: () {
-            final body = open(a, n);
             if (wide) {
               setState(() {
                 selected = mail;
-                reading = body;
+                opening = UniqueKey();
               });
             } else {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) {
-                    void close() => Navigator.pop(context);
-                    return Scaffold(
+                  builder: (context) => Opened(
+                    read: () => open(a, n),
+                    back: back,
+                    builder: (body) => Scaffold(
                       appBar: AppBar(
-                        actions: actions(a, n, body, close, compact: true),
+                        actions: actions(
+                          a,
+                          n,
+                          body,
+                          () => Navigator.pop(context),
+                          compact: true,
+                        ),
                       ),
                       body: SafeArea(
                         child: Padding(
@@ -1170,8 +1180,8 @@ class _Home extends State<Home> {
                           child: reader(mail, body),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
               );
             }
@@ -1541,10 +1551,15 @@ class _Home extends State<Home> {
                                   style: TextStyle(color: c.onSurfaceVariant),
                                 ),
                               )
-                            : reader(
-                                selected!,
-                                reading!,
-                                close: () => setState(() => selected = null),
+                            : Opened(
+                                key: opening,
+                                read: () => open(selected!.a, selected!.n),
+                                back: back,
+                                builder: (body) => reader(
+                                  selected!,
+                                  body,
+                                  close: () => setState(() => selected = null),
+                                ),
                               ),
                       ),
                     ),
@@ -1701,4 +1716,55 @@ class _Home extends State<Home> {
             ),
     );
   }
+}
+
+// Un mensaje abierto. Si no se pudo traer, lo pide otra vez cuando vuelve la red.
+class Opened extends StatefulWidget {
+  final Future<Content> Function() read;
+  final Listenable back;
+  final Widget Function(Future<Content> body) builder;
+  const Opened({
+    super.key,
+    required this.read,
+    required this.back,
+    required this.builder,
+  });
+  @override
+  State<Opened> createState() => _Opened();
+}
+
+class _Opened extends State<Opened> {
+  late Future<Content> body;
+  bool failed = false;
+
+  void read() {
+    failed = false;
+    body = widget.read();
+    body.then(
+      (_) {},
+      onError: (_) {
+        failed = true;
+      },
+    );
+  }
+
+  void again() {
+    if (failed) setState(read);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    read();
+    widget.back.addListener(again);
+  }
+
+  @override
+  void dispose() {
+    widget.back.removeListener(again);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(body);
 }
