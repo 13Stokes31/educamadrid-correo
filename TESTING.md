@@ -59,6 +59,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Equipo propio (pantalla virtual en X11 y Wayland, panel y servidor falsos, 26-12-2026).** Esconder la ventana, volver con el icono o abriendo Buzón otra vez, correo recibido mientras tanto, reinicio del panel y **Salir**. Falta verlo en el Plasma de verdad.
 - [ ] **Equipo propio.** Cierra la ventana: queda un icono junto al reloj. Al pulsarlo vuelve la ventana, al momento y al día. En su menú, **Salir** lo cierra del todo.
 - [ ] **Equipo propio.** En el menú de tu sello, **Este equipo**, elige **Es compartido**: al cerrar y volver a abrir pide la contraseña. Vuelve a dejarlo en **Es mío**.
+- [x] **Borradores (Linux, 26-12-2026).** Con la cuenta del autor y sin pasar por la pantalla: guardar, sustituir, reabrir y quitar uno propio, sin tocar los que había. Con el servidor falso: se guarda al cerrar la ventana y, sin red, pregunta antes de cerrar.
 - [ ] **Borradores.** Empieza un mensaje y espera a que abajo ponga «Guardado en Borradores»: sale también en la web. Sigue escribiendo, vuelve atrás y ábrelo en **Borradores**: está todo y no se repite. Al enviarlo desaparece.
 - [ ] **Borradores.** Empieza uno en el ordenador y termínalo en el móvil.
 - [ ] **Borradores.** Escribe uno en la web, con formato, y ábrelo en Buzón: avisa de que sigue como texto sencillo.
@@ -80,6 +81,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 
 ## En el móvil Android
 
+- [x] **Borradores (emulador, 26-12-2026).** En la demo: seguir uno, que se guarde solo, volver atrás y descartar. Con el servidor falso: se guarda al salir con el botón de inicio, al volver sigue escrito y no se repite.
 - [x] **Motor nuevo (emulador, servidor falso, 26-12-2026).** Aparece el correo nuevo sin pedirlo, reabre sin red con lo último, relee un mensaje sin red, lo marcado sin red llega después al servidor, y al cerrar la sesión no queda ninguna copia.
 - [x] **Motor nuevo (emulador, cuenta del autor, 26-12-2026).** Entra, lee, reabre en modo avión con lo último, se pone al día al volver la red y no deja copia al cerrar la sesión.
 - [x] **Formato (emulador, demo, 26-12-2026; repetido con el arreglo de tablas).** El mensaje se ve igual que en Linux y su enlace, tras preguntar, se abre en el navegador.
