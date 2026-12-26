@@ -230,6 +230,7 @@ class _AddressField extends State<AddressField> {
       message: p.email,
       // Con el dedo basta con tocar la ficha; con el ratón, ponerse encima.
       triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 4),
       child: InputChip(
         label: Text(p.brief),
         labelStyle: TextStyle(color: c.onSecondaryContainer),

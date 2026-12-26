@@ -108,6 +108,9 @@ void main() {
     await t.tap(find.widgetWithText(InputChip, 'Luis Soto'));
     await t.pump(const Duration(milliseconds: 500));
     expect(find.text('luis@educa.madrid.org'), findsOneWidget);
+    // Da tiempo a leerla.
+    await t.pump(const Duration(seconds: 3));
+    expect(find.text('luis@educa.madrid.org'), findsOneWidget);
     await t.pumpAndSettle(const Duration(seconds: 2));
   });
   testWidgets('Con Buzón cerrado, el aviso también dice el nombre', (t) async {

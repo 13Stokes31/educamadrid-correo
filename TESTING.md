@@ -92,6 +92,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Reenviar.** Reenvíate un mensaje con un PDF: llegan el texto y el PDF. *(El autor, en su escritorio, 26-12-2026.)*
 - [x] **Varios.** Selecciona tres con Ctrl+clic, archívalos y pulsa **Deshacer**. Arrastra uno a una carpeta: en la web está en ella. *(El autor, en su escritorio, 26-12-2026.)*
 - [x] **Buscar.** Busca una palabra que solo esté dentro de un mensaje antiguo y pulsa Intro: aparece, con el nombre de su carpeta. *(El autor, en su escritorio, 26-12-2026.)*
+- [x] **Reenvío, grupos y sin asunto (26-12-2026, pantalla virtual, servidor falso y demo).** Al volver la red, el mensaje sale en unos 4 segundos; el grupo se despliega y el aviso dice «sin el asunto».
 - [ ] **Nombres.** Escríbete desde una cuenta a la otra: en la lista y al leer sale el nombre, no el usuario. Al redactar, escribe «Jesús» y elige tu ficha: queda el nombre y, al poner el ratón encima, la dirección.
 - [ ] **Un grupo, una ficha.** Pon un grupo en Para: sale una sola ficha con su número. Púlsala, quita a alguien y mira que el grupo siga; con el aspa del grupo se van todos. Sin enviar.
 - [ ] **Sin asunto o sin texto.** Escríbete uno sin asunto y otro sin texto: el aviso lo dice y llegan los dos.
@@ -116,6 +117,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Envíos (emulador, servidor falso, 26-12-2026).** Deshacer, enviar y quedarse sin red: el mensaje sale solo y una vez al volver, con Buzón abierto, en segundo plano y cerrado.
 - [x] **Varios en el móvil.** Mantén pulsado un mensaje, toca otros dos y archívalos; **Deshacer** los devuelve. *(El autor, en su móvil, 26-12-2026.)*
 - [x] **Deshacer un envío, enviar sin red y reenviar**, como en el ordenador. *(El autor, en su móvil, 26-12-2026.)*
+- [x] **Un grupo, una ficha (emulador, demo, 26-12-2026).** Elegirlo, desplegarlo, quitar a alguien y ver la dirección al tocar un nombre.
 - [ ] **Nombres, grupos y sin asunto**, como en el ordenador. En el móvil la dirección sale al tocar la ficha.
 - [ ] **Datos y batería.** Con datos móviles no debe bajar el contenido de fondo; con wifi, hasta 300 MB por cuenta. Míralo en los ajustes de Android, en el uso de datos de Buzón.
 - [ ] En un móvil real: entrar con la cuenta, leer y recibir un mensaje.
