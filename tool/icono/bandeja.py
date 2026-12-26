@@ -18,13 +18,13 @@ RAIZ = Path(__file__).resolve().parents[2]
 SALIDA = RAIZ / "linux/bandeja/icons"
 # Solapa, lado izquierdo, parte de abajo y lado derecho, en una cuadrícula de 22 x 22.
 SOBRE = [
-    [(2, 5), (20, 5), (20, 5.5), (11, 12.7), (2, 5.5)],
-    [(2, 7.1), (7, 11.1), (2, 16.1)],
-    [(8, 11.9), (11, 14.3), (14, 11.9), (20, 17.8), (20, 18), (2, 18), (2, 17.8)],
-    [(20, 7.1), (20, 16.1), (15, 11.1)],
+    [(1, 4), (21, 4), (21, 4.6), (11, 12.6), (1, 4.6)],
+    [(1, 6.4), (6.6, 10.9), (1, 16.5)],
+    [(7.7, 11.8), (11, 14.4), (14.3, 11.8), (21, 18.4), (21, 19), (1, 19), (1, 18.4)],
+    [(21, 6.4), (21, 16.5), (15.4, 10.9)],
 ]
 # Según cuántas cifras: centro y radio del hueco, altura y anchura del número.
-MEDIDAS = {1: (16.4, 5.8, 5.8, 8.4, 1), 2: (15.7, 5.8, 6.6, 7.6, 0.84), 3: (15, 5.8, 7.2, 6.6, 0.72)}
+MEDIDAS = {1: (17, 5.4, 6.2, 9.2, 1), 2: (16, 5.4, 7.2, 8.4, 0.86), 3: (15.2, 5.4, 7.8, 7.2, 0.74)}
 
 letra = TTFont(RAIZ / "assets/letra/SchibstedGrotesk.ttf")
 letra = instantiateVariableFont(letra, {"wght": 800})
@@ -68,7 +68,7 @@ def numero(pluma, texto, x, y, alto, ancho):
         dibujos[nombre].draw(TransformPen(caja, (1, 0, 0, 1, desde, 0)))
     medio = (caja.bounds[0] + caja.bounds[2]) / 2
     # Sin salirse por la derecha.
-    x = min(x, 21.9 - (caja.bounds[2] - medio) * escala * ancho)
+    x = min(x, 22 - (caja.bounds[2] - medio) * escala * ancho)
     for nombre, desde in letras:
         dibujos[nombre].draw(
             TransformPen(
