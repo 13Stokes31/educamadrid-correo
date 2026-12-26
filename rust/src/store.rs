@@ -389,6 +389,15 @@ impl Store {
         rows.collect()
     }
 
+    // Carpetas con marcas pendientes.
+    pub fn waiting(&self) -> Result<Vec<String>> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT DISTINCT folder FROM pending")?;
+        let rows = q.query_map([], |r| r.get(0))?;
+        rows.collect()
+    }
+
     // El servidor ya sabe esa marca. Si entretanto ha cambiado, sigue pendiente.
     pub fn told(&self, folder: &str, uid: u32, seen: bool) -> Result<()> {
         self.db.execute(

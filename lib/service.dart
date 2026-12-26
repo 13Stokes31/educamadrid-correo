@@ -315,7 +315,11 @@ class Account {
   // Corta las conexiones y borra la copia de este equipo.
   Future<void> close() async {
     _news?.cancel().ignore();
-    final engine = _engine;
+    // Si todavía se estaba abriendo, se espera: si no, la copia quedaría ahí.
+    final engine = await _opening?.then<rust.Engine?>(
+      (e) => e,
+      onError: (_) => null,
+    );
     _engine = null;
     await engine?.close(erase: true);
   }

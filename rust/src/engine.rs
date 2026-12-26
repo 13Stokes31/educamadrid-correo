@@ -469,6 +469,11 @@ impl Engine {
             self.sync("INBOX", Who::Alone)?;
             *last = now;
         }
+        // Lo que se marcó sin red, también en las carpetas que no están a la vista. Si una
+        // ya no existe en el servidor, no importa.
+        for folder in self.with_store(|c| c.waiting())? {
+            let _ = self.sync(&folder, Who::Alone);
+        }
         Ok(())
     }
 
@@ -735,6 +740,21 @@ mod tests {
         assert_eq!(fake.state().logins, 1);
         // Sin novedades no se vuelve a pedir la lista.
         assert_eq!(fake.state().count("FETCH 1:1 (UID FLAGS)"), 1);
+        e.close(false);
+    }
+    #[test]
+    fn lo_marcado_sin_red_en_otra_carpeta_llega_solo() {
+        let fake = server(1);
+        fake.change(|s| s.mailbox("Archivo").add(letter("viejo"), false));
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        e.sync("Archivo", Who::Retry).unwrap();
+        fake.state().down = true;
+        thread::sleep(Duration::from_millis(60));
+        e.mark("Archivo", 1, 7, true).unwrap();
+        fake.state().down = false;
+        e.listen(|_| {});
+        until("la marca", || fake.state().mailbox("Archivo").mails[0].seen);
         e.close(false);
     }
     #[test]
