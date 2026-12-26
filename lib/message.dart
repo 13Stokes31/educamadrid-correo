@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'mail_layout.dart';
 import 'src/rust/api.dart' show Content;
 import 'theme.dart';
 
@@ -165,7 +166,7 @@ class _MessageBody extends State<MessageBody> {
       onLoadingBuilder: (_, _, _) => const LinearProgressIndicator(),
       // Si algo no se puede dibujar, vale más el texto que un hueco.
       onErrorBuilder: (_, _, _) => Text(widget.content.text),
-      textStyle: const TextStyle(fontSize: 16, height: 1.5),
+      textStyle: const TextStyle(fontSize: 16, height: 1.35),
     ),
   );
 
@@ -234,7 +235,7 @@ class _MessageBody extends State<MessageBody> {
 
 // Decide de dónde puede salir una imagen: del propio mensaje o, si se ha pedido, de
 // internet. Nunca de los archivos del equipo.
-class _Factory extends WidgetFactory {
+class _Factory extends WidgetFactory with MailLayout {
   final Map<String, Uint8List> pictures;
   final bool remote;
   _Factory(this.pictures, this.remote);
@@ -257,23 +258,4 @@ class _Factory extends WidgetFactory {
   ImageProvider? imageProviderFromFileUri(String url) => null;
   @override
   ImageProvider? imageProviderFromAsset(String url) => null;
-
-  // Lo que los programas de correo dan por sabido y el visor no.
-  @override
-  Map<String, String>? customStylesBuilder(element) {
-    // Outlook separa los párrafos con líneas vacías, no con márgenes.
-    if (element.classes.contains('MsoNormal')) return const {'margin': '0'};
-    // Con el ancho completo, las columnas saldrían iguales aunque digan su medida.
-    if (element.localName == 'table' && element.attributes['width'] == '100%') {
-      final rows = element.children.expand((part) => part.children);
-      if (rows.any(
-        (row) =>
-            row.children.length > 1 &&
-            row.children.any((cell) => cell.attributes.containsKey('width')),
-      )) {
-        return const {'width': 'auto'};
-      }
-    }
-    return null;
-  }
 }

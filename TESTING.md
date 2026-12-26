@@ -29,7 +29,9 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] Se puede entrar y se ven Entrada y Enviados.
 - [x] **E2 y E3 (automático).** Mensajes con formato y boletines de la papelera salen con texto, sin restos de HTML.
 - [x] **Formato (automático, 26-12-2026).** 44 mensajes ya leídos de la cuenta del autor se dibujan sin fallos a 1000 y 360 píxeles, en claro y oscuro. Solo se contaron, sin mirar el contenido.
-- [ ] **Formato.** Un boletín se parece al de la web, **Mostrar imágenes** las carga y sus enlaces se abren en el navegador.
+- [x] **Formato.** Un boletín se parece al de la web y **Mostrar imágenes** las carga (autor, 26-12-2026).
+- [ ] **Enlaces.** Al pulsar un enlace de un mensaje se abre el navegador.
+- [x] **Formato, comparado (26-12-2026).** 35 mensajes con formato de la cuenta del autor, comparados a la vista con Chromium sin red, a 1000 píxeles, y revisados a 360. Tablas, columnas, imágenes incrustadas y firmas salen equivalentes.
 - [ ] **E2 y E3.** Un boletín se lee con comodidad y un mensaje con un `.txt` adjunto muestra el cuerpo, no el adjunto.
 - [x] **E4.** Los remitentes de fuera llevan «Externo».
 - [x] **E6.** Enviarse un mensaje y responderlo: los dos salen en la misma conversación y la copia aparece una sola vez en Enviados.

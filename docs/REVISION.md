@@ -103,6 +103,7 @@ Cada hallazgo indica su base:
 | M9 | `contacts.dart` | Corregido el 26-12-2026: se leen los grupos de la agenda | Leído |
 | M10 | `mail.rs`, `html_text` | Un HTML malicioso con decenas de miles de etiquetas anidadas tarda mucho en convertirse (20 000, unos 4 s; 50 000, unos 23 s). La interfaz sigue respondiendo, pero ese mensaje no se abre. Corregido el 26-12-2026 con un límite de anidamiento | Reproducido |
 | M11 | `message.dart` | No se aplican los estilos de `<style>`. Los usan 11 de los 62 mensajes con formato medidos en la cuenta del autor, y 10 llevan marcas de Outlook | Medido |
+| M12 | `mail_layout.dart` | En pantallas estrechas, una tabla con ancho en tanto por ciento no crece aunque no quepa: hay que desplazarla con el dedo | Visto en un mensaje de 35 |
 
 ## Arquitectura
 
