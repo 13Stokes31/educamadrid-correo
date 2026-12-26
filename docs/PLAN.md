@@ -56,8 +56,11 @@ Prueba desechable, en una rama aparte.
 - [ ] Reenviar.
 - [x] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid (Roundcube 1.7.3 con el complemento `xemail_schedule`). Se programan, se ven y se cancelan. Editarlos, solo en la web.
 - [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
+- [ ] Android: deslizar un mensaje hacia la izquierda lo manda a la papelera y hacia la derecha lo archiva, con deshacer (pedido por el autor el 26-12-2026).
+- [ ] Por decidir con el autor: eliminar del todo un mensaje desde la papelera, y vaciarla. Hoy solo se puede en la web.
+- [ ] Bajar el tope de adjuntos a lo que admite el servidor (M17 de `REVISION.md`).
 - [ ] Buscar en todo el correo.
-- [ ] Notificaciones en Linux. Al terminarlas, enseñar al autor cómo quedan y el icono de la bandeja (pedido el 26-12-2026). Hoy el icono es uno genérico del sistema, `mail-unread`; falta uno propio.
+- [ ] Notificaciones en Linux: al momento, mientras Buzón esté abierto o en segundo plano. Solo en un equipo propio, para no enseñar remitentes en uno compartido. Al terminarlas, enseñar al autor cómo quedan y el icono de la bandeja (pedido el 26-12-2026). Hoy el icono es uno genérico del sistema, `mail-unread`; falta uno propio.
 - [ ] Atajos de teclado.
 
 **Terminada cuando** el autor puede usarla una semana con su cuenta de pruebas sin abrir la web.
@@ -85,8 +88,8 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [ ] Aviso para usar CCO con muchos destinatarios externos.
 - [ ] Aplazar según el horario del docente.
 - [x] Android: compilación y mismas funciones que en Linux, comprobadas en el emulador.
-- [ ] Android: sincronización periódica y notificaciones, también con Buzón cerrado (lo espera el autor, 26-12-2026). Sin servidor propio no hay aviso inmediato: decidido mirar cada cierto tiempo, no quedarse siempre activo. Propuesto cada 15 minutos, el mínimo de Android, que puede retrasarlo con el móvil en reposo.
-- [ ] Windows, en dos versiones (pedido por el autor el 26-12-2026): instalable y portable, una carpeta que se abre sin instalar nada. La portable le interesa para ordenadores donde no se pueden instalar programas. Falta compilarla en Windows, incluir las bibliotecas de Visual C++ y hacer allí el icono de segundo plano y las notificaciones.
+- [ ] Android: sincronización periódica y notificaciones, también con Buzón cerrado (lo espera el autor, 26-12-2026). Sin servidor propio no hay aviso inmediato: decidido mirar cada cierto tiempo, no quedarse siempre activo. Cada 15 minutos, el mínimo de Android, que puede retrasarlo con el móvil en reposo; solo con red y sin batería baja. Con un interruptor para apagarlo (aceptado por el autor).
+- [ ] Windows, en dos versiones (pedido por el autor el 26-12-2026): instalable y portable, una carpeta que se abre sin instalar nada. La portable le interesa para ordenadores donde no se pueden instalar programas. Falta compilarla en Windows, incluir las bibliotecas de Visual C++ y hacer allí el icono de segundo plano y las notificaciones, al momento como en Linux.
 
 ## Preguntas abiertas para el autor
 
