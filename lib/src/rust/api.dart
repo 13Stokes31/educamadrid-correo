@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `who`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `cmp`, `eq`, `eq`, `fmt`, `fmt`, `partial_cmp`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `fmt`, `fmt`, `partial_cmp`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Engine>>
 abstract class Engine implements RustOpaqueInterface {
@@ -19,6 +19,9 @@ abstract class Engine implements RustOpaqueInterface {
 
   /// Guarda desde ahora la copia en este equipo, cifrada.
   Future<void> keep({required LocalCopy copy});
+
+  /// Al revés que `keep`: la copia pasa a la memoria y se borra de este equipo.
+  Future<void> lift({required String key});
 
   Future<Listing> listing({required String folder});
 

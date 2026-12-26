@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use std::{
     collections::HashMap,
-    fs, io,
+    fs, io, mem,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -145,25 +145,43 @@ impl Store {
     pub fn settle(&mut self, place: &Path, key: &str) -> Result<()> {
         drop(Self::on_disk(place, key)?);
         // `on_disk` ya ha comprobado la clave.
+        self.copy(place, key, "main", "disk")?;
+        *self = Self::on_disk(place, key)?;
+        Ok(())
+    }
+
+    // Al revés: lo guardado pasa a la memoria y el archivo se borra. Se borra aunque no
+    // se pueda leer; entonces se empieza de cero.
+    pub fn lift(&mut self, key: &str) {
+        let Some(place) = self.place.clone() else {
+            return;
+        };
+        let Ok(memory) = Self::in_memory() else {
+            return erase(&place);
+        };
+        let _ = memory.copy(&place, key, "disk", "main");
+        mem::replace(self, memory).erase();
+    }
+
+    // Copia todo entre esta base, `main`, y la del archivo, `disk`.
+    fn copy(&self, place: &Path, key: &str, from: &str, to: &str) -> Result<()> {
         self.db.execute(
             &format!("ATTACH ?1 AS disk KEY \"x'{key}'\""),
             [place.to_string_lossy()],
         )?;
-        let copied = self.db.execute_batch(
+        let copied = self.db.execute_batch(&format!(
             "BEGIN;
-             DELETE FROM disk.folders;
-             INSERT INTO disk.folders SELECT * FROM main.folders;
-             INSERT INTO disk.messages SELECT * FROM main.messages;
-             INSERT INTO disk.pending SELECT * FROM main.pending;
-             COMMIT",
-        );
+             DELETE FROM {to}.folders;
+             INSERT INTO {to}.folders SELECT * FROM {from}.folders;
+             INSERT INTO {to}.messages SELECT * FROM {from}.messages;
+             INSERT INTO {to}.pending SELECT * FROM {from}.pending;
+             COMMIT"
+        ));
         if copied.is_err() {
             let _ = self.db.execute_batch("ROLLBACK");
         }
         self.db.execute_batch("DETACH disk")?;
-        copied?;
-        *self = Self::on_disk(place, key)?;
-        Ok(())
+        copied
     }
 
     // Reserva la escritura desde el principio. Si no, dos ventanas de Buzón abiertas a la
@@ -476,6 +494,36 @@ mod tests {
         assert_eq!(store.validity("INBOX").unwrap(), Some(7));
         assert_eq!(store.body("INBOX", 1).unwrap().unwrap(), b"cuerpo");
         assert_eq!(store.pending("INBOX").unwrap(), [(2, false)]);
+    }
+    #[test]
+    fn lo_guardado_vuelve_a_la_memoria_y_el_archivo_se_borra() {
+        let place = place("a-memoria");
+        let mut store = Store::on_disk(&place, KEY).unwrap();
+        fill(&mut store);
+        store.keep("INBOX", 1, b"cuerpo").unwrap();
+        store.mark("INBOX", 2, false, false).unwrap();
+        store.lift(KEY);
+        assert!(!place.exists());
+        assert_eq!(store.listing("INBOX").unwrap().items.len(), 2);
+        assert_eq!(store.validity("INBOX").unwrap(), Some(7));
+        assert_eq!(store.body("INBOX", 1).unwrap().unwrap(), b"cuerpo");
+        assert_eq!(store.pending("INBOX").unwrap(), [(2, false)]);
+        // Sigue sirviendo, y no vuelve a escribir en el disco.
+        store.mark("INBOX", 1, true, true).unwrap();
+        assert!(!place.exists());
+        // En la memoria no hay nada que mover.
+        store.lift(KEY);
+        assert_eq!(store.listing("INBOX").unwrap().items.len(), 2);
+    }
+    #[test]
+    fn el_archivo_se_borra_aunque_no_se_pueda_leer() {
+        let place = place("a-memoria-otra-clave");
+        let mut store = Store::on_disk(&place, KEY).unwrap();
+        fill(&mut store);
+        store.lift(OTHER);
+        assert!(!place.exists());
+        assert!(store.listing("INBOX").unwrap().items.is_empty());
+        store.set_folders(&[]).unwrap();
     }
     #[test]
     fn con_otra_clave_se_empieza_de_nuevo() {

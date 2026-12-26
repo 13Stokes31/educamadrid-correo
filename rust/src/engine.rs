@@ -255,6 +255,13 @@ impl Engine {
         self.with_store(|s| s.settle(place, key))
     }
 
+    pub fn lift(&self, key: &str) -> Result<(), String> {
+        self.with_store(|s| {
+            s.lift(key);
+            Ok(())
+        })
+    }
+
     pub fn folders(&self) -> Result<Vec<Folder>, String> {
         self.with_store(|s| s.folders())
     }

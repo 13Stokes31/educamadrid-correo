@@ -139,6 +139,11 @@ impl Engine {
         self.0.keep(Path::new(&copy.path), &copy.key)
     }
 
+    /// Al revés que `keep`: la copia pasa a la memoria y se borra de este equipo.
+    pub fn lift(&self, key: String) -> Result<(), String> {
+        self.0.lift(&key)
+    }
+
     /// Desde aquí se espera también el correo nuevo.
     pub fn news(&self, sink: StreamSink<News>) {
         self.0.listen(move |news| {
@@ -197,10 +202,42 @@ impl Engine {
     }
 }
 
+// Si Dart desaparece sin cerrar, como cuando Android se lleva la aplicación, no quedan ni
+// la conexión ni la contraseña en marcha. Lo que se estuviera enviando termina antes.
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.0.close(false);
+    }
+}
+
 fn who(asked: bool) -> Who {
     if asked {
         Who::Retry
     } else {
         Who::Alone
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::Fake;
+    use std::time::{Duration, Instant};
+
+    // Android puede llevarse la aplicación sin avisar y dejar el motor en marcha.
+    #[test]
+    fn si_dart_desaparece_el_motor_se_cierra() {
+        let fake = Fake::start("127.0.0.1", 0, 0);
+        let server = Some(fake.server());
+        let e = Engine::open(server, "ficticio".into(), "ficticia".into(), None).unwrap();
+        e.0.listen(|_| {});
+        e.sync("INBOX".into(), true).unwrap();
+        let inner = Arc::downgrade(&e.0);
+        drop(e);
+        let start = Instant::now();
+        while inner.strong_count() > 0 {
+            assert!(start.elapsed() < Duration::from_secs(5), "sigue abierto");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }
