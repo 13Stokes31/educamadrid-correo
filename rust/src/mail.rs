@@ -2,35 +2,27 @@ use lettre::{
     message::{header::ContentType, Attachment as FilePart, Mailbox, MultiPart, SinglePart},
     transport::smtp::{
         authentication::{Credentials, DEFAULT_MECHANISMS},
-        client::{SmtpConnection, TlsParameters},
+        client::{Certificate, CertificateStore, SmtpConnection, TlsParameters},
         extension::ClientId,
     },
     Message,
 };
 use mailparse::{MailAddr, MailHeader, MailHeaderMap, ParsedMail};
-use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{json, Value};
 use std::{
     collections::{hash_map::RandomState, HashMap},
     hash::{BuildHasher, Hasher},
     io::{Read, Write},
-    net::{TcpStream, ToSocketAddrs},
-    sync::Arc,
+    net::ToSocketAddrs,
     time::Duration,
 };
 
-use crate::api::{Attachment, Content, Draft, Folder, FolderKind, Picture};
+use crate::{
+    api::{Attachment, Content, Draft, Folder, FolderKind, Picture, Server},
+    server::{enter, reach, validate, Line, NETWORK, WAIT},
+};
 use imap::types::NameAttribute;
 
-type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
-const HOST: &str = "imap.educa.madrid.org";
-const SMTP_HOST: &str = "smtp01.educa.madrid.org";
-const NETWORK: &str = "No se pudo acceder al buzón. Comprueba la red y el acceso desde España.";
-const DENIED: &str =
-    "El servidor ha rechazado el usuario o la contraseña. Revísalos y comprueba que el acceso IMAP está activado.";
-const SLOW: &str = "El servidor tarda demasiado en responder. Inténtalo de nuevo más tarde.";
-const CUT: &str =
-    "Se ha cortado la conexión con el servidor. Comprueba la red e inténtalo de nuevo.";
 const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
 const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC BCC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
 // Mensajes anteriores que se citan como mucho al responder.
@@ -49,73 +41,14 @@ const TAGS: usize = 6_000;
 const TABLES: usize = 8;
 // Anchura sin límite práctico: las líneas las parte la pantalla, no el motor.
 const LINE: usize = 100_000;
-const WAIT: Duration = Duration::from_secs(20);
 // Con adjuntos, el servidor puede tardar en revisarlos antes de confirmar el envío.
 const DELIVERY: Duration = Duration::from_secs(120);
 
-fn validate(user: &str, password: &str) -> Result<(), String> {
-    if user.is_empty()
-        || user.len() > 128
-        || !user
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        || password.is_empty()
-        || password.contains(['\n', '\r', '\0'])
-    {
-        return Err("Comprueba el usuario y la contraseña.".into());
-    }
-    Ok(())
-}
+type Session = imap::Session<Line>;
 
-fn connect(user: &str, password: &str) -> Result<Session, String> {
+fn connect(server: &Server, user: &str, password: &str) -> Result<Session, String> {
     validate(user, password)?;
-    let socket = (HOST, 993)
-        .to_socket_addrs()
-        .map_err(|_| NETWORK)?
-        .find_map(|addr| TcpStream::connect_timeout(&addr, WAIT).ok())
-        .ok_or(NETWORK)?;
-    socket.set_read_timeout(Some(WAIT)).map_err(|_| NETWORK)?;
-    socket.set_write_timeout(Some(WAIT)).map_err(|_| NETWORK)?;
-    let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let config =
-        ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .map_err(|_| NETWORK)?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-    let tls = ClientConnection::new(Arc::new(config), HOST.try_into().map_err(|_| NETWORK)?)
-        .map_err(|_| NETWORK)?;
-    login(StreamOwned::new(tls, socket), user, password)
-}
-
-// Causa del fallo al entrar. Solo un «NO» del servidor habla de la contraseña.
-fn access_error(e: &imap::Error) -> &'static str {
-    use std::io::ErrorKind::*;
-    match e {
-        // El servidor avisa así de que el fallo es suyo y pasajero (RFC 5530).
-        imap::Error::No(text) if text.contains("[UNAVAILABLE]") => SLOW,
-        imap::Error::No(_) => DENIED,
-        imap::Error::ConnectionLost => CUT,
-        imap::Error::Io(e) => match e.kind() {
-            TimedOut | WouldBlock => SLOW,
-            UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe => CUT,
-            _ => NETWORK,
-        },
-        _ => NETWORK,
-    }
-}
-
-// Separado de `connect` para poder probarlo con un servidor falso local.
-fn login<T: Read + Write>(
-    stream: T,
-    user: &str,
-    password: &str,
-) -> Result<imap::Session<T>, String> {
-    let mut client = imap::Client::new(stream);
-    client.read_greeting().map_err(|e| access_error(&e))?;
-    client
-        .login(user, password)
-        .map_err(|(e, _)| access_error(&e).into())
+    Ok(enter(reach(server)?, user, password)?.session)
 }
 
 // Nombres habituales, para los servidores que no dicen para qué sirve cada carpeta.
@@ -216,8 +149,8 @@ fn folders_in<T: Read + Write>(s: &mut imap::Session<T>) -> Result<Vec<Folder>, 
     Ok(all)
 }
 
-pub fn folders(user: &str, password: &str) -> Result<Vec<Folder>, String> {
-    let mut s = connect(user, password)?;
+pub fn folders(server: &Server, user: &str, password: &str) -> Result<Vec<Folder>, String> {
+    let mut s = connect(server, user, password)?;
     let all = folders_in(&mut s)?;
     let _ = s.logout();
     Ok(all)
@@ -337,8 +270,14 @@ fn summary(raw: &[u8], uid: u32, seen: bool, outgoing: bool) -> Option<Value> {
 }
 
 // `outgoing`: carpeta con mensajes propios, donde interesa a quién van y no de quién son.
-pub fn list(user: &str, password: &str, folder: &str, outgoing: bool) -> Result<String, String> {
-    let mut s = connect(user, password)?;
+pub fn list(
+    server: &Server,
+    user: &str,
+    password: &str,
+    folder: &str,
+    outgoing: bool,
+) -> Result<String, String> {
+    let mut s = connect(server, user, password)?;
     let items = list_in(&mut s, folder, outgoing)?;
     let _ = s.logout();
     Ok(items)
@@ -623,13 +562,14 @@ fn safe_name(raw: &str) -> String {
 }
 
 pub fn read(
+    server: &Server,
     user: &str,
     password: &str,
     folder: &str,
     uid: u32,
     validity: u32,
 ) -> Result<Content, String> {
-    let mut s = connect(user, password)?;
+    let mut s = connect(server, user, password)?;
     let text = read_in(&mut s, folder, uid, validity)?;
     let _ = s.logout();
     Ok(text)
@@ -695,13 +635,14 @@ fn read_in<T: Read + Write>(
 }
 
 pub fn mark_unread(
+    server: &Server,
     user: &str,
     password: &str,
     folder: &str,
     uid: u32,
     validity: u32,
 ) -> Result<(), String> {
-    let mut s = connect(user, password)?;
+    let mut s = connect(server, user, password)?;
     mark_unread_in(&mut s, folder, uid, validity)?;
     let _ = s.logout();
     Ok(())
@@ -720,6 +661,7 @@ fn mark_unread_in<T: Read + Write>(
 }
 
 pub fn move_message(
+    server: &Server,
     user: &str,
     password: &str,
     folder: &str,
@@ -727,7 +669,7 @@ pub fn move_message(
     validity: u32,
     to: &str,
 ) -> Result<(), String> {
-    let mut s = connect(user, password)?;
+    let mut s = connect(server, user, password)?;
     move_in(&mut s, folder, uid, validity, to)?;
     let _ = s.logout();
     Ok(())
@@ -880,6 +822,17 @@ fn not_sent(e: &lettre::transport::smtp::Error, rejected: &str) -> String {
     format!("No se ha enviado: {cause}")
 }
 
+fn smtp_tls(server: &Server) -> Result<TlsParameters, lettre::transport::smtp::Error> {
+    let tls = TlsParameters::builder(server.smtp.clone());
+    match &server.certificate {
+        Some(pem) => tls
+            .certificate_store(CertificateStore::None)
+            .add_root_certificate(Certificate::from_pem(pem.as_bytes())?)
+            .build(),
+        None => tls.build(),
+    }
+}
+
 // Entrega por SMTP. `tls` solo falta en las pruebas con el servidor falso local.
 fn deliver(
     server: impl ToSocketAddrs,
@@ -913,14 +866,15 @@ fn deliver(
     Ok(())
 }
 
-pub fn send(user: &str, password: &str, draft: Draft) -> Result<bool, String> {
+pub fn send(server: &Server, user: &str, password: &str, draft: Draft) -> Result<bool, String> {
     validate(user, password)?;
     let bcc = draft.bcc.clone();
     let message = build(user, draft)?;
-    let tls = TlsParameters::new(SMTP_HOST.into()).map_err(|_| NETWORK)?;
-    deliver((SMTP_HOST, 465), Some(&tls), user, password, &message)?;
+    let tls = smtp_tls(server).map_err(|_| NETWORK)?;
+    let place = (server.smtp.as_str(), server.smtp_port);
+    deliver(place, Some(&tls), user, password, &message)?;
     // The SMTP transaction has succeeded. Never signal that it should be retried if APPEND fails.
-    let Ok(mut s) = connect(user, password) else {
+    let Ok(mut s) = connect(server, user, password) else {
         return Ok(false);
     };
     let all = folders_in(&mut s).unwrap_or_default();
@@ -940,9 +894,10 @@ pub fn send(user: &str, password: &str, draft: Draft) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{fake::Fake, server::login};
     use std::{
         io::{BufRead, BufReader},
-        net::{SocketAddr, TcpListener},
+        net::{SocketAddr, TcpListener, TcpStream},
         thread::{self, JoinHandle},
     };
     #[test]
@@ -1614,5 +1569,33 @@ mod tests {
         assert_eq!(content.pictures[0].data, [1, 2, 3]);
         assert_eq!(content.attachments.len(), 1);
         assert_eq!(content.attachments[0].name, "foto.png");
+    }
+
+    // Desde aquí, contra el servidor falso completo: con cifrado, IMAP y SMTP.
+    #[test]
+    fn se_envia_y_se_guarda_la_copia_por_una_conexion_cifrada() {
+        let fake = Fake::start("127.0.0.1", 0, 0);
+        let sent = send(&fake.server(), "ficticio", "ficticia", borrador(""));
+        assert_eq!(sent, Ok(true));
+        let mut state = fake.state();
+        let (to, text) = state.delivered[0].clone();
+        assert_eq!(to, ["b@example.org"]);
+        assert!(text.contains("Subject: x"), "{text}");
+        let copy = state.mailbox("Enviados").mails[0].raw.clone();
+        assert!(String::from_utf8(copy).unwrap().contains("Subject: x"));
+    }
+    #[test]
+    fn no_se_habla_con_un_servidor_que_no_demuestra_quien_es() {
+        let fake = Fake::start("127.0.0.1", 0, 0);
+        let server = Server {
+            certificate: None,
+            ..fake.server()
+        };
+        assert!(list(&server, "ficticio", "ficticia", "INBOX", false).is_err());
+        let error = send(&server, "ficticio", "ficticia", borrador("")).unwrap_err();
+        assert!(error.starts_with("No se ha enviado"), "{error}");
+        // La contraseña no ha llegado a salir.
+        assert_eq!(fake.state().logins, 0);
+        assert!(fake.state().orders.is_empty());
     }
 }

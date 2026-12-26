@@ -1,0 +1,1 @@
+Certificado y clave de usar y tirar para el servidor falso de las pruebas (`src/fake.rs`). Solo valen para `localhost`, `127.0.0.1` y el emulador de Android, y ninguna versión de Buzón confía en ellos: hay que indicárselo en la prueba.
