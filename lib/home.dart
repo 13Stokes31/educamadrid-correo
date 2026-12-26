@@ -90,6 +90,9 @@ class _Home extends State<Home> {
   // Último mensaje enviado, mientras se pueda deshacer.
   ({Account a, String id})? leaving;
   Timer? sendTimer;
+  // Cuándo se vuelve a probar lo que no ha podido salir, y las veces que van.
+  final again = <Account, Timer>{};
+  final tried = <Account, int>{};
   // Los que se están entregando.
   final delivering = <String>{};
   // Movimientos y envíos que se están haciendo: al cerrar se espera a que terminen.
@@ -534,6 +537,9 @@ class _Home extends State<Home> {
     every?.cancel();
     undoTimer?.cancel();
     sendTimer?.cancel();
+    for (final t in again.values) {
+      t.cancel();
+    }
     recent?.cancel();
     lifecycle.dispose();
     attachmentFiles.clear();
@@ -1023,10 +1029,13 @@ class _Home extends State<Home> {
   Future<void> deliver(Account a, String id, {required bool asked}) async {
     String? text;
     var sent = false;
+    if (asked) tried.remove(a);
     delivering.add(id);
     try {
       final end = await a.flush(id, asked: asked);
       sent = end.state == SendState.sent;
+      if (sent) tried.remove(a);
+      if (end.state == SendState.waiting && mounted) insist(a);
       text = switch (end.state) {
         SendState.sent when a.demo => 'Demo · No se ha enviado nada.',
         SendState.sent when end.note.isEmpty => 'Mensaje enviado.',
@@ -1048,6 +1057,18 @@ class _Home extends State<Home> {
       toast(context, about(a, text));
     }
     if (sent) await load(a, a.sentFolder, quiet: true);
+  }
+
+  // Tras un corte breve el motor puede no notar que la red se fue y ha vuelto. Se prueba a
+  // los 5 segundos, luego a los 10, a los 15… Pasados unos minutos deja de insistir: queda
+  // la actualización de siempre y el aviso del motor.
+  void insist(Account a) {
+    final n = tried[a] = (tried[a] ?? 0) + 1;
+    again[a]?.cancel();
+    if (n > 10 || a.demo) return;
+    again[a] = Timer(Duration(seconds: 5 * n), () {
+      if (mounted && accounts.contains(a) && !a.denied) sendWaiting(a);
+    });
   }
 
   // Lo que se quedó sin salir, por ejemplo porque no había red.

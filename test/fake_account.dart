@@ -79,6 +79,8 @@ class FakeAccount extends Account {
   // La bandeja de salida, con lo que se dirá al entregar cada mensaje. Sin nada, sale.
   final out = <String, Outgoing>{}, posted = <String, Draft>{};
   Sent? answer;
+  // Veces que se ha intentado entregar algo.
+  int tries = 0;
   @override
   Future<void> post(Draft d, String id) async {
     posted[id] = d;
@@ -102,6 +104,7 @@ class FakeAccount extends Account {
 
   @override
   Future<Sent> flush(String id, {required bool asked}) async {
+    tries++;
     final end =
         answer ??
         Sent(

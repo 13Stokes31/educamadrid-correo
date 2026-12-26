@@ -82,6 +82,37 @@ void main() {
     expect(a.done, ['enviar']);
     expect(find.text('Un mensaje sin enviar'), findsNothing);
   });
+  testWidgets(
+    'Tras un corte breve sale enseguida, aunque el motor no lo note',
+    (t) async {
+      final a = (await _open(t))..down = 'No hay conexión con el servidor.';
+      await _send(t);
+      await _wait(t);
+      a.down = null;
+      await _wait(t, const Duration(seconds: 5));
+      expect(a.done, ['enviar']);
+      expect(find.text('Un mensaje sin enviar'), findsNothing);
+    },
+  );
+  testWidgets('Sin red insiste cada vez más despacio, y para', (t) async {
+    final a = (await _open(t))..down = 'No hay conexión con el servidor.';
+    await _send(t);
+    await _wait(t);
+    a.tries = 0;
+    await _wait(t, const Duration(seconds: 5));
+    expect(a.tries, 1);
+    await _wait(t, const Duration(seconds: 6));
+    expect(a.tries, 1);
+    await _wait(t, const Duration(seconds: 4));
+    expect(a.tries, 2);
+    // Después queda la actualización de cada tres minutos.
+    for (var i = 0; i < 20; i++) {
+      await _wait(t, const Duration(minutes: 1));
+    }
+    final slow = a.tries;
+    await _wait(t, const Duration(minutes: 3));
+    expect(a.tries - slow, lessThan(3));
+  });
   for (final width in [390.0, 1250.0]) {
     testWidgets('Uno rechazado se corrige desde Sin enviar, a $width px', (
       t,

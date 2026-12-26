@@ -46,7 +46,9 @@ const PENANCE: Duration = Duration::from_secs(30);
 const ROUND: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 20_000 });
 // Sin usarla durante este tiempo, antes de una orden se comprueba que sigue viva.
 const STALE: Duration = Duration::from_secs(25);
-// Tras un corte, cuánto se espera para volver a intentarlo. Después se va doblando.
+// Tras un corte, cuánto se espera para volver a intentarlo. Si no se llega al servidor, se
+// prueba siempre así de seguido: no gasta entradas y se nota enseguida que ha vuelto la red.
+// Si lo que falla es el servidor ya dentro, cada vez se espera el doble.
 const RETRY: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 5_000 });
 const BUSY: &str = "Demasiadas conexiones seguidas. Espera unos minutos.";
 const CLOSED: &str = "Esta cuenta ya está cerrada.";
@@ -854,6 +856,8 @@ impl Engine {
                 }
                 Mode::Awake => {}
             }
+            let entry = || lock(&self.gate).logins.back().copied();
+            let before = entry();
             match self.look(&mut last) {
                 Ok(()) => {
                     pause = RETRY;
@@ -869,6 +873,7 @@ impl Engine {
                         online = false;
                         self.tell(NewsKind::Offline, "");
                     }
+                    pause = if entry() == before { RETRY } else { pause };
                     self.sleep(pause, false);
                     pause = (pause * 2).min(Duration::from_secs(60));
                 }
@@ -1360,6 +1365,24 @@ mod tests {
         fake.state().down = false;
         assert!(rx.iter().any(|n| n.0 == NewsKind::Online));
         until("lo que llegó sin red", || subjects(&e).len() == 3);
+        e.close(false);
+    }
+    #[test]
+    fn sin_red_se_prueba_a_menudo_para_notar_que_vuelve() {
+        let fake = server(1);
+        let e = open(&fake, None);
+        let (tx, rx) = mpsc::channel();
+        e.listen(move |n| tx.send(n.kind).unwrap_or(()));
+        until("la primera mirada", || subjects(&e).len() == 1);
+        fake.state().down = true;
+        assert!(rx.iter().any(|kind| kind == NewsKind::Offline));
+        fake.state().knocks = 0;
+        thread::sleep(Duration::from_millis(1_000));
+        // Doblando la espera cada vez serían cinco o seis.
+        let knocks = fake.state().knocks;
+        assert!(knocks > 12, "{knocks}");
+        // Probar así no gasta entradas.
+        assert_eq!(fake.state().logins, 1);
         e.close(false);
     }
     #[test]

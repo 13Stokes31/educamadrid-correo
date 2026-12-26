@@ -60,8 +60,9 @@ pub struct State {
     // Corta la conexión al recibir una orden con ese texto, después de mandar tantos
     // bytes de la respuesta. Solo una vez.
     pub cut: Option<(&'static str, usize)>,
-    // Sin red: cierra las conexiones y no acepta otras.
+    // Sin red: cierra las conexiones y no acepta otras. Cuántas se han intentado así.
     pub down: bool,
+    pub knocks: usize,
     // Corta a quien pase este tiempo sin decir nada.
     pub patience: Option<Duration>,
     // Al enviar, saluda sin cifrar y espera STARTTLS, como hace EducaMadrid cuando el primer
@@ -124,6 +125,7 @@ impl Fake {
                 delivered: vec![],
                 cut: None,
                 down: false,
+                knocks: 0,
                 patience: None,
                 late: None,
             })),
@@ -147,9 +149,12 @@ impl Fake {
             let sending = listener.local_addr().unwrap().port() == fake.smtp;
             thread::spawn(move || {
                 for socket in listener.incoming().flatten() {
-                    if fake.state().down {
+                    let mut state = fake.state();
+                    if state.down {
+                        state.knocks += 1;
                         continue;
                     }
+                    drop(state);
                     let (fake, config) = (fake.clone(), config.clone());
                     thread::spawn(move || {
                         let (mut tls, mut socket) =

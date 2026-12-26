@@ -109,7 +109,7 @@ impl Open {
     }
 }
 
-// Llega hasta el servidor, sin entrar todavía.
+// Llega hasta el servidor y se pone de acuerdo en el cifrado, sin entrar todavía.
 pub fn reach(server: &Server) -> Result<(Line, TcpStream), String> {
     let socket = (server.imap.as_str(), server.imap_port)
         .to_socket_addrs()
@@ -136,8 +136,13 @@ pub fn reach(server: &Server) -> Result<(Line, TcpStream), String> {
     let name = server.imap.clone().try_into().map_err(|_| NETWORK)?;
     let tls = ClientConnection::new(Arc::new(config), name).map_err(|_| NETWORK)?;
     let other = socket.try_clone().map_err(|_| NETWORK)?;
+    let mut stream = StreamOwned::new(tls, socket);
+    stream
+        .conn
+        .complete_io(&mut stream.sock)
+        .map_err(|e| cause(&e))?;
     let line = Line {
-        stream: StreamOwned::new(tls, socket),
+        stream,
         broken: Arc::default(),
     };
     Ok((line, other))
@@ -157,19 +162,23 @@ pub fn enter(
     })
 }
 
+fn cause(e: &io::Error) -> &'static str {
+    use io::ErrorKind::*;
+    match e.kind() {
+        TimedOut | WouldBlock => SLOW,
+        UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe => CUT,
+        _ => NETWORK,
+    }
+}
+
 // Causa del fallo al entrar. Solo un «NO» del servidor habla de la contraseña.
 fn access_error(e: &imap::Error) -> &'static str {
-    use std::io::ErrorKind::*;
     match e {
         // El servidor avisa así de que el fallo es suyo y pasajero (RFC 5530).
         imap::Error::No(text) if text.contains("[UNAVAILABLE]") => SLOW,
         imap::Error::No(_) => DENIED,
         imap::Error::ConnectionLost => CUT,
-        imap::Error::Io(e) => match e.kind() {
-            TimedOut | WouldBlock => SLOW,
-            UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe => CUT,
-            _ => NETWORK,
-        },
+        imap::Error::Io(e) => cause(e),
         _ => NETWORK,
     }
 }
