@@ -312,10 +312,16 @@ class ComposeState extends State<Compose> {
       }
     }
     final draft = content;
-    if ([...draft.to, ...draft.cc, ...draft.bcc].isEmpty ||
-        draft.subject.isEmpty ||
-        (draft.body.trim().isEmpty && files.isEmpty)) {
-      toast(context, 'Indica un destinatario válido, el asunto y el mensaje.');
+    if ([...draft.to, ...draft.cc, ...draft.bcc].isEmpty) {
+      toast(context, 'Indica un destinatario.');
+      return null;
+    }
+    // Puede faltar el asunto o el texto, pero algo tiene que decir.
+    if (draft.subject.isEmpty && draft.body.trim().isEmpty && files.isEmpty) {
+      toast(
+        context,
+        'El mensaje está vacío: falta el asunto, el texto o algún archivo.',
+      );
       return null;
     }
     // Los de un mensaje reenviado no se han elegido aquí.
@@ -351,7 +357,7 @@ class ComposeState extends State<Compose> {
         final gone = await clear();
         final all = [...d.to, ...d.cc, ...d.bcc];
         final status =
-            '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'} a ${all.length == 1 ? all.single : '${all.length} direcciones'}…';
+            '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'}${missing(d)} a ${all.length == 1 ? all.single : '${all.length} direcciones'}…';
         if (mounted) close(gone ? status : '$status $_left', sent: id);
         return;
       }
@@ -372,6 +378,13 @@ class ComposeState extends State<Compose> {
     }
   }
 
+  // Se dice al enviar, por si es un descuido: aún se puede deshacer.
+  String missing(Draft d) => d.subject.isEmpty
+      ? ' sin el asunto'
+      : d.body.trim().isEmpty && files.isEmpty
+      ? ' sin el texto'
+      : '';
+
   Future<bool> agreed(Draft d, DateTime date) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -385,7 +398,7 @@ class ComposeState extends State<Compose> {
             if (d.to.isNotEmpty) 'Para ${d.to.join(', ')}',
             if (d.cc.isNotEmpty) 'CC ${d.cc.join(', ')}',
             if (d.bcc.isNotEmpty) 'CCO ${d.bcc.join(', ')}',
-            '\n${d.subject}',
+            '\n${titled(d.subject)}',
             if (files.isNotEmpty)
               files.length == 1 ? '1 adjunto' : '${files.length} adjuntos',
           ].join('\n'),

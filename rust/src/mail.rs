@@ -756,10 +756,10 @@ fn content_type(name: &str) -> ContentType {
 }
 
 fn build(user: &str, draft: Draft, id: String) -> Result<Message, String> {
-    if draft.subject.trim().is_empty()
-        || (draft.body.trim().is_empty() && draft.attachments.is_empty())
-    {
-        return Err("Revisa el asunto y el texto.".into());
+    // Puede faltar el asunto o el texto, pero algo tiene que decir.
+    let text = [&draft.subject, &draft.body];
+    if text.iter().all(|t| t.trim().is_empty()) && draft.attachments.is_empty() {
+        return Err("El mensaje está vacío.".into());
     }
     write(user, draft, id, false)
 }
@@ -773,7 +773,7 @@ fn write(user: &str, draft: Draft, id: String, unfinished: bool) -> Result<Messa
         ..
     } = draft;
     if subject.contains(['\r', '\n', '\0']) {
-        return Err("Revisa el asunto y el texto.".into());
+        return Err("Revisa el asunto.".into());
     }
     let from: Mailbox = format!("{user}@educa.madrid.org")
         .parse()
@@ -1235,17 +1235,26 @@ mod tests {
         );
     }
     #[test]
-    fn con_adjuntos_el_texto_puede_ir_vacio() {
-        let mut d = borrador("");
-        d.body.clear();
-        assert!(build("ficticio", d, ID.into()).is_err());
-        let mut d = borrador("");
-        d.body.clear();
-        d.attachments.push(Attachment {
+    fn puede_faltar_el_asunto_o_el_texto_pero_no_todo() {
+        let file = || Attachment {
             name: "a.txt".into(),
             data: vec![1],
-        });
-        assert!(build("ficticio", d, ID.into()).is_ok());
+        };
+        for (subject, body, files, sent) in [
+            ("x", "", vec![], true),
+            ("", "hola", vec![], true),
+            ("", " ", vec![file()], true),
+            (" ", " \n", vec![], false),
+        ] {
+            let mut d = borrador("");
+            (d.subject, d.body, d.attachments) = (subject.into(), body.into(), files);
+            let m = build("ficticio", d, ID.into());
+            assert_eq!(m.is_ok(), sent, "{subject:?} {body:?}");
+            if let Ok(m) = m {
+                let read = summary(&m.formatted(), 1, true, true).unwrap();
+                assert_eq!(read.subject, subject);
+            }
+        }
     }
     fn cabecera(message: &str, name: &str) -> Option<String> {
         let (headers, _) = mailparse::parse_headers(message.as_bytes()).unwrap();

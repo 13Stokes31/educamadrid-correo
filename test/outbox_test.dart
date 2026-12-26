@@ -28,12 +28,16 @@ Future<FakeAccount> _open(WidgetTester t, {double width = 1250}) async {
 }
 
 // Escribe un mensaje y pulsa Enviar.
-Future<void> _send(WidgetTester t, [String body = 'Hola']) async {
+Future<void> _send(
+  WidgetTester t, [
+  String body = 'Hola',
+  String subject = 'Excursión',
+]) async {
   final narrow = find.byTooltip('Redactar');
   await t.tap(narrow.evaluate().isEmpty ? find.text('Redactar') : narrow);
   await t.pumpAndSettle();
   await t.enterText(find.byType(EditableText).first, 'uno@example.org');
-  await t.enterText(find.byType(EditableText).at(1), 'Excursión');
+  await t.enterText(find.byType(EditableText).at(1), subject);
   await t.enterText(find.byType(EditableText).last, body);
   await _press(t, 'Enviar');
 }
@@ -62,6 +66,30 @@ void main() {
     await _wait(t);
     expect(find.text('Mensaje enviado.'), findsOneWidget);
     expect(a.done, ['guardar', 'enviar']);
+  });
+  for (final (what, subject, body) in [
+    ('el asunto', '', 'Hola'),
+    ('el texto', 'Excursión', ''),
+  ]) {
+    testWidgets('Se puede enviar sin $what', (t) async {
+      final a = await _open(t);
+      await _send(t, body, subject);
+      expect(find.textContaining('Enviando'), findsOneWidget);
+      expect(find.textContaining('sin $what'), findsOneWidget);
+      await _wait(t);
+      expect(a.done, ['enviar']);
+    });
+  }
+  testWidgets('Vacío del todo no se envía, y sin asunto se nombra', (t) async {
+    final a = (await _open(t))..down = 'No hay conexión con el servidor.';
+    await _send(t, ' ', '');
+    expect(find.textContaining('El mensaje está vacío'), findsOneWidget);
+    await t.enterText(find.byType(EditableText).last, 'Hola');
+    await _press(t, 'Enviar');
+    await _wait(t);
+    expect(a.out, hasLength(1));
+    await _press(t, 'Ver');
+    expect(find.text('(Sin asunto)'), findsOneWidget);
   });
   testWidgets('Al empezar otro mensaje, el anterior ya sale', (t) async {
     final a = await _open(t);

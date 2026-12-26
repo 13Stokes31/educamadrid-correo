@@ -90,6 +90,9 @@ String when(DateTime d) => switch (_daysAgo(d, DateTime.now())) {
 String fullDate(DateTime d) =>
     '${_pad(d.day)}/${_pad(d.month)}/${d.year} a las ${clock(d)}';
 
+// El asunto, o que no lo tiene.
+String titled(String subject) => subject.isEmpty ? '(Sin asunto)' : subject;
+
 class Note {
   final int uid, validity;
   final Folder folder;
@@ -160,7 +163,7 @@ class Note {
     );
   }
 
-  String get title => subject.isEmpty ? '(Sin asunto)' : subject;
+  String get title => titled(subject);
   // Lo que mira el buscador sin preguntar al servidor.
   String get headline =>
       '$sender $title ${people.map((p) => p.email).join(' ')}';

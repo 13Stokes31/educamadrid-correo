@@ -171,7 +171,9 @@ class _ScheduledPage extends State<ScheduledPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('¿Cancelar este envío?'),
-        content: Text('«${m.subject}» no se enviará y su texto se perderá.'),
+        content: Text(
+          '«${titled(m.subject)}» no se enviará y su texto se perderá.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -265,7 +267,7 @@ class _ScheduledPage extends State<ScheduledPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  m.subject,
+                                  titled(m.subject),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                   ),

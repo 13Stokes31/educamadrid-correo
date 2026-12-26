@@ -39,7 +39,7 @@ class _OutboxPage extends State<OutboxPage> {
   Future<void> discard(Account a, Outgoing m) async {
     if (!await sure(
       '¿Descartar este mensaje?',
-      '«${m.subject}» no se enviará. Irá a la papelera.',
+      '«${titled(m.subject)}» no se enviará. Irá a la papelera.',
       'Descartar',
     )) {
       return;
@@ -125,7 +125,7 @@ class _OutboxPage extends State<OutboxPage> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    m.subject,
+                                    titled(m.subject),
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                     ),
