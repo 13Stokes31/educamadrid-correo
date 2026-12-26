@@ -804,8 +804,9 @@ class _Home extends State<Home> {
     final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (!a.demo) {
       Future.wait([
-        // Sus correos se van de este equipo aunque falle el almacén.
-        a.close(),
+        // Sus correos se van de este equipo aunque falle el almacén. Antes tiene que
+        // llegar al servidor lo que se estuviera moviendo.
+        working.then((_) => a.close()),
         a.forget(),
         // La agenda traída de la web se va con la cuenta.
         if (a.synced != null) ...[

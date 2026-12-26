@@ -13,6 +13,8 @@ class _Fake extends FakeAccount {
   _Fake() : super('ficticio', '');
   final moved = <String>[];
   String? error;
+  // Lo que tarda el servidor.
+  Future<void>? slow;
   @override
   Future<void> loadFolders({bool asked = false}) async =>
       folders = const [inboxFolder, _trash];
@@ -28,6 +30,8 @@ class _Fake extends FakeAccount {
   @override
   Future<void> moveOnServer(Note n, Folder to) async {
     if (error != null) throw error!;
+    await slow;
+    if (closed) throw 'Esta cuenta ya está cerrada.';
     moved.add('${n.folder.path}/${n.uid} -> ${to.path}');
   }
 }
@@ -122,13 +126,18 @@ void main() {
   });
   testWidgets('Al cerrar la sesión no se pierde el movimiento', (t) async {
     final a = await open(t);
+    a.slow = Future<void>.delayed(const Duration(seconds: 2));
     await t.tap(find.text('Mover a la papelera'));
     await t.pump();
     await t.tap(find.byTooltip('Cuenta'));
     await t.pumpAndSettle();
     await t.tap(find.text('Cerrar sesión'));
+    await t.pump();
+    expect(a.closed, isFalse);
+    await t.pump(const Duration(seconds: 3));
     await t.pumpAndSettle();
     expect(a.moved, ['INBOX/1 -> Trash']);
+    expect(a.closed, isTrue);
   });
   testWidgets('Al cerrar la ventana tampoco', (t) async {
     final a = await open(t);
