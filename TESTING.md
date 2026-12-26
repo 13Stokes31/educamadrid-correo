@@ -87,6 +87,8 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 
 - [x] **Borradores (emulador, 26-12-2026).** En la demo: seguir uno, que se guarde solo, volver atrás y descartar. Con el servidor falso: se guarda al salir con el botón de inicio, al volver sigue escrito y no se repite.
 - [x] **Avisos (emulador y pantalla virtual, servidor falso, 26-12-2026).** Android: pregunta la primera vez, avisa en segundo plano y cerrado, no repite, abre el mensaje, respeta el ajuste de la pantalla bloqueada y para si se rechaza la contraseña. Linux: no avisa con la ventana delante, avisa escondida y al pulsar abre el mensaje.
+- [x] **Avisos (emulador, cuenta real, 26-12-2026).** Con Buzón cerrado llega el aviso de un mensaje a uno mismo y al pulsarlo se abre. La consulta se adelantó a mano, sin esperar los 15 minutos.
+- [x] **Deslizar (emulador, servidor falso y cuenta real, 26-12-2026).** Papelera, archivar y Deshacer; a medias no mueve nada.
 - [x] **Motor nuevo (emulador, servidor falso, 26-12-2026).** Aparece el correo nuevo sin pedirlo, reabre sin red con lo último, relee un mensaje sin red, lo marcado sin red llega después al servidor, y al cerrar la sesión no queda ninguna copia.
 - [x] **Motor nuevo (emulador, cuenta del autor, 26-12-2026).** Entra, lee, reabre en modo avión con lo último, se pone al día al volver la red y no deja copia al cerrar la sesión.
 - [x] **Formato (emulador, demo, 26-12-2026; repetido con el arreglo de tablas).** El mensaje se ve igual que en Linux y su enlace, tras preguntar, se abre en el navegador.
