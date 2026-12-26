@@ -198,8 +198,10 @@ class Account {
   // Agenda de la web, y si al redactar se sugieren también los enviados recientes.
   List<Person> book = const [];
   bool suggestRecent = true;
-  // Última vez que se trajo de la web y último intento. Sin la primera no se repite sola.
+  // Última vez que se trajo de la web y último intento.
   DateTime? synced, syncTried;
+  // La web ha rechazado la contraseña: no se vuelve a pedir sola.
+  bool webRefused = false;
   // Guardada en este equipo: su agenda también se puede guardar.
   bool remembered = false;
   Future<List<Person>> webBook() => downloadBook(user, _password);

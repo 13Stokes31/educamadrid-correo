@@ -1,3 +1,4 @@
+import 'package:buzon/contacts.dart';
 import 'package:buzon/service.dart';
 
 // Cuenta sin motor ni red, para las pruebas de la interfaz. Como en la de verdad, se
@@ -26,6 +27,9 @@ class FakeAccount extends Account {
   Future<void> listen(void Function(News) told) async => tell = told;
   @override
   void rest(bool resting) => this.resting = resting;
+  // Se pide sola al entrar: aquí no puede llegar a la web de verdad.
+  @override
+  Future<List<Person>> webBook() async => book;
   @override
   Future<void> close() async => closed = true;
 }

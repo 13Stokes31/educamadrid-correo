@@ -275,6 +275,7 @@ class _Home extends State<Home> {
     if (a.demo || syncing.contains(a)) return;
     setState(() => syncing.add(a));
     a.syncTried = DateTime.now();
+    a.webRefused = false;
     try {
       final book = await a.webBook();
       // Se puede haber cerrado la sesión mientras tanto.
@@ -297,8 +298,7 @@ class _Home extends State<Home> {
       if (!mounted || !accounts.contains(a)) return;
       if (e == webDenied) {
         // Insistir solo podría bloquear la cuenta: hasta que se vuelva a pulsar.
-        a.synced = null;
-        store.delete(key: syncKey(a)).ignore();
+        a.webRefused = true;
       }
       if (!quiet || e == webDenied) {
         toast(context, about(a, 'Contactos · ${failure(e)}'));
@@ -308,12 +308,13 @@ class _Home extends State<Home> {
     }
   }
 
-  // Una vez al día y, si falla, no antes de una hora.
+  // Al iniciar sesión, porque todavía no hay ninguna, y después una vez al día. Si falla,
+  // no antes de una hora.
   void syncIfDue(Account a) {
     final now = DateTime.now();
     bool within(DateTime? t, Duration d) => t != null && now.difference(t) < d;
-    if (a.synced == null ||
-        a.denied ||
+    if (a.denied ||
+        a.webRefused ||
         within(a.synced, const Duration(days: 1)) ||
         within(a.syncTried, const Duration(hours: 1))) {
       return;
@@ -1605,9 +1606,11 @@ class _Home extends State<Home> {
             a.demo
                 ? 'Libreta de ejemplo. Los destinatarios recientes solo aparecen al redactar.'
                 : switch (a.synced) {
-                    null => 'Trae los contactos que tienes en la web del correo. Para cambiarlos, usa la web.',
+                    null when syncing.contains(a) || a.syncTried == null =>
+                      'Los contactos se traen solos de la web del correo.',
+                    null => 'No se han podido traer los contactos de la web del correo. Puedes probar con «Sincronizar con la web».',
                     final t =>
-                      'Al día ${when(t)}. Se repite cada día${a.remembered ? '' : ' mientras Buzón siga abierto'}. Para cambiarlos, usa la web.',
+                      'Al día ${when(t)}. Se actualizan solos ${a.remembered ? '' : 'al iniciar sesión y '}una vez al día. Para cambiarlos, usa la web.',
                   },
             style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
           ),

@@ -50,13 +50,12 @@ Future<void> _press(WidgetTester t) async {
 String _ago(Duration d) => DateTime.now().subtract(d).toIso8601String();
 
 void main() {
-  testWidgets('Al pulsar trae los contactos y los guarda con la cuenta', (
+  testWidgets('Al entrar trae los contactos y los guarda con la cuenta', (
     t,
   ) async {
     final a = _Fake()..remembered = true;
     await _open(t, a, width: 360);
-    expect(a.asked, 0);
-    await _press(t);
+    expect(a.asked, 1);
     expect(find.text('Eva Sanz'), findsOneWidget);
     expect(find.text('1 dirección'), findsOneWidget);
     expect(find.textContaining('Al día hoy a las'), findsOneWidget);
@@ -71,15 +70,20 @@ void main() {
   testWidgets('Sin recordar la cuenta, la agenda no se queda en el equipo', (
     t,
   ) async {
-    await _open(t, _Fake());
-    await _press(t);
-    expect(find.text('Eva Sanz'), findsOneWidget);
-    expect(await _store.read(key: _book), isNull);
-    expect(await _store.read(key: _sync), isNull);
+    // Por eso se trae otra vez en cada inicio de sesión, sin pulsar nada.
+    for (var i = 0; i < 2; i++) {
+      final a = _Fake();
+      await _open(t, a);
+      expect(a.asked, 1);
+      expect(find.text('Eva Sanz'), findsOneWidget);
+      expect(await _store.read(key: _book), isNull);
+      expect(await _store.read(key: _sync), isNull);
+      await t.pumpWidget(const SizedBox());
+    }
   });
-  testWidgets('Se repite sola una vez al día', (t) async {
+  testWidgets('En un equipo propio se repite sola una vez al día', (t) async {
     for (final (last, expected) in [
-      (null, 0),
+      (null, 1),
       (_ago(const Duration(hours: 2)), 0),
       (_ago(const Duration(hours: 25)), 1),
     ]) {
@@ -107,22 +111,32 @@ void main() {
     await t.pump(const Duration(minutes: 9));
     await t.pumpAndSettle();
     expect(a.asked, 1);
+    a.syncTried = DateTime.now().subtract(const Duration(minutes: 61));
+    await t.pump(const Duration(minutes: 3));
+    await t.pumpAndSettle();
+    expect(a.asked, 2);
   });
   testWidgets('Con la contraseña rechazada avisa y no vuelve a probar sola', (
     t,
   ) async {
-    FlutterSecureStorage.setMockInitialValues({
-      _sync: _ago(const Duration(days: 3)),
-    });
-    final a = _Fake()
-      ..remembered = true
-      ..error = webDenied;
+    final a = _Fake()..error = webDenied;
     await _open(t, a);
     expect(find.textContaining(webDenied), findsOneWidget);
-    expect(await _store.read(key: _sync), isNull);
-    expect(a.synced, isNull);
+    expect(find.textContaining('No se han podido traer'), findsOneWidget);
     // El correo sigue funcionando: su contraseña va por otro camino.
     expect(a.denied, isFalse);
+    a.syncTried = DateTime.now().subtract(const Duration(days: 2));
+    await t.pump(const Duration(minutes: 3));
+    await t.pumpAndSettle();
+    expect(a.asked, 1);
+    // Al pulsar se prueba otra vez y, si va bien, vuelve a repetirse sola.
+    a.error = null;
+    await _press(t);
+    expect(find.text('Eva Sanz'), findsOneWidget);
+    a.synced = a.syncTried = DateTime.now().subtract(const Duration(days: 2));
+    await t.pump(const Duration(minutes: 3));
+    await t.pumpAndSettle();
+    expect(a.asked, 3);
   });
   testWidgets('Al cerrar la sesión se borra la agenda traída', (t) async {
     final a = _Fake()..remembered = true;

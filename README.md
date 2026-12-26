@@ -14,10 +14,11 @@ En Linux x86-64, descomprime el paquete binario completo y abre la carpeta desde
 
 ## Contactos de solo lectura
 
-En **Contactos**, pulsa **Sincronizar con la web**. Buzón entra en [Correo web](https://correoweb.educa.madrid.org/) con tu usuario y contraseña, descarga la misma libreta que da **Contactos → Exportar** y cierra la sesión. Cada cuenta tiene la suya.
+Los contactos se traen solos al iniciar sesión. Buzón entra en [Correo web](https://correoweb.educa.madrid.org/) con tu usuario y contraseña, descarga la misma libreta que da **Contactos → Exportar** y cierra la sesión. Cada cuenta tiene la suya.
 
 - **Solo va de la web a Buzón.** No se crean, editan ni borran fichas: para cambiarlas, usa la web. Lo que borres allí desaparece aquí en la siguiente sincronización.
-- **Se repite sola una vez al día** desde la primera vez que la pides. Si falla, conserva la libreta anterior. Si la web rechaza la contraseña, avisa y no insiste hasta que vuelvas a pulsar.
+- **Se repite sola una vez al día** desde la última vez. En un equipo compartido no se guarda, así que se trae en cada inicio de sesión. Si falla, conserva la libreta anterior y lo intenta al cabo de una hora. Si la web rechaza la contraseña, avisa y no insiste.
+- Para no esperar, pulsa **Sincronizar con la web** en **Contactos**.
 - **La copia se guarda en el almacén seguro solo si la cuenta está recordada** en el equipo, y se borra al cerrar la sesión.
 - EducaMadrid no ofrece una forma oficial de leer la libreta desde otro programa. Si cambia la web, puede dejar de funcionar. Para ese caso sigue estando **Abrir un VCF**, con el archivo exportado a mano. La app no puede verificar el origen de ese archivo.
 
