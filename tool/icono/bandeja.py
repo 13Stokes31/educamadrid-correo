@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Dibuja los iconos del panel: un sobre macizo de un solo color y, arriba a la derecha, un
-hueco redondo con los mensajes sin leer, de 1 a 99 y «99+». Al ser un hueco se ve el color
-del panel, sea claro u oscuro. Plasma pinta el resto con el color de su texto.
+"""Dibuja los iconos del panel: un sobre macizo de un solo color y, arriba a la derecha, una
+circunferencia con los mensajes sin leer, de 1 a 99 y «99+». Por dentro es un hueco, así que
+se ve el color del panel, sea claro u oscuro. Plasma pinta el resto con el de su texto.
 
 Van hechos de antemano porque los paneles piden un archivo, no un dibujo. Necesita fontTools
 y skia-pathops (paquetes python-fonttools y python-skia-pathops)."""
@@ -23,17 +23,22 @@ SOBRE = [
     [(7.7, 11.8), (11, 14.4), (14.3, 11.8), (21, 18.4), (21, 19), (1, 19), (1, 18.4)],
     [(21, 6.4), (21, 16.5), (15.4, 10.9)],
 ]
-# Según cuántas cifras: centro y radio del hueco, altura y anchura del número.
-MEDIDAS = {1: (17, 5.4, 6.2, 9.2, 1), 2: (16, 5.4, 7.2, 8.4, 0.86), 3: (15.2, 5.4, 7.8, 7.2, 0.74)}
+# La circunferencia: centro, radio por fuera y grosor. Lo de dentro es hueco.
+X, Y, RADIO, GROSOR = 15.3, 6.7, 6.7, 1.1
+# Altura y anchura del número, según cuántas cifras tenga.
+MEDIDAS = {1: (8, 1), 2: (6.3, 0.84), 3: (5.1, 0.72)}
 
 letra = TTFont(RAIZ / "assets/letra/SchibstedGrotesk.ttf")
 letra = instantiateVariableFont(letra, {"wght": 800})
 dibujos, nombres = letra.getGlyphSet(), letra.getBestCmap()
 
 
-def sobre():
+# Con número, algo más pequeño y hacia abajo a la izquierda, para que el círculo asome.
+def sobre(con_numero):
     camino = pathops.Path()
     pluma = camino.getPen()
+    if con_numero:
+        pluma = TransformPen(pluma, (0.93, 0, 0, 0.93, -0.53, 2.58))
     for trozo in SOBRE:
         pluma.moveTo(trozo[0])
         for punto in trozo[1:]:
@@ -67,8 +72,6 @@ def numero(pluma, texto, x, y, alto, ancho):
     for nombre, desde in letras:
         dibujos[nombre].draw(TransformPen(caja, (1, 0, 0, 1, desde, 0)))
     medio = (caja.bounds[0] + caja.bounds[2]) / 2
-    # Sin salirse por la derecha.
-    x = min(x, 22 - (caja.bounds[2] - medio) * escala * ancho)
     for nombre, desde in letras:
         dibujos[nombre].draw(
             TransformPen(
@@ -80,11 +83,11 @@ def numero(pluma, texto, x, y, alto, ancho):
 
 def guarda(nombre, texto):
     pluma = SVGPathPen(dibujos, ntos=lambda n: f"{n:.2f}".rstrip("0").rstrip("."))
-    dibujo = sobre()
+    dibujo = sobre(bool(texto))
     if texto:
-        x, y, r, alto, ancho = MEDIDAS[len(texto)]
-        dibujo = pathops.op(dibujo, circulo(x, y, r), pathops.PathOp.DIFFERENCE)
-        numero(pluma, texto, x, y, alto, ancho)
+        dibujo = pathops.op(dibujo, circulo(X, Y, RADIO), pathops.PathOp.UNION)
+        dibujo = pathops.op(dibujo, circulo(X, Y, RADIO - GROSOR), pathops.PathOp.DIFFERENCE)
+        numero(pluma, texto, X, Y, *MEDIDAS[len(texto)])
     dibujo.draw(pluma)
     (SALIDA / f"{nombre}.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">\n'
