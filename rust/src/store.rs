@@ -1,7 +1,9 @@
 // Copia local de una cuenta: carpetas, cabeceras, mensajes leídos y estados. En un equipo
 // privado va a un archivo cifrado; en uno compartido vive en la memoria y no deja rastro.
 // Solo es una copia: si no se puede abrir, se empieza otra y se vuelve a descargar.
-use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
+use rusqlite::{
+    params, Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior,
+};
 use std::{
     collections::HashMap,
     fs, io,
@@ -164,6 +166,13 @@ impl Store {
         Ok(())
     }
 
+    // Reserva la escritura desde el principio. Si no, dos ventanas de Buzón abiertas a la
+    // vez podrían leer lo mismo y chocar al escribir.
+    fn write(&mut self) -> Result<Transaction<'_>> {
+        self.db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+    }
+
     // Cierra la copia y la borra entera.
     pub fn erase(self) {
         drop(self.db);
@@ -192,7 +201,7 @@ impl Store {
         if self.folders()?.iter().map(row).eq(all.iter().map(row)) {
             return Ok(false);
         }
-        let t = self.db.transaction()?;
+        let t = self.write()?;
         t.execute("UPDATE folders SET position = -1", [])?;
         for (i, f) in all.iter().enumerate() {
             let kind = KINDS.iter().position(|k| *k == f.kind).map(|k| k as u8);
@@ -240,7 +249,7 @@ impl Store {
     // hay allí: UID y si está leído.
     pub fn update(&mut self, folder: &str, validity: u32, rows: &[(u32, bool)]) -> Result<Update> {
         let same = self.validity(folder)? == Some(validity);
-        let t = self.db.transaction()?;
+        let t = self.write()?;
         let mut changed = !same;
         if !same {
             t.execute(
@@ -294,7 +303,7 @@ impl Store {
     }
 
     pub fn add(&mut self, folder: &str, rows: &[(u32, bool, &[u8])]) -> Result<()> {
-        let t = self.db.transaction()?;
+        let t = self.write()?;
         for (uid, seen, header) in rows {
             t.execute(
                 "INSERT OR IGNORE INTO messages(folder, uid, seen, header) VALUES(?1, ?2, ?3, ?4)",
@@ -326,7 +335,7 @@ impl Store {
     }
 
     fn keep_within(&mut self, folder: &str, uid: u32, body: &[u8], room: i64) -> Result<()> {
-        let t = self.db.transaction()?;
+        let t = self.write()?;
         t.execute(
             "UPDATE messages SET body = ?3,
              opened = (SELECT coalesce(max(opened), 0) + 1 FROM messages)
@@ -353,7 +362,7 @@ impl Store {
 
     // `told`: el servidor ya lo sabe.
     pub fn mark(&mut self, folder: &str, uid: u32, seen: bool, told: bool) -> Result<()> {
-        let t = self.db.transaction()?;
+        let t = self.write()?;
         let found = t.execute(
             "UPDATE messages SET seen = ?3 WHERE folder = ?1 AND uid = ?2",
             params![folder, uid, seen],
@@ -465,6 +474,25 @@ mod tests {
         fill(&mut Store::on_disk(&place, KEY).unwrap());
         let store = Store::on_disk(&place, OTHER).unwrap();
         assert!(store.listing("INBOX").unwrap().items.is_empty());
+    }
+    #[test]
+    fn dos_ventanas_pueden_usar_la_misma_copia_a_la_vez() {
+        let place = place("dos-ventanas");
+        fill(&mut Store::on_disk(&place, KEY).unwrap());
+        let ready = std::sync::Barrier::new(2);
+        let work = |odd: u32| {
+            let mut store = Store::on_disk(&place, KEY).unwrap();
+            ready.wait();
+            for i in 0..500 {
+                let rows = [(1, i % 2 == odd), (2, i % 2 != odd)];
+                store.update("INBOX", 7, &rows).unwrap();
+                store.mark("INBOX", 1, i % 2 == odd, true).unwrap();
+            }
+        };
+        std::thread::scope(|s| {
+            s.spawn(|| work(0));
+            s.spawn(|| work(1));
+        });
     }
     #[test]
     fn una_clave_mal_escrita_no_llega_a_la_base() {
