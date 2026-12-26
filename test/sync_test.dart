@@ -15,7 +15,7 @@ const _book = 'buzon.web.v2.ana', _sync = 'buzon.sync.v1.ana';
 
 // Cuenta real sin red.
 class _Fake extends FakeAccount {
-  _Fake() : super('ana', 'ficticia');
+  _Fake([String user = 'ana']) : super(user, 'ficticia');
   Object? error;
   int asked = 0;
   List<Person> web = const [Person('Eva Sanz', 'eva@example.org', 'Libreta')];
@@ -148,5 +148,84 @@ void main() {
     await t.pumpAndSettle();
     expect(await _store.read(key: _book), isNull);
     expect(await _store.read(key: _sync), isNull);
+  });
+
+  group('Con dos cuentas', () {
+    // `at`: cuándo se trajo la de cada una.
+    Future<(_Fake, _Fake)> two(
+      WidgetTester t, {
+      void Function(_Fake a, _Fake b)? before,
+    }) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1250, 810);
+      addTearDown(t.view.reset);
+      final a = _Fake()..remembered = true,
+          b = _Fake('luis')..remembered = true;
+      before?.call(a, b);
+      await t.pumpWidget(MaterialApp(home: Home([a, b])));
+      await t.pumpAndSettle();
+      return (a, b);
+    }
+
+    List<String> names(Account a) => [for (final p in a.book) p.name];
+
+    testWidgets('Se traen de una sola y sirven para las dos', (t) async {
+      final (a, b) = await two(t);
+      expect(a.asked + b.asked, 1);
+      expect(names(a), ['Eva Sanz']);
+      expect(names(b), ['Eva Sanz']);
+      expect(
+        await _store.read(key: 'buzon.web.v2.luis'),
+        contains('eva@example.org'),
+      );
+      expect(await _store.read(key: 'buzon.sync.v1.luis'), isNotNull);
+    });
+    testWidgets('Si la primera falla se prueba con la siguiente', (t) async {
+      for (final error in [webDown, webDenied]) {
+        FlutterSecureStorage.setMockInitialValues({});
+        final (a, b) = await two(t, before: (a, _) => a.error = error);
+        expect((a.asked, b.asked), (1, 1));
+        expect(names(a), ['Eva Sanz']);
+        expect(names(b), ['Eva Sanz']);
+        // Que se rechace una contraseña hay que saberlo siempre.
+        expect(
+          find.textContaining(webDenied),
+          error == webDenied ? findsOneWidget : findsNothing,
+        );
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+    testWidgets('Una libreta vacía no se copia a las demás', (t) async {
+      final (a, b) = await two(t, before: (a, _) => a.web = const []);
+      expect((a.asked, b.asked), (1, 1));
+      expect(names(a), ['Eva Sanz']);
+      expect(names(b), ['Eva Sanz']);
+    });
+    testWidgets('La que se añade después usa la que ya está al día', (t) async {
+      FlutterSecureStorage.setMockInitialValues({
+        _sync: _ago(const Duration(hours: 2)),
+        _book: jsonEncode([
+          {'name': 'Marta', 'email': 'marta@example.org'},
+        ]),
+      });
+      final (a, b) = await two(t);
+      expect((a.asked, b.asked), (0, 0));
+      expect(names(b), ['Marta']);
+    });
+    testWidgets('Al pulsar en una, si falla se prueba con la otra', (t) async {
+      final (a, b) = await two(t);
+      await t.tap(find.text('Contactos').last);
+      await t.pumpAndSettle();
+      final shown = find.text('luis').evaluate().isEmpty ? a : b;
+      a.asked = b.asked = 0;
+      a.error = b.error = webDown;
+      await _press(t);
+      expect((a.asked, b.asked), (1, 1));
+      expect(find.textContaining(webDown), findsOneWidget);
+      (shown == a ? b : a).error = null;
+      await t.pump(const Duration(seconds: 5));
+      await _press(t);
+      expect(find.textContaining('Contactos al día: 1'), findsOneWidget);
+    });
   });
 }

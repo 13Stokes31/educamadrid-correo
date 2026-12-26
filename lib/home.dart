@@ -56,7 +56,8 @@ class _Home extends State<Home> {
   final search = TextEditingController();
   bool importing = false;
   // Cuentas cuya agenda se está trayendo de la web.
-  final syncing = <Account>{};
+  // Se están trayendo los contactos de la web.
+  bool syncing = false;
   // Carpetas que se están actualizando, y si se enseña el progreso.
   final loading = <(Account, String), bool>{};
   // Último error de cada carpeta.
@@ -453,7 +454,7 @@ class _Home extends State<Home> {
           );
         }
       });
-      syncIfDue(a);
+      syncBooks();
     } catch (_) {
       if (mounted) {
         toast(
@@ -464,56 +465,89 @@ class _Home extends State<Home> {
     }
   }
 
-  // Trae la agenda de la web. Nunca escribe en ella.
-  Future<void> syncBook(Account a, {bool quiet = false}) async {
-    if (a.demo || syncing.contains(a)) return;
-    setState(() => syncing.add(a));
-    a.syncTried = DateTime.now();
-    a.webRefused = false;
-    try {
-      final book = await a.webBook();
-      // Se puede haber cerrado la sesión mientras tanto.
-      if (!mounted || !accounts.contains(a)) return;
-      setState(() {
-        a.book = book;
-        a.synced = DateTime.now();
-      });
-      if (a.remembered) {
-        await remember(a, bookKey(a), jsonEncode(book));
-        await remember(a, syncKey(a), a.synced!.toIso8601String());
+  // Trae la agenda de la web. Nunca escribe en ella. En el centro todas las cuentas tienen
+  // la misma, así que vale la primera que responda. Se hace sola al iniciar sesión, porque
+  // todavía no hay ninguna, y después una vez al día; si falla, no antes de una hora.
+  // `asked`: se ha pedido desde los contactos de esa cuenta.
+  Future<void> syncBooks({Account? asked}) async {
+    await Future.wait([for (final a in accounts) a.loaded]);
+    if (!mounted || syncing) return;
+    final now = DateTime.now();
+    bool within(DateTime? t, Duration d) => t != null && now.difference(t) < d;
+    bool fresh(Account a) => within(a.synced, const Duration(days: 1));
+    final real = [
+      for (final a in accounts)
+        if (!a.demo) a,
+    ];
+    if (asked == null) {
+      final due = real.where((a) => !fresh(a)).toList();
+      final good = real.where((a) => fresh(a) && a.book.isNotEmpty).firstOrNull;
+      if (due.isEmpty) return;
+      if (good != null) return share(good.book, good.synced!, due);
+    }
+    // Con la contraseña rechazada, insistir solo podría bloquear la cuenta: hasta que se
+    // vuelva a pulsar.
+    final order = [
+      ?asked,
+      for (final a in real)
+        if (a != asked &&
+            !a.denied &&
+            !a.webRefused &&
+            (asked != null || !fresh(a)) &&
+            !within(a.syncTried, const Duration(hours: 1)))
+          a,
+    ];
+    if (order.isEmpty) return;
+    setState(() => syncing = true);
+    int? got;
+    String? wrong;
+    var refused = false;
+    for (final a in order) {
+      if (!accounts.contains(a)) continue;
+      a.syncTried = DateTime.now();
+      a.webRefused = false;
+      try {
+        final book = await a.webBook();
+        if (!mounted) return;
+        got = book.length;
+        // Vacía solo vale para ella: las demás pueden tener la suya.
+        await share(book, DateTime.now(), book.isEmpty ? [a] : real);
+        if (book.isNotEmpty) break;
+      } catch (e) {
+        if (!mounted) return;
+        a.webRefused = e == webDenied;
+        final why = about(a, 'Contactos · ${failure(e)}');
+        wrong ??= why;
+        // Aunque otra cuenta los traiga, hay que saberlo.
+        if (e == webDenied && accounts.contains(a)) {
+          refused = true;
+          toast(context, why);
+        }
       }
-      if (mounted && !quiet) {
-        toast(
-          context,
-          about(a, 'Contactos al día: ${directions(book.length)}.'),
-        );
-      }
-    } catch (e) {
-      if (!mounted || !accounts.contains(a)) return;
-      if (e == webDenied) {
-        // Insistir solo podría bloquear la cuenta: hasta que se vuelva a pulsar.
-        a.webRefused = true;
-      }
-      if (!quiet || e == webDenied) {
-        toast(context, about(a, 'Contactos · ${failure(e)}'));
-      }
-    } finally {
-      if (mounted) setState(() => syncing.remove(a));
+    }
+    if (!mounted) return;
+    setState(() => syncing = false);
+    if (asked == null || refused) return;
+    if (got == null) {
+      toast(context, wrong!);
+    } else {
+      toast(context, 'Contactos al día: ${directions(got)}.');
     }
   }
 
-  // Al iniciar sesión, porque todavía no hay ninguna, y después una vez al día. Si falla,
-  // no antes de una hora.
-  void syncIfDue(Account a) {
-    final now = DateTime.now();
-    bool within(DateTime? t, Duration d) => t != null && now.difference(t) < d;
-    if (a.denied ||
-        a.webRefused ||
-        within(a.synced, const Duration(days: 1)) ||
-        within(a.syncTried, const Duration(hours: 1))) {
-      return;
+  Future<void> share(List<Person> book, DateTime at, List<Account> to) async {
+    // Se puede haber cerrado alguna sesión mientras tanto.
+    final open = to.where(accounts.contains).toList();
+    setState(() {
+      for (final a in open) {
+        a.book = book;
+        a.synced = at;
+      }
+    });
+    for (final a in open) {
+      await remember(a, bookKey(a), jsonEncode(book));
+      await remember(a, syncKey(a), at.toIso8601String());
     }
-    syncBook(a, quiet: true);
   }
 
   // Guarda un ajuste de una cuenta, si este equipo la mantiene.
@@ -670,7 +704,7 @@ class _Home extends State<Home> {
         state == AppLifecycleState.paused) {
       return;
     }
-    accounts.forEach(syncIfDue);
+    syncBooks();
     for (final (a, f) in boxes) {
       if (a.denied) continue;
       load(a, f, quiet: true).then((_) {
@@ -1868,12 +1902,10 @@ class _Home extends State<Home> {
               Text(directions(rows.length)),
               if (!a.demo) ...[
                 OutlinedButton.icon(
-                  onPressed: syncing.contains(a) ? null : () => syncBook(a),
+                  onPressed: syncing ? null : () => syncBooks(asked: a),
                   icon: const Icon(Icons.sync),
                   label: Text(
-                    syncing.contains(a)
-                        ? 'Sincronizando…'
-                        : 'Sincronizar con la web',
+                    syncing ? 'Sincronizando…' : 'Sincronizar con la web',
                   ),
                 ),
                 TextButton(
@@ -1890,7 +1922,7 @@ class _Home extends State<Home> {
             a.demo
                 ? 'Libreta de ejemplo. Los destinatarios recientes solo aparecen al redactar.'
                 : switch (a.synced) {
-                    null when syncing.contains(a) || a.syncTried == null =>
+                    null when syncing || a.syncTried == null =>
                       'Los contactos se traen solos de la web del correo.',
                     null => 'No se han podido traer los contactos de la web del correo. Puedes probar con «Sincronizar con la web».',
                     final t =>

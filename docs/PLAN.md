@@ -73,7 +73,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Varias cuentas de EducaMadrid a la vez, con todas las entradas juntas.
 - [x] Recordar las cuentas y sus contraseñas en el almacén seguro del sistema, solo si se marca al entrar.
 - [x] Ver los contactos sin tener que exportar el VCF a mano.
-- [ ] Con varias cuentas, traer los contactos una sola vez (idea del autor, 26-12-2026). Las libretas de casi todas sus cuentas son iguales, porque Ágora las repone cada día y las sincroniza si hay cambios. Basta con que se traigan bien desde una cuenta y sirvan para todas; si falla, se prueba con la siguiente. Hoy cada cuenta trae la suya. No hace falta unir libretas: Ágora borra y repone la libreta entera en cada cambio, así que ninguna cuenta tiene contactos propios.
+- [x] Con varias cuentas, traer los contactos una sola vez (idea del autor, 26-12-2026). Las libretas de casi todas sus cuentas son iguales, porque Ágora las repone cada día y las sincroniza si hay cambios. Basta con que se traigan bien desde una cuenta y sirvan para todas; si falla, se prueba con la siguiente. Una libreta vacía no se copia a las demás. No hace falta unir libretas: Ágora borra y repone la libreta entera en cada cambio, así que ninguna cuenta tiene contactos propios.
 
 ## Fase 5. Diseño definitivo
 

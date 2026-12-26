@@ -14,7 +14,7 @@ En Linux x86-64, descomprime el paquete binario completo y abre la carpeta desde
 
 ## Contactos de solo lectura
 
-Los contactos se traen solos al iniciar sesión. Buzón entra en [Correo web](https://correoweb.educa.madrid.org/) con tu usuario y contraseña, descarga la misma libreta que da **Contactos → Exportar** y cierra la sesión. Cada cuenta tiene la suya.
+Los contactos se traen solos al iniciar sesión. Buzón entra en [Correo web](https://correoweb.educa.madrid.org/) con tu usuario y contraseña, descarga la misma libreta que da **Contactos → Exportar** y cierra la sesión. Con varias cuentas los trae de una sola y sirven para todas, porque en el centro la libreta es la misma; si esa falla, prueba con la siguiente.
 
 - **Solo va de la web a Buzón.** No se crean, editan ni borran fichas: para cambiarlas, usa la web. Lo que borres allí desaparece aquí en la siguiente sincronización.
 - **Se repite sola una vez al día** desde la última vez. En un equipo compartido no se guarda, así que se trae en cada inicio de sesión. Si falla, conserva la libreta anterior y lo intenta al cabo de una hora. Si la web rechaza la contraseña, avisa y no insiste.
@@ -32,7 +32,7 @@ Pulsa tu sello, arriba a la derecha, y elige **Añadir cuenta**. Todas tienen qu
 
 - **Todas las entradas** junta los mensajes de todas las cuentas por fecha, y cada uno lleva el nombre de la suya. Debajo están las carpetas de cada cuenta, que se pliegan. En estrecho, **Entrada** y **Enviados** las juntan y **Carpetas** las separa.
 - Se responde desde la cuenta que recibió el mensaje. Al redactar, la cuenta se elige en **De**, y las sugerencias son solo de esa cuenta.
-- Cada cuenta tiene su propia agenda en **Contactos**. No se mezclan.
+- La agenda de **Contactos** se trae de una cuenta y sirve para todas. Las sugerencias de Enviados recientes son de cada una.
 - El menú del sello enseña las cuentas abiertas. Al pulsar una se cambia su nombre corto, su autocompletado o se cierra su sesión.
 - Si una cuenta falla, las demás siguen y el aviso dice cuál es.
 - No se pueden mover mensajes de una cuenta a otra.
@@ -129,7 +129,7 @@ Los adjuntos se pueden guardar y, en Linux y Android, abrir con el programa del 
 
 El envío real requiere confirmación y va en texto plano. Admite varios destinatarios, CC y CCO: la copia oculta no aparece en el mensaje que reciben los demás, solo en tu copia de Enviados. Si el servidor rechaza una dirección, no se envía a nadie. Se pueden adjuntar archivos, hasta 10 MB en total: EducaMadrid admite 15 MB por mensaje, y al enviarlos los adjuntos ocupan un tercio más. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación, y «Responder a todos» añade a los demás de Para y CC, sin tu propia dirección. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
 
-El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No hay notificaciones, reenvío ni edición de contactos web en esta versión.
+El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No hay reenvío ni edición de contactos web en esta versión.
 
 [Clientes de correo](https://ayuda.educa.madrid.org/books/correo/page/clientes-de-correo) · [Exportación de contactos](https://ayuda.educa.madrid.org/books/correo/page/grupos-de-contactos)
 
