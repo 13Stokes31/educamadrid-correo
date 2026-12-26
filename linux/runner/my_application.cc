@@ -90,7 +90,9 @@ static void notices_cb(FlMethodChannel*, FlMethodCall* call, gpointer data) {
         fl_value_get_string(fl_value_lookup_string(args, "title")));
     g_notification_set_body(
         notice, fl_value_get_string(fl_value_lookup_string(args, "body")));
-    g_autoptr(GIcon) icon = g_themed_icon_new("mail-unread");
+    g_autofree gchar* drawing = icon_file(128);
+    g_autoptr(GFile) file = g_file_new_for_path(drawing);
+    g_autoptr(GIcon) icon = g_file_icon_new(file);
     g_notification_set_icon(notice, icon);
     g_notification_set_category(notice, "email.arrived");
     g_notification_set_default_action_and_target(notice, "app.abrir", "s", id);

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Buzón
+GenericName=Correo
+Comment=Correo de EducaMadrid
+Exec=buzon
+Icon=org.proyectocorreo.buzon
+Terminal=false
+Categories=Network;Email;
+Keywords=correo;email;EducaMadrid;
+StartupWMClass=org.proyectocorreo.buzon

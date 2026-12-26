@@ -58,6 +58,14 @@ Schibsted Grotesk, incluida en la aplicación para que no se descargue de intern
 - Zonas táctiles de 44 px como mínimo.
 - Sin sombras, salvo el botón flotante del móvil.
 
+## Icono
+
+Un sobre azul oscuro sobre un cuadrado blanco de esquinas redondeadas, el mismo en Android, Linux y Windows (pedido por el autor el 26-12-2026).
+
+- **Azul `#084981`:** el tono del logotipo de EducaMadrid (`#0D77D1`), más oscuro. El dibujo es propio: Buzón es independiente y no usa su logotipo.
+- **Originales:** `tool/icono/buzon.svg` y `buzon-pequeno.svg`, con menos margen para tamaños de menos de 40 píxeles. `tool/icono/generar.sh` crea los demás archivos.
+- **Android:** la forma del fondo la pone cada móvil. En la barra de estado, el sobre va de un solo color, como pide el sistema.
+
 ## Pantallas
 
 **Ordenador.** Buscador arriba, carpetas a la izquierda, lista en el centro y lectura a la derecha. Respuesta rápida bajo el mensaje.

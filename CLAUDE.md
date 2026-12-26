@@ -55,6 +55,7 @@ flutter test
 - `lib/idle.dart`: tiempo sin usar la aplicación, para cerrar la sesión en equipos compartidos. `lib/tray.dart`: seguir en segundo plano al cerrar la ventana; en Linux lo hacen `linux/runner/my_application.cc` y `linux/runner/tray.cc`.
 - `lib/notices.dart`: avisos de correo nuevo. En Linux los enseña `my_application.cc`; en Android, `Notices.kt`, y `MailJob.kt` mira el correo con Buzón cerrado llamando a `checkMail`.
 - `lib/theme.dart`: colores, letra y formas del diseño. Es el único sitio donde se escriben colores.
+- `tool/icono/`: originales del icono y `generar.sh`, que crea los de cada sistema. No edites los PNG ni el `.ico` a mano. `linux/share/`: icono y acceso del menú, que van dentro de la aplicación.
 - `lib/stamp.dart`: sello, franja y nombre de la aplicación.
 - `lib/message.dart`: texto de un mensaje, con su formato, enlaces e imágenes. Ninguna imagen de internet se pide sin permiso. `lib/mail_layout.dart`: columnas, medidas y letra como en un navegador.
 - `lib/compose.dart` guarda los borradores en el servidor; los borra del todo solo al enviarlos o al sustituirlos por otra versión.

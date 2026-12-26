@@ -83,6 +83,8 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Deslizar en el móvil.** Hacia la derecha archiva y hacia la izquierda manda a la papelera; **Deshacer** lo devuelve. Comprueba que no salta sin querer al subir y bajar por la lista.
 - [ ] **Eliminar.** En la papelera, abre un mensaje que no quieras y pulsa **Eliminar**: pregunta antes y desaparece también de la web. **Vaciar** hace lo mismo con todos.
 - [x] **Fase 4 (26-12-2026, Linux, cuenta del autor, sin pasar por la pantalla).** La lista entera de las ocho carpetas llega en 9 segundos; el contenido baja de fondo sin marcar nada como leído; buscar en las ocho tarda entre 7 y 10 segundos; un envío se deshace y otros dos salen, se encuentran, y van juntos a Archivo y a la papelera.
+- [x] **Icono (26-12-2026, Linux, panel y servidor falsos).** El de segundo plano llega en cuatro tamaños y el aviso lleva el suyo.
+- [ ] **Icono.** Cierra la ventana en un equipo tuyo: junto al reloj queda el sobre azul en su cuadrado blanco. El aviso de un correo nuevo lleva el mismo.
 - [x] **Fase 4 (26-12-2026, pantalla virtual, servidor falso con 330 mensajes).** Iconos al pasar el ratón, Ctrl+clic, arrastrar, mensajes anteriores al bajar, búsqueda y ayuda de los atajos.
 - [ ] **Deshacer un envío.** Escríbete, pulsa **Enviar** y **Deshacer** antes de 10 segundos: vuelve lo escrito y no llega nada. Repítelo sin deshacer: llega una vez.
 - [ ] **Sin red.** Quita la red, escríbete y espera: avisa y encima de la lista sale «Un mensaje sin enviar». Al volver la red sale solo.

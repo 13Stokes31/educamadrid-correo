@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La forma, cuadrada o redonda, la pone cada móvil. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/white" />
+    <foreground android:drawable="@drawable/ic_sobre" />
+    <!-- Para los iconos de un solo color de Android 13. -->
+    <monochrome android:drawable="@drawable/ic_sobre" />
+</adaptive-icon>
