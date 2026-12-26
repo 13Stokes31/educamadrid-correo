@@ -30,7 +30,8 @@ Papel de correo aéreo: fondos fríos, tinta azul marino, azul y rojo como acent
 | Texto sobre la acción | `#FFFFFF` | `#0B2164` |
 | Selección | `#D3E0FF` | `#2C4180` |
 | Texto sobre la selección | `#12286E` | `#DCE6FF` |
-| Aviso | `#B02C25` | `#FF9A90` |
+| Aviso y papelera | `#B02C25` | `#FF9A90` |
+| Archivar, al deslizar | `#1F7A45` | `#86D6A4` |
 | Franja, rojo | `#C2362E` | `#E0564C` |
 | Franja, azul | `#2149C1` | `#5F86F5` |
 | Franja, blanco | `#FFFFFF` | `#E8EEF8` |

@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
+import 'package:buzon/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
@@ -315,6 +317,63 @@ void main() {
         expect(inside(a, FolderKind.inbox), isNot(contains(subject)));
       });
     }
+    testWidgets('Al deslizar no queda hueco entre la ficha y su color', (
+      t,
+    ) async {
+      size(t, 390);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: airmail(Brightness.light),
+          home: Home([Account.sample()..fill()]),
+        ),
+      );
+      final row = t.getRect(find.byType(Dismissible).first);
+      final c = Theme.of(t.element(find.byType(Dismissible).first)).colorScheme;
+      final green = HSVColor.fromColor(c.tertiary).hue;
+      expect(green, inInclusiveRange(90, 170));
+      for (final (way, color) in [(-1, c.error), (1, c.tertiary)]) {
+        final finger = await t.startGesture(row.center);
+        // Lo primero solo cuenta para saber que se está deslizando.
+        await finger.moveBy(Offset(way * 30, 0));
+        await finger.moveBy(Offset(way * 80, 0));
+        await t.pump();
+        final layer = t.binding.renderViews.first.debugLayer! as OffsetLayer;
+        final data = (await t.runAsync(() async {
+          final image = await layer.toImage(Offset.zero & t.view.physicalSize);
+          return image.toByteData();
+        }))!;
+        Color at(double x, double y) {
+          final i =
+              (y.floor() * t.view.physicalSize.width.floor() + x.floor()) * 4;
+          return Color.fromARGB(
+            255,
+            data.getUint8(i),
+            data.getUint8(i + 1),
+            data.getUint8(i + 2),
+          );
+        }
+
+        // A cada lado de la junta, arriba y abajo: la ficha y, pegado, su color.
+        final edge = t.getRect(
+          find.descendant(
+            of: find.byType(Dismissible).first,
+            matching: find.byType(ListTile),
+          ),
+        );
+        final x = way < 0 ? edge.right : edge.left;
+        for (final y in [edge.top + 1, edge.bottom - 2]) {
+          expect(
+            at(x + way * 2, y),
+            c.surfaceContainerLowest,
+            reason: '$way $y',
+          );
+          expect(at(x - way * 3, y), color, reason: '$way $y');
+        }
+        await finger.moveBy(Offset(way * -110, 0));
+        await finger.up();
+        await t.pumpAndSettle();
+      }
+    });
     testWidgets('Un poco no basta, y en la papelera ya no se borra', (t) async {
       final a = await demo(t);
       await swipe(t, subject, 90);

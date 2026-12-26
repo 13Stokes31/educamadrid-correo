@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 //   surface                  panel
 //   surfaceContainerLowest   ficha
 //   secondaryContainer       selección
-//   error                    aviso
+//   error                    aviso y papelera
+//   tertiary                 archivar
 const _light = ColorScheme(
   brightness: Brightness.light,
   primary: Color(0xff2149c1),
@@ -16,6 +17,10 @@ const _light = ColorScheme(
   onSecondary: Color(0xffffffff),
   secondaryContainer: Color(0xffd3e0ff),
   onSecondaryContainer: Color(0xff12286e),
+  tertiary: Color(0xff1f7a45),
+  onTertiary: Color(0xffffffff),
+  tertiaryContainer: Color(0xffd3e0ff),
+  onTertiaryContainer: Color(0xff12286e),
   error: Color(0xffb02c25),
   onError: Color(0xffffffff),
   surface: Color(0xfff4f7fc),
@@ -41,6 +46,10 @@ const _dark = ColorScheme(
   onSecondary: Color(0xff0b2164),
   secondaryContainer: Color(0xff2c4180),
   onSecondaryContainer: Color(0xffdce6ff),
+  tertiary: Color(0xff86d6a4),
+  onTertiary: Color(0xff0c1322),
+  tertiaryContainer: Color(0xff2c4180),
+  onTertiaryContainer: Color(0xffdce6ff),
   error: Color(0xffff9a90),
   onError: Color(0xff0c1322),
   surface: Color(0xff141d30),

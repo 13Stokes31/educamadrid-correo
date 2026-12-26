@@ -1623,62 +1623,67 @@ class _Home extends State<Home> {
     );
     return Padding(
       padding: EdgeInsets.only(bottom: bottom ? 0 : 3),
-      child: swipe(
-        mail,
-        shape,
-        Material(
-          color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
-          borderRadius: shape,
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            selected: picked,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            horizontalTitleGap: 12,
-            minVerticalPadding: 9,
-            leading: Stamp(n.sender),
-            title: Row(
-              children: [
-                if (!n.seen)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Icon(
-                      Icons.circle,
-                      color: c.primary,
-                      size: 8,
-                      semanticLabel: 'Sin leer',
+      // Las esquinas se redondean por fuera: al deslizar, la ficha y el color de debajo se
+      // tocan sin dejar hueco.
+      child: ClipRRect(
+        borderRadius: shape,
+        child: swipe(
+          mail,
+          Material(
+            color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
+            child: ListTile(
+              selected: picked,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              horizontalTitleGap: 12,
+              minVerticalPadding: 9,
+              leading: Stamp(n.sender),
+              title: Row(
+                children: [
+                  if (!n.seen)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Icon(
+                        Icons.circle,
+                        color: c.primary,
+                        size: 8,
+                        semanticLabel: 'Sin leer',
+                      ),
+                    ),
+                  Expanded(
+                    child: Text(
+                      n.sender,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: n.seen ? FontWeight.w600 : FontWeight.w800,
+                      ),
                     ),
                   ),
-                Expanded(
-                  child: Text(
-                    n.sender,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: n.seen ? FontWeight.w600 : FontWeight.w800,
+                  if (!n.outgoing && n.people.any(a.isExternal))
+                    const ExternalTag(),
+                  const SizedBox(width: 6),
+                  Text(
+                    n.shortDate,
+                    style: TextStyle(fontSize: 13, color: soft),
+                  ),
+                ],
+              ),
+              subtitle: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      n.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, color: soft),
                     ),
                   ),
-                ),
-                if (!n.outgoing && n.people.any(a.isExternal))
-                  const ExternalTag(),
-                const SizedBox(width: 6),
-                Text(n.shortDate, style: TextStyle(fontSize: 13, color: soft)),
-              ],
+                  if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
+                ],
+              ),
+              onTap: () => pick(mail, wide: wide),
             ),
-            subtitle: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    n.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: soft),
-                  ),
-                ),
-                if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
-              ],
-            ),
-            onTap: () => pick(mail, wide: wide),
           ),
         ),
       ),
@@ -1687,7 +1692,7 @@ class _Home extends State<Home> {
 
   // En Android, deslizar un mensaje a la derecha lo archiva y a la izquierda lo manda a la
   // papelera. Debajo va apareciendo lo que se va a hacer.
-  Widget swipe(Mail mail, BorderRadius shape, Widget child) {
+  Widget swipe(Mail mail, Widget child) {
     final (:a, :n) = mail;
     final archive = archiveFor(a, n), trash = trashFor(a, n);
     if (defaultTargetPlatform != TargetPlatform.android ||
@@ -1696,8 +1701,8 @@ class _Home extends State<Home> {
     }
     final c = Theme.of(context).colorScheme;
     Widget under(IconData icon, Color color, Color on, Alignment side) =>
-        DecoratedBox(
-          decoration: BoxDecoration(color: color, borderRadius: shape),
+        ColoredBox(
+          color: color,
           child: Align(
             alignment: side,
             child: Padding(
@@ -1715,8 +1720,8 @@ class _Home extends State<Home> {
           : DismissDirection.horizontal,
       background: under(
         Icons.archive_outlined,
-        c.primary,
-        c.onPrimary,
+        c.tertiary,
+        c.onTertiary,
         Alignment.centerLeft,
       ),
       secondaryBackground: under(
