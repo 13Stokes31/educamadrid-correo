@@ -2469,6 +2469,7 @@ class _Home extends State<Home> {
               color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
               child: ListTile(
                 selected: picked,
+                hoverColor: Colors.transparent,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                 horizontalTitleGap: 12,
                 minVerticalPadding: 9,
@@ -2594,6 +2595,13 @@ class _Home extends State<Home> {
         (over) => Stack(
           children: [
             child,
+            // Toda la ficha a la vez, también con el ratón en los iconos.
+            if (over)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(color: Theme.of(context).hoverColor),
+                ),
+              ),
             // Encima de la fecha, para que nada se mueva.
             if (over && chosen.isEmpty && (archive ?? trash) != null)
               Positioned(
