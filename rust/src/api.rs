@@ -194,6 +194,16 @@ impl Engine {
         self.0.move_message(&folder, uid, validity, &to)
     }
 
+    /// Elimina del todo un mensaje. Solo en la papelera.
+    pub fn erase(&self, folder: String, uid: u32, validity: u32) -> Result<(), String> {
+        self.0.erase(&folder, uid, validity)
+    }
+
+    /// Vacía la papelera hasta el mensaje `last`, el más nuevo que se estaba viendo.
+    pub fn empty(&self, folder: String, last: u32, validity: u32) -> Result<(), String> {
+        self.0.empty(&folder, last, validity)
+    }
+
     /// Dice si la copia ha quedado en Enviados.
     pub fn send(&self, draft: Draft) -> Result<bool, String> {
         self.0.send(draft)

@@ -18,6 +18,20 @@ abstract class Engine implements RustOpaqueInterface {
   /// Quita un borrador: a la carpeta `to` o, sin ella, del todo, porque ya se ha enviado.
   Future<void> dropDraft({required String id, String? to});
 
+  /// Vacía la papelera hasta el mensaje `last`, el más nuevo que se estaba viendo.
+  Future<void> empty({
+    required String folder,
+    required int last,
+    required int validity,
+  });
+
+  /// Elimina del todo un mensaje. Solo en la papelera.
+  Future<void> erase({
+    required String folder,
+    required int uid,
+    required int validity,
+  });
+
   Future<List<Folder>> folders();
 
   /// Guarda desde ahora la copia en este equipo, cifrada.

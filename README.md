@@ -123,7 +123,7 @@ Usa el usuario o correo y la contraseña en la aplicación. La contraseña se ma
 
 **Enlaces.** Los de `madrid.org` y `comunidad.madrid` se abren en el navegador. Con los demás, Buzón enseña antes la dirección real. Los de correo abren el redactor.
 
-Un mensaje se puede archivar, mover a la papelera o devolver a Entrada. Durante seis segundos se puede deshacer, y hasta entonces no se cambia nada en el servidor. Al cerrar la sesión o la ventana se completa el movimiento pendiente. Buzón nunca borra mensajes definitivamente. Si el servidor no permite mover un mensaje sin riesgo para los demás, lo avisa y no hace nada.
+Un mensaje se puede archivar, mover a la papelera o devolver a Entrada. Durante seis segundos se puede deshacer, y hasta entonces no se cambia nada en el servidor. Al cerrar la sesión o la ventana se completa el movimiento pendiente. Eliminar del todo solo se puede en la **Papelera**: un mensaje, al abrirlo, o todos con **Vaciar**. Pregunta siempre antes, porque desaparecen también de la web y no se puede deshacer. Al vaciarla se quedan los que hayan llegado después de verla. Si el servidor no permite mover un mensaje sin riesgo para los demás, lo avisa y no hace nada.
 
 Los adjuntos se pueden guardar y, en Linux y Android, abrir con el programa del sistema. Solo se abren documentos, imágenes, audio y vídeo de tipos conocidos; los programas y las páginas web solo se guardan. La copia que se abre es de solo lectura y se borra al cerrar la sesión o la aplicación: para modificar un documento, guárdalo antes. Si la aplicación se interrumpe de golpe, la copia queda en la carpeta temporal del sistema, donde solo puede leerla tu usuario.
 

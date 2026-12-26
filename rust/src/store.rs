@@ -7,6 +7,7 @@ use rusqlite::{
 use std::{
     collections::HashMap,
     fs, io, mem,
+    ops::RangeInclusive,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -331,10 +332,10 @@ impl Store {
         t.commit()
     }
 
-    pub fn remove(&self, folder: &str, uid: u32) -> Result<()> {
+    pub fn remove(&self, folder: &str, uids: RangeInclusive<u32>) -> Result<()> {
         self.db.execute(
-            "DELETE FROM messages WHERE folder = ?1 AND uid = ?2",
-            params![folder, uid],
+            "DELETE FROM messages WHERE folder = ?1 AND uid BETWEEN ?2 AND ?3",
+            params![folder, uids.start(), uids.end()],
         )?;
         Ok(())
     }

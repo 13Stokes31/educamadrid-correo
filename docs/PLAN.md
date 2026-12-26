@@ -57,7 +57,7 @@ Prueba desechable, en una rama aparte.
 - [x] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid (Roundcube 1.7.3 con el complemento `xemail_schedule`). Se programan, se ven y se cancelan. Editarlos, solo en la web.
 - [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
 - [x] Android: deslizar un mensaje hacia la izquierda lo manda a la papelera y hacia la derecha lo archiva, con deshacer (pedido por el autor el 26-12-2026).
-- [ ] Por decidir con el autor: eliminar del todo un mensaje desde la papelera, y vaciarla. Hoy solo se puede en la web.
+- [x] Eliminar del todo un mensaje desde la papelera, y vaciarla, siempre con confirmación (decidido por el autor el 26-12-2026).
 - [x] Bajar el tope de adjuntos a lo que admite el servidor: 10 MB (M17 de `REVISION.md`).
 - [ ] Buscar en todo el correo.
 - [x] Notificaciones en Linux: al momento, mientras Buzón esté abierto o en segundo plano. Solo en un equipo propio, para no enseñar remitentes en uno compartido. Al terminarlas, enseñar al autor cómo quedan y el icono de la bandeja (pedido el 26-12-2026). Hoy el icono es uno genérico del sistema, `mail-unread`; falta uno propio.

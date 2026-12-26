@@ -981,10 +981,17 @@ class _Home extends State<Home> {
     VoidCallback close, {
     required bool compact,
   }) {
-    Widget button(IconData icon, String label, VoidCallback? act) {
+    // Con `ask`, antes de cerrar el mensaje hay que confirmarlo.
+    Widget button(
+      IconData icon,
+      String label,
+      VoidCallback? act, {
+      Future<bool> Function()? ask,
+    }) {
       final press = act == null
           ? null
-          : () {
+          : () async {
+              if (ask != null && !await ask()) return;
               close();
               act();
             };
@@ -1025,7 +1032,88 @@ class _Home extends State<Home> {
           'Mover a la papelera',
           () => move(a, n, trash),
         ),
+      if (kind == FolderKind.trash)
+        button(
+          Icons.delete_forever_outlined,
+          'Eliminar',
+          () => erasing(a, [n], () => a.erase(n), 'Mensaje eliminado.'),
+          ask: () => sure(
+            '¿Eliminar este mensaje?',
+            '«${n.title}» se eliminará del todo, también en la web. No se puede deshacer.',
+            'Eliminar',
+          ),
+        ),
     ];
+  }
+
+  // Eliminar del todo no se puede deshacer: se pregunta siempre.
+  Future<bool> sure(String title, String text, String yes) async {
+    final c = Theme.of(context).colorScheme;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: c.error,
+              foregroundColor: c.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(yes),
+          ),
+        ],
+      ),
+    );
+    return ok == true && mounted;
+  }
+
+  Future<void> emptyTrash(Account a, Folder trash) async {
+    // Lo que se acaba de sacar de la papelera tiene que haber salido antes de vaciarla. Si
+    // no ha podido, ya se ha dicho y no se sigue.
+    final leaving = moving?.note;
+    commitMove();
+    await working;
+    if (!mounted ||
+        leaving != null && a.notes(trash).any(leaving.same) ||
+        !await sure(
+          '¿Vaciar la papelera?',
+          'Se eliminarán del todo los mensajes de la papelera${several ? ' de ${a.label}' : ''}, también los antiguos que no salen en la lista. En la web también desaparecen y no se puede deshacer.',
+          'Vaciar',
+        )) {
+      return;
+    }
+    setState(() => selected = null);
+    await erasing(
+      a,
+      a.notes(trash),
+      () => a.emptyTrash(trash),
+      'Papelera vacía.',
+    );
+  }
+
+  Future<void> erasing(
+    Account a,
+    List<Note> gone,
+    Future<void> Function() act,
+    String done,
+  ) async {
+    setState(() => a.hidden.addAll(gone));
+    String? error;
+    try {
+      await act();
+    } catch (e) {
+      error = failure(e);
+    }
+    gone.forEach(a.hidden.remove);
+    if (!mounted) return;
+    setState(() {});
+    toast(context, about(a, error ?? done));
   }
 
   Future<void> markUnread(Account a, Note n) async {
@@ -1469,6 +1557,12 @@ class _Home extends State<Home> {
           size: compact && !joined ? 30 : 26,
           end: [
             if (several && !joined) AccountTag(shown!),
+            for (final (a, f) in boxes)
+              if (f.kind == FolderKind.trash && a.notes(f).isNotEmpty)
+                TextButton(
+                  onPressed: () => emptyTrash(a, f),
+                  child: const Text('Vaciar'),
+                ),
             IconButton(
               tooltip: 'Actualizar',
               onPressed: loading.containsValue(true) ? null : refresh,

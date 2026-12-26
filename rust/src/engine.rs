@@ -407,7 +407,38 @@ impl Engine {
             }
             mail::move_in(s, folder, uid, validity, to)
         })?;
-        self.with_store(|c| c.remove(folder, uid))?;
+        self.with_store(|c| c.remove(folder, uid..=uid))?;
+        self.tell(NewsKind::Mail, folder);
+        Ok(())
+    }
+
+    // Eliminar del todo solo se puede en la papelera.
+    fn erase_set(&self, folder: &str, set: &str, validity: u32) -> Result<(), String> {
+        self.check(folder, validity)?;
+        let trash = |f: &Folder| f.path == folder && f.kind == FolderKind::Trash;
+        // Repetirlo tras un corte solo afecta a esos mismos mensajes.
+        self.with_session(Who::Person, true, |s| {
+            let known = self.with_store(|c| c.folders())?;
+            if !known.iter().any(trash) && !mail::folders_in(s)?.iter().any(trash) {
+                return Err("Solo se puede eliminar del todo desde la papelera.".into());
+            }
+            mail::open(s, folder, 1, validity)?;
+            mail::erase_in(s, set)
+        })
+    }
+
+    pub fn erase(&self, folder: &str, uid: u32, validity: u32) -> Result<(), String> {
+        self.erase_set(folder, &uid.to_string(), validity)?;
+        self.with_store(|c| c.remove(folder, uid..=uid))?;
+        self.tell(NewsKind::Mail, folder);
+        Ok(())
+    }
+
+    // Vacía la papelera hasta el mensaje `last`, el más nuevo que se estaba viendo: lo que
+    // haya llegado después se queda.
+    pub fn empty(&self, folder: &str, last: u32, validity: u32) -> Result<(), String> {
+        self.erase_set(folder, &format!("1:{last}"), validity)?;
+        self.with_store(|c| c.remove(folder, 1..=last))?;
         self.tell(NewsKind::Mail, folder);
         Ok(())
     }
@@ -460,7 +491,7 @@ impl Engine {
             }
             // Primero la nueva: si algo falla, no se queda sin ninguna.
             mail::add_draft_in(s, folder, &letter)?;
-            let _ = mail::erase_in(s, old);
+            let _ = mail::erase_in(s, &mail::set(old));
             Ok(())
         })
     }
@@ -478,7 +509,7 @@ impl Engine {
 
     pub fn drop_draft(&self, id: &str, to: Option<&str>) -> Result<(), String> {
         self.with_draft(id, Who::Person, |s, folder, validity, old| match to {
-            None => mail::erase_in(s, old),
+            None => mail::erase_in(s, &mail::set(old)),
             Some(to) => old
                 .iter()
                 .try_for_each(|uid| mail::move_in(s, folder, *uid, validity, to)),
@@ -1048,6 +1079,55 @@ mod tests {
         // Quitarlo otra vez no es un error, y la papelera no se toca.
         e.drop_draft(ID, None).unwrap();
         assert_eq!(bodies(&fake, "Papelera"), ["descartado"]);
+    }
+
+    #[test]
+    fn solo_se_elimina_del_todo_desde_la_papelera() {
+        let fake = server(2);
+        for text in ["uno", "dos", "tres"] {
+            fake.state().mailbox("Papelera").add(letter(text), true);
+        }
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Person).unwrap();
+        e.sync("Papelera", Who::Person).unwrap();
+        let inbox = e.listing("INBOX").unwrap();
+        // Ni un mensaje ni una carpeta que no sean de la papelera.
+        assert!(e
+            .erase("INBOX", inbox.items[0].uid, inbox.validity)
+            .is_err());
+        assert!(e.empty("INBOX", 99, inbox.validity).is_err());
+        assert_eq!(fake.state().mailbox("INBOX").mails.len(), 2);
+
+        let trash = e.listing("Papelera").unwrap();
+        e.erase("Papelera", 2, trash.validity).unwrap();
+        assert_eq!(bodies(&fake, "Papelera"), ["Texto de uno", "Texto de tres"]);
+        assert_eq!(e.listing("Papelera").unwrap().items.len(), 2);
+        // Con otra numeración, ese número puede ser de otro mensaje.
+        assert!(e.erase("Papelera", 1, trash.validity + 1).is_err());
+        // Lo que llega después de haberla visto no se elimina al vaciarla.
+        fake.state().mailbox("Papelera").add(letter("cuatro"), true);
+        e.empty("Papelera", 3, trash.validity).unwrap();
+        assert_eq!(bodies(&fake, "Papelera"), ["Texto de cuatro"]);
+        assert!(e
+            .listing("Papelera")
+            .unwrap()
+            .items
+            .iter()
+            .all(|m| m.uid > 3));
+        assert_eq!(fake.state().mailbox("INBOX").mails.len(), 2);
+    }
+    #[test]
+    fn si_se_corta_al_eliminar_se_repite_sin_tocar_otros() {
+        let fake = server(0);
+        for text in ["uno", "dos"] {
+            fake.state().mailbox("Papelera").add(letter(text), true);
+        }
+        let e = open(&fake, None);
+        e.sync("Papelera", Who::Person).unwrap();
+        let validity = e.listing("Papelera").unwrap().validity;
+        fake.state().cut = Some(("UID EXPUNGE", 0));
+        e.erase("Papelera", 1, validity).unwrap();
+        assert_eq!(bodies(&fake, "Papelera"), ["Texto de dos"]);
     }
 
     #[test]

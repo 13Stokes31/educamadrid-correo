@@ -81,6 +81,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Avisos en Linux.** En un equipo propio, cierra la ventana y escríbete desde otra cuenta: sale el aviso y, al pulsarlo, vuelve la ventana, delante de las demás, con ese mensaje.
 - [ ] **Avisos en el móvil.** Acepta los avisos, cierra Buzón y escríbete: llega en 15 minutos o algo más. Comprueba al día siguiente que siguen llegando: algunos móviles frenan las aplicaciones en segundo plano.
 - [ ] **Deslizar en el móvil.** Hacia la derecha archiva y hacia la izquierda manda a la papelera; **Deshacer** lo devuelve. Comprueba que no salta sin querer al subir y bajar por la lista.
+- [ ] **Eliminar.** En la papelera, abre un mensaje que no quieras y pulsa **Eliminar**: pregunta antes y desaparece también de la web. **Vaciar** hace lo mismo con todos.
 - [ ] Deja Buzón abierto una mañana: no pide la contraseña ni dice «Demasiadas conexiones seguidas».
 
 ## En el móvil Android

@@ -25,6 +25,9 @@ class _Fake extends FakeAccount {
       Note(1, 1, f, true, 'Claustro', DateTime.now(), const [
         Person('Uno', 'uno@educa.madrid.org', 'Remitente'),
       ]),
+    if (f == _trash)
+      for (final u in trash)
+        Note(u, 1, f, true, 'Tirado $u', DateTime.now(), const []),
   ];
   @override
   Future<Content> read(Note n) async => plainContent('Hola');
@@ -34,6 +37,23 @@ class _Fake extends FakeAccount {
     await slow;
     if (closed) throw 'Esta cuenta ya está cerrada.';
     moved.add('${n.folder.path}/${n.uid} -> ${to.path}');
+  }
+
+  // Lo que hay en la papelera del servidor.
+  List<int> trash = [];
+  @override
+  Future<void> eraseOnServer(
+    Folder f,
+    int uid,
+    int validity, {
+    bool all = false,
+  }) async {
+    if (error != null) throw error!;
+    moved.add('${f.path} ${all ? 'hasta' : 'solo'} $uid');
+    trash = [
+      for (final u in trash)
+        if (all ? u > uid : u != uid) u,
+    ];
   }
 }
 
@@ -170,6 +190,92 @@ void main() {
     }
   });
 
+  group('Papelera', () {
+    Future<_Fake> open(WidgetTester t, double width) async {
+      size(t, width);
+      final a = _Fake()..trash = [4, 5, 6];
+      await t.pumpWidget(MaterialApp(home: Home([a])));
+      await t.pumpAndSettle();
+      // Fuera de la papelera no se ofrece.
+      expect(find.text('Vaciar'), findsNothing);
+      if (width < 760) {
+        await t.tap(find.text('Carpetas'));
+        await t.pumpAndSettle();
+      }
+      await t.tap(find.text('Papelera').last);
+      await t.pumpAndSettle();
+      return a;
+    }
+
+    Finder dialog(String label) => find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text(label),
+    );
+    Future<void> press(WidgetTester t, Finder f) async {
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    for (final width in [390.0, 1250.0]) {
+      testWidgets('Eliminar un mensaje pregunta antes, a $width px', (t) async {
+        final a = await open(t, width);
+        final button = width < 760
+            ? find.byTooltip('Eliminar')
+            : find.text('Eliminar');
+        await press(t, find.text('Tirado 5'));
+        await press(t, button);
+        await press(t, dialog('Cancelar'));
+        // Sigue abierto y no se ha tocado nada.
+        expect(button, findsOneWidget);
+        expect(a.moved, isEmpty);
+        await press(t, button);
+        await press(t, dialog('Eliminar'));
+        expect(a.moved, ['Trash solo 5']);
+        expect(find.text('Mensaje eliminado.'), findsOneWidget);
+        expect(find.text('Tirado 5'), findsNothing);
+        expect(find.text('Tirado 4'), findsOneWidget);
+      });
+      testWidgets('Vaciarla pregunta antes, a $width px', (t) async {
+        final a = await open(t, width);
+        await press(t, find.text('Vaciar'));
+        await press(t, dialog('Cancelar'));
+        expect(a.moved, isEmpty);
+        await press(t, find.text('Vaciar'));
+        // Llega otro mientras se confirma: no se había visto y se queda.
+        a.trash.add(7);
+        await press(t, dialog('Vaciar'));
+        expect(a.moved, ['Trash hasta 6']);
+        expect(a.trash, [7]);
+        expect(find.textContaining('Tirado'), findsNothing);
+        expect(find.text('Vaciar'), findsNothing);
+      });
+    }
+    testWidgets('Si falla lo dice y los mensajes siguen ahí', (t) async {
+      (await open(t, 1250)).error = 'Sin conexión.';
+      await press(t, find.text('Vaciar'));
+      await press(t, dialog('Vaciar'));
+      expect(find.text('Sin conexión.'), findsOneWidget);
+      expect(find.text('Tirado 4'), findsOneWidget);
+    });
+    testWidgets('Lo que se acaba de sacar no se elimina al vaciarla', (
+      t,
+    ) async {
+      final a = await open(t, 1250);
+      await press(t, find.text('Tirado 5'));
+      await press(t, find.text('Mover a Entrada'));
+      // El servidor no contesta: el mensaje sigue en la papelera y no se vacía.
+      a.error = 'Sin conexión.';
+      await press(t, find.text('Vaciar'));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Sin conexión.'), findsOneWidget);
+      a.error = null;
+      await press(t, find.text('Tirado 5'));
+      await press(t, find.text('Mover a Entrada'));
+      await press(t, find.text('Vaciar'));
+      await press(t, dialog('Vaciar'));
+      expect(a.moved, ['Trash/5 -> INBOX', 'Trash hasta 6']);
+    });
+  });
   group('Deslizar en Android', () {
     const subject = 'Reunión de coordinación';
     Future<Account> demo(WidgetTester t) async {

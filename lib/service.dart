@@ -538,10 +538,7 @@ class Account {
     _changes++;
     await moveOnServer(n, to);
     _changes++;
-    mail[n.folder.path] = [
-      for (final m in mail[n.folder.path] ?? const <Note>[])
-        if (!m.same(n)) m,
-    ];
+    _drop(n.folder, (m) => m.same(n));
     if (demo) {
       mail[to.path] = [n.copyTo(to, 1000 + _changes), ...?mail[to.path]];
     }
@@ -555,6 +552,46 @@ class Account {
       validity: n.validity,
       to: to.path,
     );
+  }
+
+  // Eliminar del todo un mensaje de la papelera. No se puede deshacer.
+  Future<void> erase(Note n) async {
+    _changes++;
+    await eraseOnServer(n.folder, n.uid, n.validity);
+    _changes++;
+    _drop(n.folder, (m) => m.same(n));
+  }
+
+  // Vaciar la papelera, hasta el mensaje más nuevo de los que se están viendo: lo que
+  // llegue mientras tanto se queda.
+  Future<void> emptyTrash(Folder trash) async {
+    final seen = mail[trash.path] ?? const <Note>[];
+    if (seen.isEmpty) return;
+    final last = seen.map((n) => n.uid).reduce(max),
+        validity = seen.first.validity;
+    _changes++;
+    await eraseOnServer(trash, last, validity, all: true);
+    _changes++;
+    _drop(trash, (m) => m.uid <= last);
+  }
+
+  void _drop(Folder f, bool Function(Note) gone) => mail[f.path] = [
+    for (final m in mail[f.path] ?? const <Note>[])
+      if (!gone(m)) m,
+  ];
+
+  // Con `all`, ese mensaje y todos los anteriores.
+  Future<void> eraseOnServer(
+    Folder f,
+    int uid,
+    int validity, {
+    bool all = false,
+  }) async {
+    if (demo) return;
+    final e = await engine;
+    await (all
+        ? e.empty(folder: f.path, last: uid, validity: validity)
+        : e.erase(folder: f.path, uid: uid, validity: validity));
   }
 
   // Al actualizar llegan objetos nuevos: se cambian también los de la lista.

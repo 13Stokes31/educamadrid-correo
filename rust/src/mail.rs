@@ -559,7 +559,7 @@ fn safe_name(raw: &str) -> String {
 }
 
 // Abre la carpeta con permiso de escritura y comprueba que el mensaje sigue siendo el mismo.
-fn open<T: Read + Write>(
+pub fn open<T: Read + Write>(
     s: &mut imap::Session<T>,
     folder: &str,
     uid: u32,
@@ -856,21 +856,24 @@ pub fn can_erase<T: Read + Write>(s: &mut imap::Session<T>) -> Result<(), String
     if s.capabilities().map_err(|_| NETWORK)?.has_str("UIDPLUS") {
         return Ok(());
     }
-    Err("El servidor no permite cambiar borradores desde Buzón.".into())
+    Err("El servidor no permite eliminar mensajes desde Buzón. Hazlo en el correo web.".into())
 }
 
-// Borra del todo unos mensajes de la carpeta abierta. Solo para borradores ya enviados o
-// sustituidos por otra versión.
-pub fn erase_in<T: Read + Write>(s: &mut imap::Session<T>, uids: &[u32]) -> Result<(), String> {
-    if uids.is_empty() {
+pub fn set(uids: &[u32]) -> String {
+    let all: Vec<_> = uids.iter().map(u32::to_string).collect();
+    all.join(",")
+}
+
+// Borra del todo unos mensajes de la carpeta abierta: los de la papelera, y los borradores
+// ya enviados o sustituidos por otra versión.
+pub fn erase_in<T: Read + Write>(s: &mut imap::Session<T>, set: &str) -> Result<(), String> {
+    if set.is_empty() {
         return Ok(());
     }
     can_erase(s)?;
-    let set: Vec<_> = uids.iter().map(u32::to_string).collect();
-    let set = set.join(",");
-    s.uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
+    s.uid_store(set, "+FLAGS.SILENT (\\Deleted)")
         .map_err(|_| NETWORK)?;
-    s.uid_expunge(&set).map_err(|_| NETWORK)?;
+    s.uid_expunge(set).map_err(|_| NETWORK)?;
     Ok(())
 }
 
