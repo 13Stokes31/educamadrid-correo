@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Genera el icono de Buzón para Android, Linux y Windows a partir de los dos SVG de esta
 # carpeta. `buzon-pequeno.svg` es el mismo con menos margen: por debajo de 40 píxeles, el
-# sobre del otro no se distingue. Necesita rsvg-convert (librsvg) y magick (ImageMagick).
+# sobre del otro no se distingue. Necesita rsvg-convert (librsvg) y magick (ImageMagick). Los
+# iconos junto al reloj los dibuja bandeja.py.
 set -euo pipefail
 cd "$(dirname "$0")"
 raiz=../..; id=org.proyectocorreo.buzon
@@ -22,3 +23,5 @@ cp buzon.svg "$raiz/linux/share/icons/hicolor/scalable/apps/$id.svg"
 tmp=$(mktemp -d)
 for lado in 16 20 24 32 40 48 64 128 256; do pinta "$lado" "$tmp/$(printf %03d "$lado").png"; done
 magick "$tmp"/*.png "$raiz/windows/runner/resources/app_icon.ico"
+
+python3 bandeja.py

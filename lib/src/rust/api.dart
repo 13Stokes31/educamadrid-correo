@@ -268,19 +268,23 @@ enum FolderKind { inbox, sent, drafts, archive, other, junk, trash }
 
 /// Mensajes de una carpeta, del más nuevo al más antiguo. `validity` cambia si el
 /// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno. `older`: hay más.
+/// `unread`: los que están sin leer en toda la carpeta, aunque no vayan aquí.
 class Listing {
   final int validity;
   final List<Summary> items;
   final bool older;
+  final int unread;
 
   const Listing({
     required this.validity,
     required this.items,
     required this.older,
+    required this.unread,
   });
 
   @override
-  int get hashCode => validity.hashCode ^ items.hashCode ^ older.hashCode;
+  int get hashCode =>
+      validity.hashCode ^ items.hashCode ^ older.hashCode ^ unread.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -289,7 +293,8 @@ class Listing {
           runtimeType == other.runtimeType &&
           validity == other.validity &&
           items == other.items &&
-          older == other.older;
+          older == other.older &&
+          unread == other.unread;
 }
 
 /// Archivo de la copia cifrada y su clave: 32 bytes en hexadecimal.

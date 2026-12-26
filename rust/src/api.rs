@@ -55,10 +55,12 @@ pub struct Summary {
 
 /// Mensajes de una carpeta, del más nuevo al más antiguo. `validity` cambia si el
 /// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno. `older`: hay más.
+/// `unread`: los que están sin leer en toda la carpeta, aunque no vayan aquí.
 pub struct Listing {
     pub validity: u32,
     pub items: Vec<Summary>,
     pub older: bool,
+    pub unread: u32,
 }
 
 /// `data` llega vacío si el adjunto está dañado.

@@ -18,11 +18,12 @@ class FakeAccount extends Account {
   Future<void> sync(Folder f, {required bool asked}) async =>
       copy[f.path] = await fetch(f);
   @override
-  Future<(List<Note>, bool)> list(Folder f, int most) async {
+  Future<(List<Note>, bool, int)> list(Folder f, int most) async {
     final all = copy[f.path] ?? const <Note>[];
     return (
       [...all.take(most)],
       all.length > most || (undone[f.path]?.isNotEmpty ?? false),
+      all.where((n) => !n.seen).length,
     );
   }
 

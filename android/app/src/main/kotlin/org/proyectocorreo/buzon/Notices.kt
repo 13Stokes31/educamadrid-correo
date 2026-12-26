@@ -20,7 +20,7 @@ class Notices(private val context: Context) {
     // Devuelve si sabía hacerlo.
     fun handle(call: MethodCall, result: MethodChannel.Result): Boolean {
         when (call.method) {
-            "avisar" -> show(call.argument("id")!!, call.argument("title")!!, call.argument("body")!!)
+            "avisar" -> show(call.argument("id")!!, call.argument("title")!!, call.argument("body")!!, call.argument("count")!!)
             // Todos: pueden quedar algunos de cuando la aplicación estaba cerrada.
             "quitar" -> manager.cancelAll()
             "vigilar" -> MailJob.schedule(context, call.arguments as Boolean)
@@ -30,7 +30,7 @@ class Notices(private val context: Context) {
         return true
     }
 
-    private fun show(id: String, title: String, body: String) {
+    private fun show(id: String, title: String, body: String, count: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Correo nuevo", NotificationManager.IMPORTANCE_DEFAULT),
@@ -51,6 +51,8 @@ class Notices(private val context: Context) {
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open)
             .setAutoCancel(true)
+            // Para los móviles que ponen un número en el icono de la aplicación.
+            .setNumber(count)
             // Con la pantalla bloqueada, si el móvil esconde lo privado, no se dice de quién es.
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(builder().setContentTitle("Correo nuevo").build())

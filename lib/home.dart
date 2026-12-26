@@ -214,6 +214,17 @@ class _Home extends State<Home> {
     });
   }
 
+  // Todo lo que cambia los mensajes pasa por aquí: abrir uno, moverlo o que llegue otro.
+  int _told = 0;
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    final unread = accounts.fold(0, (all, a) => all + a.unread);
+    if (unread == _told) return;
+    _told = unread;
+    showUnread(unread).ignore();
+  }
+
   // Solo se avisa en un equipo propio: en uno compartido, el aviso enseñaría a otros quién
   // escribe. La primera vez, Android pregunta si se quieren.
   Future<void> startNotices() async {
@@ -519,6 +530,7 @@ class _Home extends State<Home> {
     searchFocus.dispose();
     idle.dispose();
     onQuit(null);
+    if (_told > 0) showUnread(0).ignore();
     every?.cancel();
     undoTimer?.cancel();
     sendTimer?.cancel();

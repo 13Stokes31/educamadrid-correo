@@ -64,7 +64,8 @@ Prueba desechable, en una rama aparte.
 - [x] En el ordenador, archivar y papelera en la ficha al pasar el ratón: hace lo que deslizar en el móvil.
 - [x] Descargar todos los mensajes, poco a poco y empezando por los más recientes (decidido por el autor, 26-12-2026). La lista, entera en todos los equipos. El contenido con sus adjuntos, solo en un equipo propio: hasta 2 GB por cuenta en el ordenador y hasta 300 MB en el móvil, y ahí solo con wifi. En uno compartido se baja al abrir cada mensaje.
 - [x] Buscar en todo el correo, también en el texto de los mensajes.
-- [x] Notificaciones en Linux: al momento, mientras Buzón esté abierto o en segundo plano. Solo en un equipo propio, para no enseñar remitentes en uno compartido. Al terminarlas, enseñar al autor cómo quedan y el icono de la bandeja (pedido el 26-12-2026). Hoy el icono es uno genérico del sistema, `mail-unread`; falta uno propio.
+- [x] Notificaciones en Linux: al momento, mientras Buzón esté abierto o en segundo plano. Solo en un equipo propio, para no enseñar remitentes en uno compartido. Al terminarlas, enseñar al autor cómo quedan y el icono de la bandeja (pedido el 26-12-2026).
+- [x] Mensajes sin leer en el icono (pedido por el autor el 26-12-2026): en Linux, junto al reloj y en la barra de ventanas. En Android el número lo pone cada móvil según los avisos que haya, y Buzón le dice de cuántos correos habla cada uno. En Windows, el mismo sobre con número cuando exista esa versión: allí hay que elegir el dibujo claro u oscuro según la barra.
 - [x] Atajos de teclado en el ordenador. **F1** los enseña.
 
 **Terminada cuando** el autor puede usarla una semana con su cuenta de pruebas sin abrir la web.

@@ -47,7 +47,7 @@ En cada ordenador o móvil se dice si es tuyo, con la casilla **Este equipo es m
 | Tras 5 minutos sin usarlo | Sigue abierta | Se cierra la sesión, con un aviso un minuto antes |
 | Contraseña, correos, contactos y ajustes | Guardados en el equipo | Solo en la memoria |
 
-- **Segundo plano (Linux):** el icono abre la ventana, y su menú tiene **Abrir Buzón** y **Salir**. Abrir Buzón otra vez enseña la ventana que ya había. Si el escritorio no tiene bandeja del sistema, cerrar la ventana cierra Buzón.
+- **Segundo plano (Linux):** el icono enseña cuántos mensajes hay sin leer en Entrada, sumando todas las cuentas. Al pulsarlo abre la ventana, y su menú tiene **Abrir Buzón** y **Salir**. Abrir Buzón otra vez enseña la ventana que ya había. Si el escritorio no tiene bandeja del sistema, cerrar la ventana cierra Buzón.
 - **En Android** no hay icono: el sistema para las aplicaciones que no se ven. En un móvil propio Buzón vuelve a abrirse sin pedir la contraseña.
 - **Al cerrarse la sesión, lo que se estuviera escribiendo queda en Borradores** (ver **Borradores**).
 - Al pasar de propio a compartido se borra lo guardado en ese equipo, sin cerrar la sesión. Con varias cuentas, el cambio vale para todas.

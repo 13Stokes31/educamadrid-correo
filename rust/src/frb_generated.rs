@@ -1635,10 +1635,12 @@ impl SseDecode for crate::api::Listing {
         let mut var_validity = <u32>::sse_decode(deserializer);
         let mut var_items = <Vec<crate::api::Summary>>::sse_decode(deserializer);
         let mut var_older = <bool>::sse_decode(deserializer);
+        let mut var_unread = <u32>::sse_decode(deserializer);
         return crate::api::Listing {
             validity: var_validity,
             items: var_items,
             older: var_older,
+            unread: var_unread,
         };
     }
 }
@@ -2048,6 +2050,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::Listing {
             self.validity.into_into_dart().into_dart(),
             self.items.into_into_dart().into_dart(),
             self.older.into_into_dart().into_dart(),
+            self.unread.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2463,6 +2466,7 @@ impl SseEncode for crate::api::Listing {
         <u32>::sse_encode(self.validity, serializer);
         <Vec<crate::api::Summary>>::sse_encode(self.items, serializer);
         <bool>::sse_encode(self.older, serializer);
+        <u32>::sse_encode(self.unread, serializer);
     }
 }
 

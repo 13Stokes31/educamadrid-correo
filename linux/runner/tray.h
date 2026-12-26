@@ -14,4 +14,7 @@ typedef void (*TrayQuit)(gpointer data);
 gboolean tray_show(TrayOpen open, TrayQuit quit, gpointer data);
 void tray_hide();
 
+// Mensajes sin leer: es el número del icono.
+void tray_unread(gint64 count);
+
 #endif  // BUZON_TRAY_H_

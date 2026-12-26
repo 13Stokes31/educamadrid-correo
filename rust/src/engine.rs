@@ -566,6 +566,8 @@ impl Engine {
             validity,
             items: items.collect(),
             older,
+            // Aquí no se cuentan.
+            unread: 0,
         })
     }
 

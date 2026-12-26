@@ -47,10 +47,34 @@ static void quit(gpointer data) {
                                   nullptr, nullptr, nullptr, nullptr);
 }
 
+// El número sobre el icono de la barra de ventanas. Es el protocolo de Unity, que Plasma
+// también entiende. Solo sale si Buzón está en el menú de aplicaciones.
+static void badge(GApplication* application, gint64 count) {
+  GDBusConnection* bus = g_application_get_dbus_connection(application);
+  if (bus == nullptr) return;
+  GVariantBuilder values;
+  g_variant_builder_init(&values, G_VARIANT_TYPE_VARDICT);
+  g_variant_builder_add(&values, "{sv}", "count", g_variant_new_int64(count));
+  g_variant_builder_add(&values, "{sv}", "count-visible",
+                        g_variant_new_boolean(count > 0));
+  g_dbus_connection_emit_signal(
+      bus, nullptr, "/org/proyectocorreo/buzon", "com.canonical.Unity.LauncherEntry",
+      "Update",
+      g_variant_new("(sa{sv})", "application://" APPLICATION_ID ".desktop", &values),
+      nullptr);
+}
+
 static void channel_cb(FlMethodChannel* channel, FlMethodCall* call,
                        gpointer data) {
   if (g_strcmp0(fl_method_call_get_name(call), "mostrar") == 0) {
     show_window(data, nullptr);
+    fl_method_call_respond_success(call, nullptr, nullptr);
+    return;
+  }
+  if (g_strcmp0(fl_method_call_get_name(call), "sinleer") == 0) {
+    gint64 count = fl_value_get_int(fl_method_call_get_args(call));
+    tray_unread(count);
+    badge(G_APPLICATION(data), count);
     fl_method_call_respond_success(call, nullptr, nullptr);
     return;
   }

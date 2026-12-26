@@ -9,7 +9,8 @@ import 'widgets.dart';
 // Android, Notices.kt. En Windows todavía no hay.
 const _channel = MethodChannel('buzon/avisos');
 
-typedef Notice = ({String id, String title, String body});
+// `count`: de cuántos correos habla.
+typedef Notice = ({String id, String title, String body, int count});
 
 // Lo que enseña cada aviso.
 enum NoticeDetail {
@@ -48,6 +49,7 @@ List<Notice> noticesFor(
               ? null
               : '${senders.take(3).join(', ')}${senders.length > 3 ? '…' : ''}',
         ),
+        count: fresh.length,
       ),
     ];
   }
@@ -61,6 +63,7 @@ List<Notice> noticesFor(
             ? '${n.sender} · Externo'
             : n.sender,
         body: body(detail == NoticeDetail.all ? n.title : null),
+        count: 1,
       ),
   ];
 }
@@ -81,7 +84,12 @@ Future<T?> _call<T>(String method, [Object? data]) async {
 Future<void> showNotices(List<Notice> all) async {
   for (final n in all) {
     _shown.add(n.id);
-    await _call<void>('avisar', {'id': n.id, 'title': n.title, 'body': n.body});
+    await _call<void>('avisar', {
+      'id': n.id,
+      'title': n.title,
+      'body': n.body,
+      'count': n.count,
+    });
   }
 }
 
@@ -162,6 +170,7 @@ Future<void> checkAccounts(List<Account> accounts) async {
         id: '${a.user}/',
         title: 'Buzón no puede entrar en ${a.label}',
         body: 'EducaMadrid rechaza la contraseña guardada. Abre Buzón para revisarla.',
+        count: 0,
       ),
   ]);
 }

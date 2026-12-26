@@ -65,7 +65,8 @@ Un sobre azul oscuro sobre un cuadrado blanco de esquinas redondeadas, el mismo 
 - **Azul `#084981`:** el tono del logotipo de EducaMadrid (`#0D77D1`), más oscuro. El dibujo es propio: Buzón es independiente y no usa su logotipo.
 - **Originales:** `tool/icono/buzon.svg` y `buzon-pequeno.svg`, con menos margen para tamaños de menos de 40 píxeles. `tool/icono/generar.sh` crea los demás archivos.
 - **Android:** la forma del fondo la pone cada móvil. En la barra de estado, el sobre va de un solo color, como pide el sistema.
-- **Linux:** el azul sale en la barra de ventanas, el menú y los avisos. Junto al reloj va el sobre de línea fina del tema del escritorio, sin fondo, como los demás iconos del panel (pedido por el autor).
+- **Linux:** el azul sale en la barra de ventanas, el menú y los avisos. El de la barra de ventanas lleva encima los mensajes sin leer.
+- **Junto al reloj (pedido por el autor):** un sobre macizo de un solo color, sin fondo. Arriba a la derecha, un hueco redondo con los mensajes sin leer de Entrada, sumando todas las cuentas: el número exacto hasta 99 y después «99+». Al ser un hueco, siempre tiene el color de la barra, y el escritorio pinta el resto claro u oscuro. Los dibuja `tool/icono/bandeja.py`. En Windows irá el mismo.
 
 ## Pantallas
 

@@ -1407,12 +1407,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Listing dco_decode_listing(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return Listing(
       validity: dco_decode_u_32(arr[0]),
       items: dco_decode_list_summary(arr[1]),
       older: dco_decode_bool(arr[2]),
+      unread: dco_decode_u_32(arr[3]),
     );
   }
 
@@ -1860,7 +1861,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_validity = sse_decode_u_32(deserializer);
     var var_items = sse_decode_list_summary(deserializer);
     var var_older = sse_decode_bool(deserializer);
-    return Listing(validity: var_validity, items: var_items, older: var_older);
+    var var_unread = sse_decode_u_32(deserializer);
+    return Listing(
+      validity: var_validity,
+      items: var_items,
+      older: var_older,
+      unread: var_unread,
+    );
   }
 
   @protected
@@ -2306,6 +2313,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.validity, serializer);
     sse_encode_list_summary(self.items, serializer);
     sse_encode_bool(self.older, serializer);
+    sse_encode_u_32(self.unread, serializer);
   }
 
   @protected

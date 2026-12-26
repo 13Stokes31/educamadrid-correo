@@ -300,6 +300,11 @@ impl Store {
             validity: self.validity(folder)?.unwrap_or_default(),
             items,
             older: count > most,
+            unread: self.db.query_row(
+                "SELECT count(*) FROM messages WHERE folder = ?1 AND NOT seen",
+                [folder],
+                |r| r.get(0),
+            )?,
         })
     }
 
@@ -671,6 +676,8 @@ mod tests {
         store.mark("INBOX", 1, true, true).unwrap();
         drop(store);
         let store = Store::on_disk(&place, KEY).unwrap();
+        // Cuenta también los que no caben en la lista.
+        assert_eq!(store.listing("INBOX", 0).unwrap().unread, 1);
         let items = store.listing("INBOX", 200).unwrap().items;
         assert_eq!(
             items.iter().map(|m| (m.uid, m.seen)).collect::<Vec<_>>(),

@@ -18,6 +18,7 @@ constexpr char kXml[] = R"xml(<node>
     <property name="Title" type="s" access="read"/>
     <property name="Status" type="s" access="read"/>
     <property name="IconName" type="s" access="read"/>
+    <property name="IconThemePath" type="s" access="read"/>
     <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
     <property name="ItemIsMenu" type="b" access="read"/>
     <property name="Menu" type="o" access="read"/>
@@ -26,6 +27,8 @@ constexpr char kXml[] = R"xml(<node>
     <method name="SecondaryActivate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
     <method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
     <method name="Scroll"><arg type="i" direction="in"/><arg type="s" direction="in"/></method>
+    <signal name="NewIcon"/>
+    <signal name="NewToolTip"/>
   </interface>
   <interface name="com.canonical.dbusmenu">
     <property name="Version" type="u" access="read"/>
@@ -66,6 +69,9 @@ struct Tray {
   TrayQuit quit = nullptr;
   gpointer data = nullptr;
 } tray;
+
+// Fuera de `tray` porque dura aunque el icono no esté.
+gint64 unread = 0;
 
 const gchar* label(gint32 id) { return id == kOpen ? "Abrir Buzón" : "Salir"; }
 
@@ -117,6 +123,18 @@ void item_call(GDBusConnection*, const gchar*, const gchar*, const gchar*,
   }
 }
 
+// Los dibujos de tool/icono/bandeja.py. Plasma exige que la carpeta se llame `icons`.
+gchar* icons_folder() {
+  g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
+  g_autofree gchar* folder = g_path_get_dirname(program ? program : ".");
+  return g_build_filename(folder, "data", "bandeja", "icons", nullptr);
+}
+
+// El último, el 100, pone «99+».
+gchar* icon_name() {
+  return g_strdup_printf("buzon-panel-%d", static_cast<int>(CLAMP(unread, 0, 100)));
+}
+
 GVariant* item_get(GDBusConnection*, const gchar*, const gchar*, const gchar*,
                    const gchar* name, GError**, gpointer) {
   if (g_strcmp0(name, "Category") == 0) {
@@ -125,13 +143,22 @@ GVariant* item_get(GDBusConnection*, const gchar*, const gchar*, const gchar*,
   if (g_strcmp0(name, "Id") == 0) return g_variant_new_string(APPLICATION_ID);
   if (g_strcmp0(name, "Status") == 0) return g_variant_new_string("Active");
   if (g_strcmp0(name, "IconName") == 0) {
-    // El sobre de línea fina del tema del escritorio, como los demás iconos del panel, y no
-    // el azul de Buzón: lo prefiere el autor, y el escritorio lo pinta claro u oscuro.
-    return g_variant_new_string("mail-unread");
+    g_autofree gchar* folder = icons_folder();
+    g_autofree gchar* icon = icon_name();
+    g_autofree gchar* file = g_strdup_printf("%s/%s.svg", folder, icon);
+    // Si falta el dibujo, el sobre del escritorio: sin icono no se podría volver.
+    gboolean drawn = g_file_test(file, G_FILE_TEST_EXISTS);
+    return g_variant_new_string(drawn ? icon : "mail-unread");
   }
   if (g_strcmp0(name, "ToolTip") == 0) {
-    return g_variant_new("(sa(iiay)ss)", "", nullptr, "Buzón",
-                         "Sigue abierto en segundo plano");
+    g_autofree gchar* text =
+        unread == 0   ? g_strdup("Sigue abierto en segundo plano")
+        : unread == 1 ? g_strdup("Un mensaje sin leer")
+                      : g_strdup_printf("%" G_GINT64_FORMAT " mensajes sin leer", unread);
+    return g_variant_new("(sa(iiay)ss)", "", nullptr, "Buzón", text);
+  }
+  if (g_strcmp0(name, "IconThemePath") == 0) {
+    return g_variant_new_take_string(icons_folder());
   }
   if (g_strcmp0(name, "ItemIsMenu") == 0) return g_variant_new_boolean(FALSE);
   if (g_strcmp0(name, "Menu") == 0) return g_variant_new_object_path(kMenuPath);
@@ -274,4 +301,16 @@ void tray_hide() {
   g_free(tray.name);
   g_free(tray.token);
   tray = Tray();
+}
+
+void tray_unread(gint64 count) {
+  if (count == unread) return;
+  unread = count;
+  if (tray.item == 0) return;
+  const gchar* const signals[] = {"NewIcon", "NewToolTip"};
+  for (const gchar* name : signals) {
+    g_dbus_connection_emit_signal(tray.bus, nullptr, kItemPath,
+                                  "org.kde.StatusNotifierItem", name, nullptr,
+                                  nullptr);
+  }
 }

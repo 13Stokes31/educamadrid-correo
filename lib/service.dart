@@ -521,6 +521,12 @@ class Account {
     ];
   }
 
+  // Los que están sin leer en Entrada. Los de la lista se cuentan aquí, para que el número
+  // cambie nada más abrir uno; `_deeper` son los más antiguos, que no están en ella.
+  int _deeper = 0;
+  int get unread => _deeper + _unread(notes(inbox));
+  static int _unread(List<Note> all) => all.where((n) => !n.seen).length;
+
   List<Note> get outbox => notes(sentFolder);
 
   // Lo último descargado, sin esperar a la red.
@@ -565,9 +571,10 @@ class Account {
     if (demo) return;
     for (var tries = 0; tries < 3; tries++) {
       final before = _changes;
-      final (rows, more) = await list(f, _most[f.path] ?? page);
+      final (rows, more, unread) = await list(f, _most[f.path] ?? page);
       if (before == _changes) {
         mail[f.path] = rows;
+        if (f.path == inbox.path) _deeper = unread - _unread(rows);
         more ? older.add(f.path) : older.remove(f.path);
         return;
       }
@@ -597,10 +604,10 @@ class Account {
     await reload(f);
   }
 
-  // Los `most` más nuevos de la copia, y si hay más.
-  Future<(List<Note>, bool)> list(Folder f, int most) async {
+  // Los `most` más nuevos de la copia, si hay más y cuántos hay sin leer en total.
+  Future<(List<Note>, bool, int)> list(Folder f, int most) async {
     final data = await (await engine).listing(folder: f.path, most: most);
-    return (_notes(f, data), data.older);
+    return (_notes(f, data), data.older, data.unread);
   }
 
   List<Note> _notes(Folder f, rust.Listing data) {

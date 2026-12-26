@@ -22,6 +22,15 @@ Future<void> showWindow() async {
   }
 }
 
+// Los mensajes sin leer, para el número del icono junto al reloj y el de la barra de ventanas.
+Future<void> showUnread(int count) async {
+  try {
+    await _channel.invokeMethod<void>('sinleer', count);
+  } on MissingPluginException {
+    // Android pone el número por su cuenta, según los avisos que haya.
+  }
+}
+
 // Lo que se hace al elegir «Salir».
 void onQuit(Future<void> Function()? act) =>
     _channel.setMethodCallHandler(act == null ? null : (_) => act());
