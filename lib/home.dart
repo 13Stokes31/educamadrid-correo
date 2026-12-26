@@ -157,8 +157,9 @@ class _Home extends State<Home> {
       case NewsKind.online || NewsKind.offline:
         // Al volver la red se pone al día. Al perderla, la lista pasa a decirlo.
         for (final (b, f) in boxes) {
-          if (b == a) load(a, f, quiet: true);
+          if (b == a) await load(a, f, quiet: true);
         }
+        if (news.kind == NewsKind.online) await loadRest(a);
     }
     if (mounted) setState(() {});
   }

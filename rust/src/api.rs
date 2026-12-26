@@ -1,5 +1,5 @@
 // FRB executes these blocking calls on its worker pool. No credentials in errors.
-use crate::{frb_generated::StreamSink, server::educamadrid};
+use crate::{engine::Who, frb_generated::StreamSink, server::educamadrid};
 use flutter_rust_bridge::frb;
 use std::{path::Path, sync::Arc};
 
@@ -151,7 +151,7 @@ impl Engine {
     }
 
     pub fn sync_folders(&self, asked: bool) -> Result<(), String> {
-        self.0.sync_folders(asked)
+        self.0.sync_folders(who(asked))
     }
 
     pub fn listing(&self, folder: String) -> Result<Listing, String> {
@@ -159,7 +159,7 @@ impl Engine {
     }
 
     pub fn sync(&self, folder: String, asked: bool) -> Result<(), String> {
-        self.0.sync(&folder, asked)
+        self.0.sync(&folder, who(asked))
     }
 
     pub fn read(&self, folder: String, uid: u32, validity: u32) -> Result<Content, String> {
@@ -194,5 +194,13 @@ impl Engine {
     /// Cierra las conexiones. Con `erase` borra también la copia local.
     pub fn close(&self, erase: bool) {
         self.0.close(erase);
+    }
+}
+
+fn who(asked: bool) -> Who {
+    if asked {
+        Who::Retry
+    } else {
+        Who::Alone
     }
 }

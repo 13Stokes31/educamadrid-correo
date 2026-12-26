@@ -42,6 +42,18 @@ const BROKEN: &str = "No se puede usar la copia de los correos en este equipo.";
 
 type Session = imap::Session<Line>;
 
+// Quién necesita entrar en el servidor.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Who {
+    // La aplicación por su cuenta.
+    Alone,
+    // Quien la usa, al abrir, mover o enviar algo.
+    Person,
+    // Quien la usa, al pedir que se actualice o al entrar: puede haber corregido la
+    // contraseña.
+    Retry,
+}
+
 // Decide si se puede entrar en el servidor.
 #[derive(Default)]
 struct Gate {
@@ -50,11 +62,10 @@ struct Gate {
 }
 
 impl Gate {
-    // `asked`: lo ha pedido quien usa la aplicación, no la aplicación sola.
-    fn check(&mut self, now: Instant, asked: bool) -> Result<(), &'static str> {
+    fn check(&mut self, now: Instant, who: Who) -> Result<(), &'static str> {
         if self
             .denied
-            .is_some_and(|t| !asked || now.duration_since(t) < PENANCE)
+            .is_some_and(|t| who != Who::Retry || now.duration_since(t) < PENANCE)
         {
             return Err(DENIED);
         }
@@ -65,7 +76,8 @@ impl Gate {
         {
             self.logins.pop_front();
         }
-        if self.logins.len() >= if asked { LOGINS } else { ALONE } {
+        let most = if who == Who::Alone { ALONE } else { LOGINS };
+        if self.logins.len() >= most {
             return Err(BUSY);
         }
         Ok(())
@@ -182,9 +194,9 @@ impl Engine {
         self.awake.notify_all();
     }
 
-    fn enter(&self, asked: bool) -> Result<Open, String> {
+    fn enter(&self, who: Who) -> Result<Open, String> {
         let _alone = lock(&self.door);
-        lock(&self.gate).check(Instant::now(), asked)?;
+        lock(&self.gate).check(Instant::now(), who)?;
         // Lo que falla antes de dar la contraseña no cuenta como una entrada.
         let line = reach(&self.server)?;
         lock(&self.gate).logins.push_back(Instant::now());
@@ -214,7 +226,7 @@ impl Engine {
     // repetir sin peligro si la conexión se corta a la mitad.
     fn with_session<R>(
         &self,
-        asked: bool,
+        who: Who,
         again: bool,
         mut work: impl FnMut(&mut Session) -> Result<R, String>,
     ) -> Result<R, String> {
@@ -229,11 +241,11 @@ impl Engine {
         let reused = old.is_some();
         let mut open = match old {
             Some(open) => open,
-            None => self.enter(asked)?,
+            None => self.enter(who)?,
         };
         let mut result = work(&mut open.session);
         if result.is_err() && open.broken() && reused && again {
-            open = self.enter(asked)?;
+            open = self.enter(who)?;
             result = work(&mut open.session);
         }
         while open.session.unsolicited_responses.try_recv().is_ok() {}
@@ -253,8 +265,8 @@ impl Engine {
         self.with_store(|s| s.folders())
     }
 
-    pub fn sync_folders(&self, asked: bool) -> Result<(), String> {
-        let all = self.with_session(asked, true, mail::folders_in)?;
+    pub fn sync_folders(&self, who: Who) -> Result<(), String> {
+        let all = self.with_session(who, true, mail::folders_in)?;
         if self.with_store(|s| s.set_folders(&all))? {
             self.tell(NewsKind::Folders, "");
         }
@@ -267,8 +279,8 @@ impl Engine {
 
     // Deja la copia de una carpeta como está en el servidor: lo nuevo, lo que se ha ido
     // y lo leído. Lo descargado queda guardado aunque la conexión se corte después.
-    pub fn sync(&self, folder: &str, asked: bool) -> Result<(), String> {
-        self.with_session(asked, true, |s| self.sync_in(s, folder))
+    pub fn sync(&self, folder: &str, who: Who) -> Result<(), String> {
+        self.with_session(who, true, |s| self.sync_in(s, folder))
     }
 
     fn sync_in(&self, s: &mut Session, folder: &str) -> Result<(), String> {
@@ -342,7 +354,7 @@ impl Engine {
         self.check(folder, validity)?;
         self.with_store(|c| c.mark(folder, uid, seen, false))?;
         self.tell(NewsKind::Mail, folder);
-        let _ = self.with_session(false, true, |s| {
+        let _ = self.with_session(Who::Person, true, |s| {
             if s.select(folder).map_err(|_| NETWORK)?.uid_validity == Some(validity) {
                 self.tell_server(s, folder)?;
             }
@@ -367,8 +379,9 @@ impl Engine {
             }
             return Ok(content);
         }
-        let (raw, content) =
-            self.with_session(false, true, |s| mail::read_in(s, folder, uid, validity))?;
+        let (raw, content) = self.with_session(Who::Person, true, |s| {
+            mail::read_in(s, folder, uid, validity)
+        })?;
         self.with_store(|c| {
             c.mark(folder, uid, true, true)?;
             c.keep(folder, uid, &raw)
@@ -386,7 +399,7 @@ impl Engine {
     ) -> Result<(), String> {
         self.check(folder, validity)?;
         // Sin repetir: no se sabría si el primer intento llegó a mover o a copiar.
-        self.with_session(false, false, |s| {
+        self.with_session(Who::Person, false, |s| {
             if !self.with_store(|c| c.pending(folder))?.is_empty() {
                 s.select(folder).map_err(|_| NETWORK)?;
                 self.tell_server(s, folder)?;
@@ -402,7 +415,7 @@ impl Engine {
     pub fn send(&self, draft: Draft) -> Result<bool, String> {
         let copy = mail::send(&self.server, &self.user, &self.password, draft)?;
         // El mensaje ya ha salido: un fallo desde aquí no debe invitar a repetirlo.
-        let saved = self.with_session(false, false, |s| mail::save_sent(s, &copy));
+        let saved = self.with_session(Who::Person, false, |s| mail::save_sent(s, &copy));
         Ok(saved.unwrap_or(false))
     }
 
@@ -451,7 +464,7 @@ impl Engine {
     }
 
     fn watch_inbox(&self, online: &mut bool) -> Result<(), String> {
-        let mut open = self.enter(false)?;
+        let mut open = self.enter(Who::Alone)?;
         if !*online {
             *online = true;
             self.tell(NewsKind::Online, "");
@@ -464,14 +477,14 @@ impl Engine {
             while self.mode() == Mode::Awake {
                 self.sleep(POLL, false);
                 if self.mode() == Mode::Awake {
-                    self.sync("INBOX", false)?;
+                    self.sync("INBOX", Who::Alone)?;
                 }
             }
             return Ok(());
         }
         s.examine("INBOX").map_err(|_| NETWORK)?;
         // Lo que haya llegado mientras no se escuchaba.
-        self.sync("INBOX", false)?;
+        self.sync("INBOX", Who::Alone)?;
         while self.mode() == Mode::Awake {
             let wait = s.idle().map_err(|_| NETWORK)?;
             let news = wait.wait_with_timeout(WATCH).map_err(|_| NETWORK)?;
@@ -479,7 +492,7 @@ impl Engine {
             s.noop().map_err(|_| NETWORK)?;
             while s.unsolicited_responses.try_recv().is_ok() {}
             if news == imap::extensions::idle::WaitOutcome::MailboxChanged {
-                self.sync("INBOX", false)?;
+                self.sync("INBOX", Who::Alone)?;
             }
         }
         let _ = s.logout();
@@ -528,7 +541,7 @@ mod tests {
     fn se_ponen_al_dia_altas_bajas_y_leidos_sin_repetir_descargas() {
         let fake = server(3);
         let e = open(&fake, None);
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         assert_eq!(subjects(&e), ["m3", "m2", "m1"]);
         fake.change(|s| {
             let inbox = s.mailbox("INBOX");
@@ -537,7 +550,7 @@ mod tests {
             inbox.add(letter("m4"), false);
             s.orders.clear();
         });
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         assert_eq!(subjects(&e), ["m4", "m3", "m1"]);
         let seen: Vec<_> = e.listing("INBOX").unwrap().items;
         assert_eq!(
@@ -548,7 +561,7 @@ mod tests {
         assert_eq!(fake.state().count("HEADER.FIELDS"), 1);
         assert_eq!(fake.state().count("UID FETCH 4 "), 1);
         fake.change(|s| s.mailbox("INBOX").mails.clear());
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         assert!(subjects(&e).is_empty());
     }
     #[test]
@@ -557,11 +570,11 @@ mod tests {
         let e = open(&fake, None);
         // La segunda tanda llega a medias.
         fake.state().cut = Some(("UID FETCH 70,", 900));
-        assert!(e.sync("INBOX", true).is_err());
+        assert!(e.sync("INBOX", Who::Retry).is_err());
         assert_eq!(subjects(&e).len(), 50);
         assert_eq!(subjects(&e)[0], "m120");
         fake.state().orders.clear();
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         assert_eq!(subjects(&e).len(), 120);
         assert_eq!(subjects(&e)[119], "m1");
         // Sigue por donde iba: lo que ya estaba no se vuelve a pedir.
@@ -572,7 +585,7 @@ mod tests {
     fn solo_se_tienen_a_mano_los_ultimos() {
         let fake = server(WINDOW as usize + 5);
         let e = open(&fake, None);
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         let all = subjects(&e);
         assert_eq!(all.len(), WINDOW as usize);
         assert_eq!((all[0].as_str(), all[199].as_str()), ("m205", "m6"));
@@ -581,8 +594,8 @@ mod tests {
     fn todo_va_por_la_misma_sesion() {
         let fake = server(2);
         let e = open(&fake, None);
-        e.sync("INBOX", true).unwrap();
-        e.sync_folders(true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
+        e.sync_folders(Who::Retry).unwrap();
         assert_eq!(e.folders().unwrap().len(), 4);
         assert_eq!(e.read("INBOX", 1, 7).unwrap().text.trim(), "Texto de m1");
         e.mark("INBOX", 1, 7, false).unwrap();
@@ -597,10 +610,10 @@ mod tests {
     fn si_se_corta_la_sesion_se_abre_otra_y_se_repite() {
         let fake = server(1);
         let e = open(&fake, None);
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         fake.state().cut = Some(("EXAMINE", 0));
         fake.change(|s| s.mailbox("INBOX").add(letter("m2"), false));
-        e.sync("INBOX", false).unwrap();
+        e.sync("INBOX", Who::Alone).unwrap();
         assert_eq!(subjects(&e), ["m2", "m1"]);
         assert_eq!(fake.state().logins, 2);
     }
@@ -608,14 +621,14 @@ mod tests {
     fn mover_no_se_repite_si_no_se_sabe_que_ha_pasado() {
         let fake = server(1);
         let e = open(&fake, None);
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         // El servidor lo mueve, pero la respuesta no llega.
         fake.state().cut = Some(("UID MOVE", 0));
         assert!(e.move_message("INBOX", 1, 7, "Papelera").is_err());
         assert_eq!(fake.state().count("UID MOVE"), 1);
         assert_eq!(subjects(&e), ["m1"]);
         // Al actualizar se ve lo que ha pasado de verdad.
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         assert!(subjects(&e).is_empty());
         assert_eq!(fake.state().mailbox("Papelera").mails.len(), 1);
     }
@@ -624,8 +637,8 @@ mod tests {
         let fake = server(2);
         let place = place("sin-red");
         let e = open(&fake, Some((&place, KEY)));
-        e.sync("INBOX", true).unwrap();
-        e.sync_folders(true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
+        e.sync_folders(Who::Retry).unwrap();
         e.read("INBOX", 1, 7).unwrap();
         e.close(false);
         assert!(e.listing("INBOX").is_err());
@@ -637,7 +650,7 @@ mod tests {
         assert_eq!(e.read("INBOX", 1, 7).unwrap().text.trim(), "Texto de m1");
         // El que nunca se abrió no está, y se dice por qué.
         assert!(e.read("INBOX", 2, 7).is_err());
-        assert!(e.sync("INBOX", true).is_err());
+        assert!(e.sync("INBOX", Who::Retry).is_err());
         assert_eq!(subjects(&e), ["m2", "m1"]);
         // Al quitar la cuenta se borra entera.
         e.close(true);
@@ -647,19 +660,19 @@ mod tests {
     fn lo_marcado_sin_red_llega_despues_al_servidor() {
         let fake = server(2);
         let e = open(&fake, None);
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         e.read("INBOX", 1, 7).unwrap();
         assert!(fake.state().mailbox("INBOX").mails[0].seen);
         fake.state().down = true;
         e.mark("INBOX", 1, 7, false).unwrap();
         assert!(!e.listing("INBOX").unwrap().items[1].seen);
         fake.state().down = false;
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         assert!(!e.listing("INBOX").unwrap().items[1].seen);
         assert!(!fake.state().mailbox("INBOX").mails[0].seen);
         // Ya no está pendiente: lo que se marque después en otro sitio manda.
         fake.change(|s| s.mailbox("INBOX").mails[0].seen = true);
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         assert!(e.listing("INBOX").unwrap().items[1].seen);
         assert!(fake.state().mailbox("INBOX").mails[0].seen);
     }
@@ -667,14 +680,14 @@ mod tests {
     fn si_el_servidor_cierra_la_sesion_la_orden_siguiente_funciona() {
         let fake = server(2);
         let e = open(&fake, None);
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         let close = || {
             fake.state().down = true;
             thread::sleep(Duration::from_millis(60));
             fake.state().down = false;
         };
         close();
-        e.sync("INBOX", false).unwrap();
+        e.sync("INBOX", Who::Alone).unwrap();
         assert_eq!(fake.state().logins, 2);
         // Mover no se repite, así que antes se comprueba que la sesión sigue viva.
         close();
@@ -686,7 +699,7 @@ mod tests {
     fn si_el_servidor_vuelve_a_numerar_se_empieza_de_nuevo() {
         let fake = server(2);
         let e = open(&fake, None);
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         e.read("INBOX", 1, 7).unwrap();
         fake.change(|s| {
             let inbox = s.mailbox("INBOX");
@@ -694,7 +707,7 @@ mod tests {
             inbox.mails.remove(0);
             inbox.mails[0].uid = 1;
         });
-        e.sync("INBOX", true).unwrap();
+        e.sync("INBOX", Who::Retry).unwrap();
         assert_eq!(subjects(&e), ["m2"]);
         // El 1 de antes era otro mensaje.
         assert_eq!(e.read("INBOX", 1, 7).err().as_deref(), Some(CHANGED));
@@ -739,11 +752,11 @@ mod tests {
         let fake = server(1);
         fake.state().password = "otra".into();
         let e = open(&fake, None);
-        assert_eq!(e.sync("INBOX", true), Err(DENIED.into()));
+        assert_eq!(e.sync("INBOX", Who::Retry), Err(DENIED.into()));
         e.listen(|_| {});
         for _ in 0..5 {
-            assert_eq!(e.sync("INBOX", false), Err(DENIED.into()));
-            assert_eq!(e.sync("INBOX", true), Err(DENIED.into()));
+            assert_eq!(e.sync("INBOX", Who::Alone), Err(DENIED.into()));
+            assert_eq!(e.sync("INBOX", Who::Retry), Err(DENIED.into()));
         }
         thread::sleep(RETRY * 5);
         assert_eq!(fake.state().logins, 1);
@@ -755,7 +768,7 @@ mod tests {
         fake.state().password = "otra".into();
         let e = open(&fake, None);
         e.listen(|_| {});
-        let _ = e.sync("INBOX", true);
+        let _ = e.sync("INBOX", Who::Retry);
         thread::sleep(RETRY * 5);
         assert_eq!(fake.state().logins, 1);
         e.close(false);
@@ -766,17 +779,17 @@ mod tests {
         let after = |s| start + Duration::from_secs(s);
         let mut gate = Gate::default();
         for i in 0..LOGINS as u64 {
-            let alone = gate.check(after(i), false);
+            let alone = gate.check(after(i), Who::Alone);
             assert_eq!(alone.is_ok(), i < ALONE as u64);
-            assert_eq!(gate.check(after(i), true), Ok(()));
+            assert_eq!(gate.check(after(i), Who::Person), Ok(()));
             gate.logins.push_back(after(i));
         }
-        assert_eq!(gate.check(after(20), true), Err(BUSY));
-        assert_eq!(gate.check(after(620), true), Ok(()));
+        assert_eq!(gate.check(after(20), Who::Retry), Err(BUSY));
+        assert_eq!(gate.check(after(620), Who::Retry), Ok(()));
         gate.denied = Some(after(700));
-        assert_eq!(gate.check(after(710), true), Err(DENIED));
-        assert_eq!(gate.check(after(740), true), Ok(()));
-        assert_eq!(gate.check(after(99_999), false), Err(DENIED));
+        assert_eq!(gate.check(after(710), Who::Retry), Err(DENIED));
+        assert_eq!(gate.check(after(740), Who::Retry), Ok(()));
+        assert_eq!(gate.check(after(99_999), Who::Person), Err(DENIED));
     }
     #[test]
     fn un_mensaje_enviado_queda_en_enviados() {
@@ -809,7 +822,7 @@ mod tests {
             ..fake.server()
         };
         let e = Engine::open(server, "ficticio".into(), "ficticia".into(), None).unwrap();
-        assert!(e.sync("INBOX", true).is_err());
+        assert!(e.sync("INBOX", Who::Retry).is_err());
         // La contraseña no ha llegado a salir.
         assert_eq!(fake.state().logins, 0);
         assert!(fake.state().orders.is_empty());
