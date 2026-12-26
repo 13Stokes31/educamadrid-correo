@@ -16,6 +16,7 @@ Compila con `./compilar.sh linux`, abre `build/linux/x64/release/bundle/buzon` y
 - [ ] **Diseño.** Se parece a las capturas de `docs/diseno/`, en claro y en oscuro (cambia el tema de Plasma). El menú del sello, arriba a la derecha, abre **Autocompletado** y **Cerrar sesión**.
 - [ ] **Varias cuentas.** En el menú del sello, **Añadir cuenta** abre una segunda cuenta ficticia. **Todas las entradas** las junta, cada mensaje dice de qué cuenta es y las carpetas de cada una se pliegan. **Responder** en «Portátiles del carro 2» pone `coordinacion@example.org` en **De**.
 - [ ] Todo lo anterior con la ventana estrecha, como en un móvil.
+- [ ] **Formato.** «Nuevas lecturas para el trimestre» sale con una imagen, colores y una tabla. **Mostrar imágenes** avisa de que la demo no descarga nada, y el enlace pregunta antes de abrir `example.org`.
 
 ## Con una cuenta de pruebas autorizada
 
@@ -27,6 +28,8 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 
 - [x] Se puede entrar y se ven Entrada y Enviados.
 - [x] **E2 y E3 (automático).** Mensajes con formato y boletines de la papelera salen con texto, sin restos de HTML.
+- [x] **Formato (automático, 26-12-2026).** 44 mensajes ya leídos de la cuenta del autor se dibujan sin fallos a 1000 y 360 píxeles, en claro y oscuro. Solo se contaron, sin mirar el contenido.
+- [ ] **Formato.** Un boletín se parece al de la web, **Mostrar imágenes** las carga y sus enlaces se abren en el navegador.
 - [ ] **E2 y E3.** Un boletín se lee con comodidad y un mensaje con un `.txt` adjunto muestra el cuerpo, no el adjunto.
 - [x] **E4.** Los remitentes de fuera llevan «Externo».
 - [x] **E6.** Enviarse un mensaje y responderlo: los dos salen en la misma conversación y la copia aparece una sola vez en Enviados.

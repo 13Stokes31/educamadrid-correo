@@ -2,6 +2,8 @@
 
 Propuesta de la revisión. El autor puede cambiar el orden. No se empieza una fase sin su visto bueno.
 
+Orden acordado el 26-12-2026: fase 1, fase 3, lo que falta de la fase 4, interfaz con lo que falta de la fase 5 y, por último, fase 6. Se para al terminar cada una para que el autor la pruebe.
+
 ## Fase 0. Preparar el terreno
 
 - [x] Repositorio Git con la versión 0.1.1 sin cambios como primer commit.
@@ -14,9 +16,10 @@ Propuesta de la revisión. El autor puede cambiar el orden. No se empieza una fa
 
 Prueba desechable, en una rama aparte.
 
-- [ ] Limpiar el HTML en Rust, por ejemplo con `ammonia`: sin scripts, formularios ni recursos remotos.
-- [ ] Mostrarlo en Linux con componentes de Flutter.
-- [ ] Probar con mensajes ficticios: texto con formato, tabla, boletín, imagen incrustada y HTML mal formado.
+- [x] Sin scripts, formularios ni recursos remotos. No hizo falta limpiar el HTML con `ammonia`: el visor no ejecuta nada y todas sus imágenes pasan por una función que decide Buzón (`_Factory`, en `lib/message.dart`). Rust descarta lo que atascaría la pantalla.
+- [x] Mostrarlo con componentes de Flutter: `flutter_widget_from_html_core`, aceptado por el autor el 26-12-2026 frente a meter un navegador.
+- [x] Probar con mensajes ficticios: texto con formato, tabla, boletín, imagen incrustada y HTML mal formado.
+- [x] Llevarlo a la aplicación, con enlaces que se puedan pulsar.
 
 **Terminada cuando** hay capturas de los cinco casos y una recomendación. Si el resultado no es aceptable, se comparan otras opciones antes de seguir, incluida Tauri.
 

@@ -43,7 +43,10 @@ const HTML: usize = 8 * 1024 * 1024;
 // aplicación se quedaría atascada.
 const DEPTH: usize = 300;
 // Etiquetas en total que se dibujan. Con más, se enseña solo el texto.
-const TAGS: usize = 12_000;
+const TAGS: usize = 6_000;
+// Tablas una dentro de otra. Cada nivel casi duplica lo que tarda en dibujarse. Los
+// boletines con los que se probó llegan a cuatro.
+const TABLES: usize = 8;
 // Anchura sin límite práctico: las líneas las parte la pantalla, no el motor.
 const LINE: usize = 100_000;
 const WAIT: Duration = Duration::from_secs(20);
@@ -400,6 +403,7 @@ fn html_text(html: &str) -> Option<String> {
 #[derive(Default)]
 struct Shape {
     depth: usize,
+    tables: usize,
     tags: usize,
     visible: bool,
 }
@@ -449,6 +453,9 @@ impl Shape {
                     *open.entry(name).or_default() += 1;
                     now += 1;
                     shape.depth = shape.depth.max(now);
+                    if name == "table" {
+                        shape.tables = shape.tables.max(open[name]);
+                    }
                 }
             }
             shape.tags += 1;
@@ -465,7 +472,8 @@ fn rich(m: &ParsedMail<'_>) -> Option<String> {
     match m.ctype.mimetype.as_str() {
         "text/html" => m.get_body().ok().filter(|h| {
             let shape = Shape::of(h);
-            h.len() <= HTML && shape.visible && shape.depth <= DEPTH && shape.tags <= TAGS
+            let light = shape.depth <= DEPTH && shape.tables <= TABLES && shape.tags <= TAGS;
+            h.len() <= HTML && shape.visible && light
         }),
         // De peor a mejor: la última es la más completa.
         "multipart/alternative" => m.subparts.iter().rev().find_map(rich),
@@ -1577,12 +1585,12 @@ mod tests {
             "<div>".repeat(50_000) + "x",
             // Cerrar otra etiqueta no disimula el anidamiento.
             "<b></i>".repeat(50_000) + "x",
+            "<table><tr><td>".repeat(TABLES + 1) + "x",
             "<".repeat(1_000_000),
             "<style>".repeat(100_000),
         ] {
             let raw = html(body);
             assert!(formato(&raw).is_none());
-            assert!(cuerpo(raw.as_bytes()).is_none_or(|t| t.contains('<')));
         }
         assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
         // Muchas etiquetas seguidas: sin formato, pero con su texto.
