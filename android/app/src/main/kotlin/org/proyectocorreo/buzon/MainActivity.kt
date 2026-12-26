@@ -12,8 +12,9 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import kotlin.concurrent.thread
 
-// Abrir y guardar adjuntos. En Android no se hace con rutas, sino dando permiso para
-// cada archivo. Lo llama lib/attachments.dart.
+// Abrir y guardar adjuntos, y abrir enlaces. En Android los adjuntos no se abren con
+// rutas, sino dando permiso para cada archivo. Lo llaman lib/attachments.dart y
+// lib/message.dart.
 class MainActivity : FlutterActivity() {
     private class Saving(val data: ByteArray, val result: MethodChannel.Result)
 
@@ -34,6 +35,10 @@ class MainActivity : FlutterActivity() {
                             result.success(null)
                         }
                         "guardar" -> save(call.argument("name")!!, Saving(call.argument("data")!!, result))
+                        "enlace" -> {
+                            browse(Uri.parse(call.argument("url")!!))
+                            result.success(null)
+                        }
                         "limpiar" -> result.success(copies.deleteRecursively())
                         else -> result.notImplemented()
                     }
@@ -59,6 +64,12 @@ class MainActivity : FlutterActivity() {
                 .setDataAndType(uri, type(name))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
         )
+    }
+
+    // Solo páginas web: un enlace no debe poner en marcha otra aplicación.
+    private fun browse(url: Uri) {
+        require(url.scheme == "https" || url.scheme == "http")
+        startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE))
     }
 
     private fun save(name: String, next: Saving) {

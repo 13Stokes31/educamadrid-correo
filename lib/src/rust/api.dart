@@ -100,14 +100,23 @@ class Attachment {
 }
 
 /// Lo que se enseña al abrir un mensaje. `text` puede estar vacío si trae adjuntos.
+/// `html` está vacío si el mensaje no trae formato o no conviene dibujarlo.
 class Content {
   final String text;
+  final String html;
+  final List<Picture> pictures;
   final List<Attachment> attachments;
 
-  const Content({required this.text, required this.attachments});
+  const Content({
+    required this.text,
+    required this.html,
+    required this.pictures,
+    required this.attachments,
+  });
 
   @override
-  int get hashCode => text.hashCode ^ attachments.hashCode;
+  int get hashCode =>
+      text.hashCode ^ html.hashCode ^ pictures.hashCode ^ attachments.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -115,6 +124,8 @@ class Content {
       other is Content &&
           runtimeType == other.runtimeType &&
           text == other.text &&
+          html == other.html &&
+          pictures == other.pictures &&
           attachments == other.attachments;
 }
 
@@ -186,3 +197,22 @@ class Folder {
 
 /// Para qué sirve cada carpeta, en el orden en que se enseñan.
 enum FolderKind { inbox, sent, drafts, archive, other, junk, trash }
+
+/// Imagen que viaja dentro del mensaje. El HTML la pide como `cid:` y su `id`.
+class Picture {
+  final String id;
+  final Uint8List data;
+
+  const Picture({required this.id, required this.data});
+
+  @override
+  int get hashCode => id.hashCode ^ data.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Picture &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          data == other.data;
+}

@@ -8,10 +8,15 @@ import 'src/rust/api.dart' as rust;
 import 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
 import 'src/rust/frb_generated.dart';
 import 'contacts.dart';
+import 'demo_newsletter.dart';
 import 'web_contacts.dart';
 import 'web_schedule.dart' as web;
 
 export 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
+
+// Mensaje sin formato.
+Content plainContent(String text, [List<Attachment> files = const []]) =>
+    Content(text: text, html: '', pictures: const [], attachments: files);
 
 // Parte fija del aviso de `DENIED` en rust/src/mail.rs, que lo comprueba en sus pruebas.
 const deniedText = 'ha rechazado el usuario o la contraseña';
@@ -59,8 +64,8 @@ class Note {
   final List<Person> people, replyTo, to, cc, bcc;
   // Identificadores de la conversación, para que la respuesta no quede suelta.
   final String thread;
-  final String? demoBody;
-  final List<Attachment> demoFiles;
+  // Lo que se lee al abrirlo en la demo, donde no hay servidor.
+  final Content? sample;
   Note(
     this.uid,
     this.validity,
@@ -74,8 +79,7 @@ class Note {
     this.cc = const [],
     this.bcc = const [],
     this.thread = '',
-    this.demoBody,
-    this.demoFiles = const [],
+    this.sample,
   });
   // Como en el servidor: en la otra carpeta es otro mensaje, con otro número.
   Note copyTo(Folder to, int uid) => Note(
@@ -91,8 +95,7 @@ class Note {
     cc: cc,
     bcc: bcc,
     thread: thread,
-    demoBody: demoBody,
-    demoFiles: demoFiles,
+    sample: sample,
   );
   bool get outgoing => folder.outgoing;
   // Al actualizar llegan objetos nuevos del mismo mensaje.
@@ -293,7 +296,7 @@ class Account {
   // Leer un mensaje también lo marca como leído en el servidor.
   Future<Content> read(Note n) async {
     final content = demo
-        ? Content(text: n.demoBody!, attachments: n.demoFiles)
+        ? n.sample!
         : await rust.readMessage(
             user: user,
             password: _password,
@@ -403,8 +406,7 @@ class Account {
             to: people(d.to),
             cc: people(d.cc),
             bcc: people(d.bcc),
-            demoBody: d.body,
-            demoFiles: d.attachments,
+            sample: plainContent(d.body, d.attachments),
           ),
         );
     return true;
@@ -438,6 +440,7 @@ class Account {
       List<Person> to = const [],
       List<Person> cc = const [],
       List<Attachment> files = const [],
+      Content? sample,
     }) {
       mail
           .putIfAbsent(folder.path, () => [])
@@ -459,8 +462,7 @@ class Account {
               replyTo: [if (replyTo != null) Person('', replyTo, 'Remitente')],
               to: to,
               cc: cc,
-              demoBody: body,
-              demoFiles: files,
+              sample: sample ?? plainContent(body, files),
             ),
           );
     }
@@ -526,6 +528,9 @@ class Account {
       'Ya podéis reservar los nuevos ejemplares en el recreo.',
       185,
       replyTo: 'prestamos@example.org',
+      sample: demoNewsletter(
+        'Ya podéis reservar los nuevos ejemplares en el recreo.',
+      ),
     );
     example(
       4,

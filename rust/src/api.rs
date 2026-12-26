@@ -36,9 +36,18 @@ pub struct Attachment {
     pub data: Vec<u8>,
 }
 
+/// Imagen que viaja dentro del mensaje. El HTML la pide como `cid:` y su `id`.
+pub struct Picture {
+    pub id: String,
+    pub data: Vec<u8>,
+}
+
 /// Lo que se enseña al abrir un mensaje. `text` puede estar vacío si trae adjuntos.
+/// `html` está vacío si el mensaje no trae formato o no conviene dibujarlo.
 pub struct Content {
     pub text: String,
+    pub html: String,
+    pub pictures: Vec<Picture>,
     pub attachments: Vec<Attachment>,
 }
 

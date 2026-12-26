@@ -11,7 +11,7 @@ use mailparse::{MailAddr, MailHeader, MailHeaderMap, ParsedMail};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{json, Value};
 use std::{
-    collections::hash_map::RandomState,
+    collections::{hash_map::RandomState, HashMap},
     hash::{BuildHasher, Hasher},
     io::{Read, Write},
     net::{TcpStream, ToSocketAddrs},
@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use crate::api::{Attachment, Content, Draft, Folder, FolderKind};
+use crate::api::{Attachment, Content, Draft, Folder, FolderKind, Picture};
 use imap::types::NameAttribute;
 
 type Session = imap::Session<StreamOwned<ClientConnection, TcpStream>>;
@@ -39,6 +39,11 @@ const THREAD: usize = 20;
 const LIMIT: u32 = 40 * 1024 * 1024;
 // Un HTML mayor no es un correo normal y tardaría demasiado en convertirse.
 const HTML: usize = 8 * 1024 * 1024;
+// Etiquetas una dentro de otra. Un correo normal no pasa de unas decenas; con miles, la
+// aplicación se quedaría atascada.
+const DEPTH: usize = 300;
+// Etiquetas en total que se dibujan. Con más, se enseña solo el texto.
+const TAGS: usize = 12_000;
 // Anchura sin límite práctico: las líneas las parte la pantalla, no el motor.
 const LINE: usize = 100_000;
 const WAIT: Duration = Duration::from_secs(20);
@@ -380,7 +385,7 @@ fn is_attachment(m: &ParsedMail<'_>) -> bool {
 // Solo extrae el texto: no ejecuta scripts ni pide imágenes. Los enlaces quedan
 // numerados al final, para que se vea a dónde llevan de verdad.
 fn html_text(html: &str) -> Option<String> {
-    if html.len() > HTML {
+    if html.len() > HTML || Shape::of(html).depth > DEPTH {
         return None;
     }
     html2text::config::plain_no_decorate()
@@ -389,6 +394,120 @@ fn html_text(html: &str) -> Option<String> {
         .empty_img_mode(html2text::config::ImageRenderMode::IgnoreEmpty)
         .string_from_read(html.as_bytes(), LINE)
         .ok()
+}
+
+// Lo justo para saber si un HTML se puede dibujar, sin interpretarlo.
+#[derive(Default)]
+struct Shape {
+    depth: usize,
+    tags: usize,
+    visible: bool,
+}
+impl Shape {
+    fn of(html: &str) -> Shape {
+        let html = html.to_ascii_lowercase();
+        let mut shape = Shape::default();
+        let mut open: HashMap<&str, usize> = HashMap::new();
+        let mut now = 0;
+        let mut rest = html.as_str();
+        loop {
+            let (text, tag) = rest.split_once('<').unwrap_or((rest, ""));
+            shape.visible |= !text.replace("&nbsp;", "").trim().is_empty();
+            // Los comentarios de Outlook llevan tablas a medio cerrar que no cuentan.
+            if let Some(comment) = tag.strip_prefix("!--") {
+                rest = comment.split_once("-->").map_or("", |c| c.1);
+                continue;
+            }
+            let Some((tag, after)) = tag.split_once('>') else {
+                return shape;
+            };
+            rest = after;
+            let closing = tag.starts_with('/');
+            let name = tag
+                .trim_start_matches('/')
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .next()
+                .unwrap_or_default();
+            match name {
+                "style" | "script" | "title" if !closing => {
+                    let end = rest.find(&format!("</{name}")).unwrap_or(rest.len());
+                    rest = &rest[end..];
+                }
+                "img" => shape.visible = true,
+                // Se cierran solas, o no tienen nada dentro.
+                "" | "br" | "hr" | "meta" | "link" | "input" | "col" | "base" | "area" | "wbr"
+                | "p" | "li" | "td" | "th" | "tr" | "tbody" | "thead" | "tfoot" | "dt" | "dd"
+                | "option" => {}
+                _ if closing => {
+                    // Solo cierra algo si estaba abierto: `<b></i>` sigue anidando.
+                    if let Some(n) = open.get_mut(name).filter(|n| **n > 0) {
+                        *n -= 1;
+                        now -= 1;
+                    }
+                }
+                _ => {
+                    *open.entry(name).or_default() += 1;
+                    now += 1;
+                    shape.depth = shape.depth.max(now);
+                }
+            }
+            shape.tags += 1;
+        }
+    }
+}
+
+// El mensaje con su formato, o `None` si no lo trae o es mejor enseñar solo el texto.
+// No se limpia aquí: quien lo dibuja no ejecuta nada ni pide imágenes sin permiso.
+fn rich(m: &ParsedMail<'_>) -> Option<String> {
+    if is_attachment(m) {
+        return None;
+    }
+    match m.ctype.mimetype.as_str() {
+        "text/html" => m.get_body().ok().filter(|h| {
+            let shape = Shape::of(h);
+            h.len() <= HTML && shape.visible && shape.depth <= DEPTH && shape.tags <= TAGS
+        }),
+        // De peor a mejor: la última es la más completa.
+        "multipart/alternative" => m.subparts.iter().rev().find_map(rich),
+        "multipart/related" => m.subparts.first().and_then(rich),
+        // Las listas de correo añaden un pie de texto aparte: van una detrás de otra.
+        t if t.starts_with("multipart/") => {
+            let mut found = false;
+            let parts: Vec<_> = m
+                .subparts
+                .iter()
+                .filter_map(|part| {
+                    let html = rich(part);
+                    found |= html.is_some();
+                    html.or_else(|| plain(part).map(|t| escape(t.trim_end())))
+                })
+                .collect();
+            found.then(|| parts.join("\n"))
+        }
+        _ => None,
+    }
+}
+fn escape(text: &str) -> String {
+    let safe = text
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!("<div><br>{}</div>", safe.replace('\n', "<br>"))
+}
+
+// Imágenes que el HTML enseña dentro del texto, como el logo de una firma. Las demás
+// siguen siendo adjuntos.
+fn picture(m: &ParsedMail<'_>, html: &str) -> Option<Picture> {
+    let id = m.headers.get_first_value("Content-ID")?;
+    let id = id.trim().trim_matches(['<', '>']);
+    let used = html.match_indices("cid:").any(|(i, _)| {
+        let end = html[i + 4..].split(['"', '\'', ' ', '>', ')']).next();
+        end.is_some_and(|e| e == id || e.replace("%40", "@") == id)
+    });
+    (used && !id.is_empty()).then(|| Picture {
+        id: id.into(),
+        data: m.get_body_raw().unwrap_or_default(),
+    })
 }
 
 // Texto que hay que mostrar, o `None` si la parte no aporta ninguno.
@@ -425,13 +544,20 @@ fn plain(m: &ParsedMail<'_>) -> Option<String> {
     }
 }
 
-// Todo lo que no es el texto del mensaje, incluidas las imágenes incrustadas.
-fn collect_attachments(m: &ParsedMail<'_>, out: &mut Vec<Attachment>) {
+// Todo lo que no es el texto del mensaje.
+fn collect_attachments(
+    m: &ParsedMail<'_>,
+    html: &str,
+    pictures: &mut Vec<Picture>,
+    out: &mut Vec<Attachment>,
+) {
     let kind = m.ctype.mimetype.as_str();
     if kind.starts_with("multipart/") {
         for part in &m.subparts {
-            collect_attachments(part, out);
+            collect_attachments(part, html, pictures, out);
         }
+    } else if let Some(p) = picture(m, html) {
+        pictures.push(p);
     } else if is_attachment(m) || !matches!(kind, "text/plain" | "text/html") {
         let d = m.get_content_disposition();
         let given = d.params.get("filename").or(m.ctype.params.get("name"));
@@ -542,14 +668,22 @@ fn read_in<T: Read + Write>(
         .ok_or(CHANGED)?;
     let parsed = mailparse::parse_mail(bytes).map_err(|_| "Formato de mensaje desconocido.")?;
     let text = plain(&parsed).unwrap_or_default();
-    let mut attachments = vec![];
-    collect_attachments(&parsed, &mut attachments);
-    if text.is_empty() && attachments.is_empty() {
-        return Err("Este mensaje no tiene texto que mostrar. Puede contener solo imágenes de internet. Ábrelo en el correo web.".into());
+    let html = rich(&parsed).unwrap_or_default();
+    let (mut pictures, mut attachments) = (vec![], vec![]);
+    collect_attachments(&parsed, &html, &mut pictures, &mut attachments);
+    if text.is_empty() && html.is_empty() && attachments.is_empty() {
+        return Err(
+            "Este mensaje no tiene nada que Buzón pueda mostrar. Ábrelo en el correo web.".into(),
+        );
     }
     // Solo cuando ya hay algo que enseñar. Si falla, el mensaje se puede leer igual.
     let _ = s.uid_store(uid.to_string(), "+FLAGS.SILENT (\\Seen)");
-    Ok(Content { text, attachments })
+    Ok(Content {
+        text,
+        html,
+        pictures,
+        attachments,
+    })
 }
 
 pub fn mark_unread(
@@ -949,7 +1083,7 @@ mod tests {
         assert!(parsed.headers.get_first_value("Bcc").is_none());
         assert!(plain(&parsed).unwrap().contains("Un saludo, Íñigo"));
         let mut read = vec![];
-        collect_attachments(&parsed, &mut read);
+        collect_attachments(&parsed, "", &mut vec![], &mut read);
         assert_eq!(read.len(), 4);
         assert_eq!(read[0].name, names[0]);
         assert_eq!(read[3].name, names[3]);
@@ -1316,8 +1450,8 @@ mod tests {
     }
     #[test]
     fn lo_que_no_se_ha_podido_leer_sigue_sin_leer() {
-        let image = "Content-Type: text/html\r\n\r\n<img src='x'>\r\n";
-        for (mail, validity) in [(image, 7), (TEXTO, 8)] {
+        let empty = "Content-Type: text/html\r\n\r\n<p>&nbsp;</p>\r\n";
+        for (mail, validity) in [(empty, 7), (TEXTO, 8)] {
             let (text, orders) = buzon(mail, |s| read_in(s, "INBOX", 5, validity));
             assert!(text.is_err());
             assert!(!orders.iter().any(|o| o.contains("STORE")), "{orders:?}");
@@ -1410,5 +1544,67 @@ mod tests {
         assert_eq!(cuerpo(raw).unwrap(), "Hola");
         let raw = b"Content-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nCuerpo\r\n--x\r\nContent-Type: text/plain\r\nContent-ID: <estilo>\r\n\r\nRecurso\r\n--x--\r\n";
         assert_eq!(cuerpo(raw).unwrap(), "Cuerpo");
+    }
+    fn formato(raw: &str) -> Option<String> {
+        rich(&mailparse::parse_mail(raw.as_bytes()).unwrap())
+    }
+    #[test]
+    fn se_entrega_la_version_con_formato() {
+        let both = "Content-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nHola\r\n--x\r\nContent-Type: text/html\r\n\r\n<b>Hola</b>\r\n--x--\r\n";
+        assert_eq!(formato(both).unwrap().trim(), "<b>Hola</b>");
+        for none in [
+            "Content-Type: text/plain\r\n\r\nHola",
+            // Vacío a la vista: vale más la otra versión, si la hay.
+            "Content-Type: text/html\r\n\r\n<title>x</title><style>p{}</style><!-- a --><p>&nbsp;</p>",
+            "Content-Type: text/html; name=a.html\r\nContent-Disposition: attachment; filename=a.html\r\n\r\n<b>a</b>",
+        ] {
+            assert!(formato(none).is_none(), "{none}");
+        }
+        assert!(formato("Content-Type: text/html\r\n\r\n<img src='x'>").is_some());
+    }
+    #[test]
+    fn el_pie_de_una_lista_de_correo_no_se_pierde_ni_se_interpreta() {
+        let raw = "Content-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Hola</p>\r\n--x\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nLista <b> & más\r\nBaja\r\n--x--\r\n";
+        let html = formato(raw).unwrap();
+        assert!(html.contains("<p>Hola</p>"));
+        assert!(html.contains("Lista &lt;b&gt; &amp; más"), "{html}");
+    }
+    #[test]
+    fn un_html_que_atascaria_la_aplicacion_no_se_dibuja() {
+        let html = |body: String| format!("Content-Type: text/html\r\n\r\n{body}");
+        let start = std::time::Instant::now();
+        for body in [
+            "<div>".repeat(50_000) + "x",
+            // Cerrar otra etiqueta no disimula el anidamiento.
+            "<b></i>".repeat(50_000) + "x",
+            "<".repeat(1_000_000),
+            "<style>".repeat(100_000),
+        ] {
+            let raw = html(body);
+            assert!(formato(&raw).is_none());
+            assert!(cuerpo(raw.as_bytes()).is_none_or(|t| t.contains('<')));
+        }
+        assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
+        // Muchas etiquetas seguidas: sin formato, pero con su texto.
+        let long = html("<i>a</i> ".repeat(TAGS));
+        assert!(formato(&long).is_none());
+        assert!(cuerpo(long.as_bytes()).is_some());
+        // Lo que escriben los programas de correo sí pasa.
+        let word = "<!--[if mso]><table><tr><td><![endif]-->".repeat(2_000);
+        assert!(formato(&html(format!("{word}{}", "<p>a<li>b".repeat(2_000)))).is_some());
+    }
+    #[test]
+    fn las_imagenes_del_texto_no_salen_como_adjuntos() {
+        let image = |id: &str, name: &str| {
+            format!("--x\r\nContent-Type: image/png; name={name}\r\nContent-ID: <{id}>\r\nContent-Transfer-Encoding: base64\r\n\r\nAQID\r\n")
+        };
+        let raw = format!("Content-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Hola <img src=\"cid:logo%401\"></p>\r\n{}{}--x--\r\n", image("logo@1", "logo.png"), image("logo", "foto.png"));
+        let (content, _) = buzon(raw.leak(), |s| read_in(s, "INBOX", 5, 7));
+        let content = content.map_err(|e| panic!("{e}")).unwrap();
+        assert_eq!(content.pictures.len(), 1);
+        assert_eq!(content.pictures[0].id, "logo@1");
+        assert_eq!(content.pictures[0].data, [1, 2, 3]);
+        assert_eq!(content.attachments.len(), 1);
+        assert_eq!(content.attachments[0].name, "foto.png");
     }
 }

@@ -21,8 +21,7 @@ class _Fake extends Account {
       ]),
   ];
   @override
-  Future<Content> read(Note n) async =>
-      const Content(text: 'Hola', attachments: []);
+  Future<Content> read(Note n) async => plainContent('Hola');
   @override
   Future<void> moveOnServer(Note n, Folder to) async {
     if (error != null) throw error!;

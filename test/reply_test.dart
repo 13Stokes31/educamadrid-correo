@@ -31,7 +31,7 @@ void main() {
         DateTime.now(),
         const [Person('Uno', 'uno@example.org', 'Remitente')],
         thread: '<cero@example.org> <uno@example.org>',
-        demoBody: 'Hola',
+        sample: plainContent('Hola'),
       ),
     ];
     await t.pumpWidget(MaterialApp(home: Home([a])));

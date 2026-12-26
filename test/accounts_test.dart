@@ -45,7 +45,7 @@ class _Fake extends Account {
   Future<Content> read(Note n) async {
     log.add('leer');
     setSeen(n, true);
-    return const Content(text: 'Hola', attachments: []);
+    return plainContent('Hola');
   }
 
   @override

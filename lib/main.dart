@@ -10,6 +10,7 @@ import 'package:file_selector/file_selector.dart';
 import 'address_field.dart';
 import 'attachments.dart';
 import 'contacts.dart';
+import 'message.dart';
 import 'scheduled.dart';
 import 'service.dart';
 import 'stamp.dart';
@@ -1582,17 +1583,21 @@ class _Home extends State<Home> {
                   builder: (_, snap) {
                     if (snap.hasError) return Text(failure(snap.error!));
                     if (!snap.hasData) return const LinearProgressIndicator();
-                    final Content(:text, :attachments) = snap.data!;
+                    final content = snap.data!;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SelectableText(
-                          text.isEmpty ? 'Este mensaje no tiene texto.' : text,
-                          style: const TextStyle(height: 1.55, fontSize: 17),
+                        MessageBody(
+                          content,
+                          offline: a.demo,
+                          write: (email) => compose(from: a, to: [email]),
+                          notify: (message) {
+                            if (mounted) toast(context, message);
+                          },
                         ),
-                        if (attachments.isNotEmpty)
+                        if (content.attachments.isNotEmpty)
                           AttachmentList(
-                            attachments,
+                            content.attachments,
                             notify: (message) {
                               if (mounted) toast(context, message);
                             },
