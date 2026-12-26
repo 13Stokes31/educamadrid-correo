@@ -40,7 +40,7 @@ Prueba desechable, en una rama aparte.
 - [ ] Sincronización por UID: altas, bajas y cambios de estado.
 - [ ] Rust avisa a Flutter de los cambios. La interfaz lee solo de la copia local.
 - [ ] Modo de equipo compartido, sin nada en disco.
-- [ ] `lib/main.dart` dividido por pantallas y tema en un archivo propio.
+- [x] `lib/main.dart` dividido por pantallas y tema en un archivo propio.
 
 **Terminada cuando** la aplicación abre sin red mostrando lo último descargado, un mensaje ya leído se reabre sin conexión y las pruebas cubren un corte en mitad de la descarga.
 

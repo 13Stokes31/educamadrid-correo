@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
-import 'package:buzon/main.dart';
+import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 

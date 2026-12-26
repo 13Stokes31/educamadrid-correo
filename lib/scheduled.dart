@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'main.dart' show failure, toast;
 import 'service.dart';
+import 'widgets.dart';
 import 'web_schedule.dart';
 
 const _days = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];

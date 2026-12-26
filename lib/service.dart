@@ -4,11 +4,11 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'contacts.dart';
+import 'demo_newsletter.dart';
 import 'src/rust/api.dart' as rust;
 import 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
 import 'src/rust/frb_generated.dart';
-import 'contacts.dart';
-import 'demo_newsletter.dart';
 import 'web_contacts.dart';
 import 'web_schedule.dart' as web;
 

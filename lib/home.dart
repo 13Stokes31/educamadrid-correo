@@ -1,0 +1,1653 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ui' show AppExitResponse;
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'address_field.dart';
+import 'attachments.dart';
+import 'compose.dart';
+import 'contacts.dart';
+import 'login.dart';
+import 'message.dart';
+import 'scheduled.dart';
+import 'service.dart';
+import 'stamp.dart';
+import 'theme.dart';
+import 'webmail.dart' show webDenied;
+import 'widgets.dart';
+
+class Home extends StatefulWidget {
+  final List<Account> accounts;
+  const Home(this.accounts, {super.key});
+  @override
+  State<Home> createState() => _Home();
+}
+
+class _Home extends State<Home> {
+  // Ancho del lateral.
+  static const side = 188.0;
+  late final accounts = [...widget.accounts];
+  bool get several => accounts.length > 1;
+  bool get demo => accounts.first.demo;
+  // Cuenta a la vista. Sin cuenta se ven todas juntas.
+  late Account? shown = several ? null : accounts.first;
+  bool get joined => shown == null;
+  // Carpeta a la vista. Sin carpeta se ven los contactos.
+  Folder? current = inboxFolder;
+  // Cuentas que esconden sus carpetas en el lateral.
+  late final folded = {...accounts.skip(1)};
+  Mail? selected;
+  Future<Content>? reading;
+  final search = TextEditingController();
+  bool importing = false;
+  // Cuentas cuya agenda se está trayendo de la web.
+  final syncing = <Account>{};
+  // Carpetas que se están actualizando, y si se enseña el progreso.
+  final loading = <(Account, String), bool>{};
+  // Último error de cada carpeta.
+  final errors = <(Account, String), String>{};
+  // Actualización automática: cada tres minutos y al volver a la ventana, salvo que
+  // se acabe de actualizar.
+  Timer? every, recent;
+  // Último mensaje movido, mientras se pueda deshacer.
+  ({Account a, Note note, Folder to})? moving;
+  Timer? undoTimer;
+  // Movimientos enviados al servidor: al cerrar se espera a que terminen.
+  Future<void> working = Future.value();
+  static const store = FlutterSecureStorage();
+  // Do not mix older merged address books with full snapshots.
+  String bookKey(Account a) => 'buzon.web.v2.${a.user}';
+  String prefKey(Account a) => 'buzon.recent.v1.${a.user}';
+  String syncKey(Account a) => 'buzon.sync.v1.${a.user}';
+  String nameKey(Account a) => 'buzon.name.v1.${a.user}';
+  late final AppLifecycleListener lifecycle;
+
+  // Lo que está a la vista: una carpeta, o la misma en todas las cuentas.
+  List<(Account, Folder)> get boxes => switch ((shown, current)) {
+    (_, null) => const [],
+    (final a?, final f?) => [(a, f)],
+    (null, final f?) => [
+      for (final a in accounts)
+        if (a.folderFor(f.kind) case final own?) (a, own),
+    ],
+  };
+  // Por ruta: el servidor puede llamar a Entrada de otra forma.
+  bool visible(Account a, Folder f) =>
+      boxes.any((b) => b.$1 == a && b.$2.path == f.path);
+  bool get busy => boxes.any((b) => loading[(b.$1, b.$2.path)] ?? false);
+  // Con varias cuentas, los avisos dicen de cuál hablan.
+  String about(Account a, String msg) => several ? '${a.label} · $msg' : msg;
+
+  @override
+  void initState() {
+    super.initState();
+    every = Timer.periodic(const Duration(minutes: 3), (_) => autoRefresh());
+    lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!(recent?.isActive ?? false)) autoRefresh();
+      },
+      // Android puede cerrar después la aplicación sin avisar. En el ordenador esto no
+      // ocurre al minimizar, solo se usa lo de abajo.
+      onPause: commitMove,
+      onExitRequested: () async {
+        attachmentFiles.clear();
+        commitMove();
+        await working.timeout(const Duration(seconds: 10), onTimeout: () {});
+        return AppExitResponse.exit;
+      },
+    );
+    for (final (i, a) in accounts.indexed) {
+      prepare(a, i);
+    }
+  }
+
+  void prepare(Account a, int tint) {
+    a.tint = tint;
+    if (a.demo) {
+      a.book = const [
+        Person('Biblioteca', 'biblioteca@example.org', 'Libreta'),
+        Person('Departamento de Matemáticas', 'mates@example.org', 'Libreta'),
+        Person('Inés Soler', 'ines@example.org', 'Libreta', ['ESO1B']),
+        Person('María García', 'maria@example.org', 'Libreta', ['ESO1B']),
+      ];
+    } else {
+      a.loaded = loadBook(a);
+      // Las cuentas guardadas llegan sin haberse conectado todavía.
+      a.mail.isEmpty ? update(a, inboxFolder) : loadRest(a);
+    }
+  }
+
+  @override
+  void dispose() {
+    every?.cancel();
+    undoTimer?.cancel();
+    recent?.cancel();
+    lifecycle.dispose();
+    attachmentFiles.clear();
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> loadBook(Account a) async {
+    try {
+      final name = await store.read(key: nameKey(a));
+      final enabled = await store.read(key: prefKey(a));
+      final raw = await store.read(key: bookKey(a));
+      final synced = await store.read(key: syncKey(a));
+      if (!mounted) return;
+      setState(() {
+        a.synced = DateTime.tryParse(synced ?? '');
+        a.label = name ?? a.label;
+        a.suggestRecent = enabled != 'off';
+        if (raw != null) {
+          a.book = List.unmodifiable(
+            (jsonDecode(raw) as List).map((e) => Person.from(e, 'Libreta')),
+          );
+        }
+      });
+      syncIfDue(a);
+    } catch (_) {
+      if (mounted) {
+        toast(
+          context,
+          'No se pudo consultar el almacén seguro. Los ajustes se aplicarán a esta sesión.',
+        );
+      }
+    }
+  }
+
+  // Trae la agenda de la web. Nunca escribe en ella.
+  Future<void> syncBook(Account a, {bool quiet = false}) async {
+    if (a.demo || syncing.contains(a)) return;
+    setState(() => syncing.add(a));
+    a.syncTried = DateTime.now();
+    try {
+      final book = await a.webBook();
+      // Se puede haber cerrado la sesión mientras tanto.
+      if (!mounted || !accounts.contains(a)) return;
+      setState(() {
+        a.book = book;
+        a.synced = DateTime.now();
+      });
+      if (a.remembered) {
+        await remember(a, bookKey(a), jsonEncode(book));
+        await remember(a, syncKey(a), a.synced!.toIso8601String());
+      }
+      if (mounted && !quiet) {
+        toast(
+          context,
+          about(a, 'Contactos al día: ${directions(book.length)}.'),
+        );
+      }
+    } catch (e) {
+      if (!mounted || !accounts.contains(a)) return;
+      if (e == webDenied) {
+        // Insistir solo podría bloquear la cuenta: hasta que se vuelva a pulsar.
+        a.synced = null;
+        store.delete(key: syncKey(a)).ignore();
+      }
+      if (!quiet || e == webDenied) {
+        toast(context, about(a, 'Contactos · ${failure(e)}'));
+      }
+    } finally {
+      if (mounted) setState(() => syncing.remove(a));
+    }
+  }
+
+  // Una vez al día y, si falla, no antes de una hora.
+  void syncIfDue(Account a) {
+    final now = DateTime.now();
+    bool within(DateTime? t, Duration d) => t != null && now.difference(t) < d;
+    if (a.synced == null ||
+        a.denied ||
+        within(a.synced, const Duration(days: 1)) ||
+        within(a.syncTried, const Duration(hours: 1))) {
+      return;
+    }
+    syncBook(a, quiet: true);
+  }
+
+  // Guarda un ajuste de una cuenta. En la demo no se guarda nada.
+  Future<void> remember(Account a, String key, String value) async {
+    if (a.demo) return;
+    try {
+      await store.write(key: key, value: value);
+    } catch (_) {
+      if (mounted) {
+        toast(context, 'El ajuste solo se aplicará durante esta sesión.');
+      }
+    }
+  }
+
+  Future<void> preferences(Account a) async {
+    await a.loaded;
+    if (!mounted) return;
+    final value = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Autocompletado'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            child: Text(
+              'Al redactar, puedes ver también destinatarios de los últimos 100 correos enviados. No se guardan en Contactos.',
+            ),
+          ),
+          for (final v in [true, false])
+            ListTile(
+              leading: Icon(
+                a.suggestRecent == v
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: Text(
+                v ? 'Contactos y enviados recientes' : 'Solo contactos',
+              ),
+              onTap: () => Navigator.pop(ctx, v),
+            ),
+        ],
+      ),
+    );
+    if (value == null || !mounted) return;
+    setState(() => a.suggestRecent = value);
+    await remember(a, prefKey(a), value ? 'on' : 'off');
+  }
+
+  Future<void> load(Account a, Folder? f, {bool quiet = false}) async {
+    if (f == null) return;
+    final box = (a, f.path);
+    final running = loading.containsKey(box);
+    if (!running || !quiet) setState(() => loading[box] = !quiet);
+    if (running) return;
+    try {
+      await a.refresh(f);
+      errors.remove(box);
+      a.denied = false;
+    } catch (e) {
+      final error = errors[box] = failure(e);
+      a.denied = error.contains(deniedText);
+    }
+    loading.remove(box);
+    if (!mounted) return;
+    recent?.cancel();
+    recent = Timer(const Duration(seconds: 30), () {});
+    setState(() {});
+  }
+
+  void autoRefresh() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (demo || loading.isNotEmpty) return;
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      return;
+    }
+    accounts.forEach(syncIfDue);
+    for (final (a, f) in boxes) {
+      if (a.denied) continue;
+      load(a, f, quiet: true).then((_) {
+        // Si se abrió sin red, faltan por pedir las carpetas.
+        final failed = errors.containsKey((a, f.path));
+        if (mounted && !failed && a.folders.length < 2) loadRest(a);
+      });
+    }
+  }
+
+  // Las carpetas y Enviados, que hace falta para las sugerencias al redactar.
+  Future<void> loadRest(Account a) async {
+    try {
+      await a.loadFolders();
+    } catch (e) {
+      final error = failure(e);
+      a.denied = error.contains(deniedText);
+      if (mounted) toast(context, about(a, 'Carpetas · $error'));
+    }
+    if (!mounted || a.denied) return;
+    setState(() {});
+    final sent = a.sentFolder;
+    if (sent != null && !visible(a, sent)) await load(a, sent);
+  }
+
+  // Todas las cuentas a la vez: una lenta o caída no hace esperar a las demás.
+  Future<void> refresh() =>
+      Future.wait([for (final (a, f) in boxes) update(a, f)]);
+
+  Future<void> update(Account a, Folder f) async {
+    await load(a, f);
+    // Con la contraseña rechazada, seguir probando podría bloquear la cuenta.
+    if (mounted && !a.denied) await loadRest(a);
+  }
+
+  Future<void> readExport(Account a) async {
+    if (importing || a.demo) return;
+    setState(() => importing = true);
+    try {
+      await a.loaded;
+      if (!mounted) return;
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'vCard',
+            extensions: ['vcf', 'vcard'],
+            mimeTypes: ['text/vcard', 'text/x-vcard', 'text/directory'],
+          ),
+        ],
+      );
+      if (file == null || !mounted) return;
+      final bytes = await file.length() > 5242880
+          ? null
+          : await file.readAsBytes();
+      AttachmentFiles.forgetCopy(file);
+      if (bytes == null) {
+        throw const FormatException('El archivo supera los 5 MiB.');
+      }
+      final snapshot = parseBook(bytes);
+      if (!mounted) return;
+      final remember = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(directions(snapshot.length)),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: Text(
+                'Usa la exportación completa de tu libreta web. Se mostrará en modo de solo lectura.',
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Consultar en esta sesión'),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'Recordar esta copia en mi dispositivo privado',
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+          ],
+        ),
+      );
+      if (remember == null || !mounted) return;
+      if (remember) {
+        try {
+          await store.write(key: bookKey(a), value: jsonEncode(snapshot));
+        } catch (_) {
+          if (mounted) toast(context, 'Solo estará disponible en esta sesión.');
+        }
+      }
+      if (mounted) {
+        setState(() {
+          a.book = snapshot;
+          search.clear();
+        });
+      }
+    } on FormatException catch (e) {
+      if (mounted) toast(context, 'VCF · ${e.message}');
+    } catch (_) {
+      if (mounted) {
+        toast(context, 'No se pudo leer la exportación de contactos.');
+      }
+    } finally {
+      if (mounted) setState(() => importing = false);
+    }
+  }
+
+  // Se escribe desde la cuenta a la vista o, al responder, desde la que recibió el
+  // mensaje. Las demás se pueden elegir en el redactor.
+  Future<void> compose({
+    Account? from,
+    List<String> to = const [],
+    List<String> cc = const [],
+    String subject = '',
+    String thread = '',
+    (String, int)? reply,
+  }) async {
+    await Future.wait([for (final a in accounts) a.loaded]);
+    if (!mounted) return;
+    final first = from ?? shown ?? accounts.first;
+    final sent = await Navigator.push<({Account a, String status})>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Compose(
+          [first, ...accounts.where((a) => a != first)],
+          to: to,
+          cc: cc,
+          subject: subject,
+          thread: thread,
+          reply: reply,
+        ),
+      ),
+    );
+    if (mounted && sent != null) {
+      toast(context, sent.status);
+      load(sent.a, sent.a.sentFolder);
+    }
+  }
+
+  Future<Content> open(Account a, Note n) {
+    final body = a.read(n);
+    // Actualiza el punto de no leído. Si falla, el error ya sale en el mensaje.
+    body.then((_) {
+      if (mounted) setState(() {});
+    }, onError: (_) {});
+    return body;
+  }
+
+  // El servidor no se toca hasta que pasa el tiempo de deshacer. Así, deshacer no
+  // depende de encontrar después el mensaje en la otra carpeta.
+  void move(Account a, Note n, Folder to) {
+    commitMove();
+    setState(() {
+      a.hidden.add(n);
+      moving = (a: a, note: n, to: to);
+    });
+    undoTimer = Timer(const Duration(seconds: 6), commitMove);
+    toast(
+      context,
+      switch (to.kind) {
+        FolderKind.archive => 'Mensaje archivado.',
+        FolderKind.trash => 'Mensaje movido a la papelera.',
+        _ => 'Mensaje movido a ${to.label}.',
+      },
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(label: 'Deshacer', onPressed: undoMove),
+    );
+  }
+
+  void undoMove() {
+    undoTimer?.cancel();
+    final m = moving;
+    if (m == null) return;
+    moving = null;
+    setState(() => m.a.hidden.remove(m.note));
+  }
+
+  void commitMove() {
+    undoTimer?.cancel();
+    final m = moving;
+    if (m == null) return;
+    moving = null;
+    // Ya no se puede deshacer: se retira el aviso que lo ofrece.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    working = Future.wait([working, send(m.a, m.note, m.to)]).then((_) {});
+  }
+
+  Future<void> send(Account a, Note n, Folder to) async {
+    String? error;
+    try {
+      await a.move(n, to);
+    } catch (e) {
+      error = failure(e);
+    }
+    a.hidden.remove(n);
+    if (!mounted) return;
+    setState(() {});
+    if (error != null) {
+      toast(context, error);
+    } else if (!a.demo && visible(a, to)) {
+      load(a, to, quiet: true);
+    }
+  }
+
+  // En el móvil solo caben los iconos, con su descripción.
+  List<Widget> actions(
+    Account a,
+    Note n,
+    Future<Content> future,
+    VoidCallback close, {
+    required bool compact,
+  }) {
+    Widget button(IconData icon, String label, VoidCallback? act) {
+      final press = act == null
+          ? null
+          : () {
+              close();
+              act();
+            };
+      return compact
+          ? IconButton(tooltip: label, icon: Icon(icon), onPressed: press)
+          : TextButton.icon(
+              icon: Icon(icon, size: 20),
+              label: Text(label),
+              onPressed: press,
+            );
+    }
+
+    final kind = n.folder.kind;
+    final archive = a.folderFor(FolderKind.archive);
+    final trash = a.folderFor(FolderKind.trash);
+    return [
+      // Hasta que no se ha leído no hay nada que deshacer.
+      if (!n.outgoing)
+        FutureBuilder<Content>(
+          key: ValueKey(future),
+          future: future,
+          builder: (_, snap) => button(
+            Icons.mark_email_unread_outlined,
+            'Marcar como no leído',
+            snap.hasData ? () => markUnread(a, n) : null,
+          ),
+        ),
+      if (!n.outgoing && kind != FolderKind.archive && archive != null)
+        button(Icons.archive_outlined, 'Archivar', () => move(a, n, archive)),
+      if (!n.outgoing && kind != FolderKind.inbox)
+        button(
+          Icons.inbox_outlined,
+          'Mover a Entrada',
+          () => move(a, n, a.folders.first),
+        ),
+      if (kind != FolderKind.trash && trash != null)
+        button(
+          Icons.delete_outline,
+          'Mover a la papelera',
+          () => move(a, n, trash),
+        ),
+    ];
+  }
+
+  Future<void> markUnread(Account a, Note n) async {
+    try {
+      final done = a.markUnread(n);
+      setState(() {});
+      await done;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {});
+      toast(context, failure(e));
+    }
+  }
+
+  void change(Account? a, Folder? f) {
+    setState(() {
+      shown = a;
+      current = f;
+      selected = null;
+      search.clear();
+    });
+    if (demo) return;
+    for (final (a, f) in boxes) {
+      load(a, f);
+    }
+  }
+
+  // En el móvil no caben todas en la barra.
+  void showScheduled() {
+    final first = shown ?? accounts.first;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ScheduledPage([first, ...accounts.where((a) => a != first)]),
+      ),
+    );
+  }
+
+  Future<void> pickFolder() async {
+    final go = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final a in accounts) ...[
+              if (several)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: AccountTag(a),
+                  ),
+                ),
+              for (final f in a.folders)
+                ListTile(
+                  selected: !joined && visible(a, f),
+                  leading: Icon(icons[f.kind]),
+                  title: Text(f.label),
+                  onTap: () => Navigator.pop(ctx, () => change(a, f)),
+                ),
+            ],
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.schedule_send_outlined),
+              title: const Text('Programados'),
+              onTap: () => Navigator.pop(ctx, showScheduled),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) go?.call();
+  }
+
+  // Con varias cuentas, primero todas juntas y luego las carpetas de cada una.
+  List<Widget> folderTiles() => [
+    if (several)
+      sideTile(
+        Icons.all_inbox_outlined,
+        'Todas las entradas',
+        here: joined,
+        onTap: () => change(null, inboxFolder),
+      ),
+    for (final a in accounts) ...[
+      if (several) accountTile(a),
+      if (!several || !folded.contains(a))
+        for (final f in a.folders)
+          sideTile(
+            icons[f.kind]!,
+            f.label,
+            here: !joined && visible(a, f),
+            onTap: () => change(a, f),
+          ),
+    ],
+  ];
+
+  Widget accountTile(Account a) {
+    final inks = stampColors(Theme.of(context).brightness);
+    final closed = folded.contains(a);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 2),
+      child: Semantics(
+        expanded: !closed,
+        child: sideTile(
+          closed ? Icons.chevron_right : Icons.expand_more,
+          a.label,
+          // Plegada, señala que la carpeta a la vista está dentro.
+          here: closed && shown == a && current != null,
+          account: inks[a.tint % inks.length],
+          onTap: () => setState(() {
+            closed ? folded.remove(a) : folded.add(a);
+          }),
+        ),
+      ),
+    );
+  }
+
+  Widget sideTile(
+    IconData icon,
+    String label, {
+    required bool here,
+    required VoidCallback onTap,
+    // Color de la cuenta, si es el título de una.
+    Color? account,
+  }) {
+    final c = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: here ? c.surfaceContainerLowest : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          alignment: Alignment.centerLeft,
+          children: [
+            ListTile(
+              selected: here,
+              minTileHeight: 44,
+              selectedColor: c.onSurface,
+              iconColor: c.onSurface,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              horizontalTitleGap: 10,
+              minLeadingWidth: 20,
+              leading: account == null
+                  ? Icon(icon, size: 20)
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: account,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Icon(icon, size: 20, color: stampInk),
+                    ),
+              title: Text(
+                label,
+                maxLines: account == null ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: here || account != null
+                      ? FontWeight.w700
+                      : FontWeight.w400,
+                ),
+              ),
+              onTap: onTap,
+            ),
+            if (here) Container(width: 3, height: 20, color: c.primary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> addAccount() async {
+    final a = demo
+        ? (Account.sample('coordinacion')..fill())
+        : await Navigator.push<Account>(
+            context,
+            MaterialPageRoute(builder: (_) => Login(open: accounts)),
+          );
+    if (a == null || !mounted) return;
+    var tint = 0;
+    while (accounts.any((x) => x.tint == tint)) {
+      tint++;
+    }
+    setState(() {
+      accounts.add(a);
+      folded.add(a);
+      shown = null;
+      current = inboxFolder;
+      selected = null;
+      search.clear();
+    });
+    prepare(a, tint);
+  }
+
+  void logout(Account a) {
+    commitMove();
+    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
+    if (!a.demo) {
+      Future.wait([
+        a.forget(),
+        // La agenda traída de la web se va con la cuenta.
+        if (a.synced != null) ...[
+          store.delete(key: bookKey(a)),
+          store.delete(key: syncKey(a)),
+        ],
+      ]).catchError((_) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No se pudo comprobar el almacén seguro. Si habías guardado la contraseña, puede seguir en él.',
+            ),
+          ),
+        );
+        return const <void>[];
+      });
+    }
+    if (!several) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const Login()),
+      );
+      return;
+    }
+    // Las copias abiertas no dicen de qué cuenta son: se borran todas.
+    attachmentFiles.clear();
+    setState(() {
+      accounts.remove(a);
+      folded.remove(a);
+      if (selected?.a == a) selected = null;
+      if (!several) folded.clear();
+      if (shown == a || (joined && !several)) {
+        shown = several ? null : accounts.first;
+        current = inboxFolder;
+      }
+    });
+  }
+
+  // Lo que se puede hacer con una cuenta cuando hay varias.
+  Future<void> settings(Account a) async {
+    var name = a.label;
+    void save() {
+      name = name.trim();
+      setState(() => a.label = name.isEmpty ? a.user : name);
+      remember(a, nameKey(a), a.label);
+    }
+
+    final act = await showDialog<VoidCallback>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(a.email, style: const TextStyle(fontSize: 18)),
+        content: TextFormField(
+          initialValue: name,
+          maxLength: 20,
+          decoration: const InputDecoration(labelText: 'Nombre corto'),
+          onChanged: (v) => name = v,
+          onFieldSubmitted: (_) => Navigator.pop(ctx, save),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, () => logout(a)),
+            child: const Text('Cerrar sesión'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, () => preferences(a)),
+            child: const Text('Autocompletado'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, save),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (mounted) act?.call();
+  }
+
+  // Lo que afecta a las cuentas, bajo el sello del usuario.
+  Widget accountMenu({required bool named}) {
+    final a = shown ?? accounts.first;
+    return PopupMenuButton<VoidCallback>(
+      tooltip: several ? 'Cuentas' : 'Cuenta',
+      onSelected: (act) => act(),
+      itemBuilder: (_) => [
+        if (several)
+          for (final x in accounts)
+            PopupMenuItem(
+              value: () => settings(x),
+              child: Row(
+                children: [
+                  Stamp(x.label, size: 32, tint: x.tint),
+                  const SizedBox(width: 12),
+                  Flexible(child: Text('${x.label}\n${x.email}')),
+                ],
+              ),
+            )
+        else ...[
+          PopupMenuItem(enabled: false, child: Text(a.email)),
+          PopupMenuItem(
+            value: () => preferences(a),
+            child: const Text('Autocompletado'),
+          ),
+        ],
+        // La demo solo trae dos cuentas.
+        if (!demo || !several)
+          PopupMenuItem(value: addAccount, child: const Text('Añadir cuenta')),
+        if (!several)
+          PopupMenuItem(
+            value: () => logout(a),
+            child: const Text('Cerrar sesión'),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (named)
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Text(
+                    joined
+                        ? '${accounts.length} cuentas'
+                        : several
+                        ? a.label
+                        : a.user,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            // Con todas juntas, el sello lleva cuántas son.
+            if (joined)
+              Stamp('${accounts.length}', size: 36, tint: 0)
+            else
+              Stamp(
+                several ? a.label : a.user,
+                size: 36,
+                tint: several ? a.tint : null,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget searchBox({required bool compact}) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(compact ? 28 : 10),
+      borderSide: BorderSide.none,
+    );
+    return TextField(
+      controller: search,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: current == null
+            ? 'Buscar por nombre, correo o grupo'
+            : 'Buscar en la lista',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: compact ? accountMenu(named: false) : null,
+        enabledBorder: border,
+        isDense: true,
+      ),
+    );
+  }
+
+  Widget heading(
+    String title, {
+    double size = 26,
+    List<Widget> end = const [],
+  }) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 8, 8, 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: size,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.4,
+              ),
+            ),
+          ),
+        ),
+        if (demo) const Chip(label: Text('Demo')),
+        ...end,
+      ],
+    ),
+  );
+
+  Widget list({required bool wide, required bool compact}) {
+    final c = Theme.of(context).colorScheme;
+    final term = normalize(search.text);
+    final notes = <Mail>[
+      for (final (a, f) in boxes)
+        for (final n in a.notes(f))
+          if (normalize(
+            '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
+          ).contains(term))
+            (a: a, n: n),
+    ]..sort((x, y) => y.n.date.compareTo(x.n.date));
+    // Un título por cada día y, debajo, sus mensajes en fichas pegadas.
+    final now = DateTime.now();
+    final groups = <String, List<Mail>>{};
+    for (final m in notes) {
+      groups.putIfAbsent(m.n.group(now), () => []).add(m);
+    }
+    final rows = [
+      for (final MapEntry(key: day, value: items) in groups.entries) ...[
+        // De lo más antiguo solo se ha descargado una parte: contarlo engañaría.
+        () => dayTitle(day, day == 'Anteriores' ? null : items.length),
+        for (final (i, m) in items.indexed)
+          () => card(m, wide: wide, top: i == 0, bottom: i == items.length - 1),
+      ],
+    ];
+    return Column(
+      children: [
+        heading(
+          joined && current!.kind == FolderKind.inbox
+              ? 'Todas las entradas'
+              : current!.label,
+          size: compact && !joined ? 30 : 26,
+          end: [
+            if (several && !joined) AccountTag(shown!),
+            IconButton(
+              tooltip: 'Actualizar',
+              onPressed: loading.containsValue(true) ? null : refresh,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        Expanded(
+          child: rows.isEmpty
+              ? Center(
+                  child: Text(
+                    busy ? 'Actualizando…' : 'Sin mensajes en la lista',
+                    style: TextStyle(color: c.onSurfaceVariant),
+                  ),
+                )
+              : ListView.builder(
+                  padding: EdgeInsets.fromLTRB(12, 0, 12, compact ? 88 : 16),
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) => rows[i](),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget dayTitle(String day, int? count) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
+    child: Text.rich(
+      TextSpan(
+        text: day,
+        children: [
+          if (count != null)
+            TextSpan(
+              text: '  $count',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+    ),
+  );
+
+  Widget card(
+    Mail mail, {
+    required bool wide,
+    required bool top,
+    required bool bottom,
+  }) {
+    final c = Theme.of(context).colorScheme;
+    final (:a, :n) = mail;
+    final picked = wide && a == selected?.a && n.same(selected?.n);
+    final soft = picked ? c.onSecondaryContainer : c.onSurfaceVariant;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom ? 0 : 3),
+      child: Material(
+        color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(top ? 16 : 5),
+          bottom: Radius.circular(bottom ? 16 : 5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          selected: picked,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          horizontalTitleGap: 12,
+          minVerticalPadding: 9,
+          leading: Stamp(n.sender),
+          title: Row(
+            children: [
+              if (!n.seen)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Icon(
+                    Icons.circle,
+                    color: c.primary,
+                    size: 8,
+                    semanticLabel: 'Sin leer',
+                  ),
+                ),
+              Expanded(
+                child: Text(
+                  n.sender,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: n.seen ? FontWeight.w600 : FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (!n.outgoing && n.people.any(a.isExternal))
+                const ExternalTag(),
+              const SizedBox(width: 6),
+              Text(n.shortDate, style: TextStyle(fontSize: 13, color: soft)),
+            ],
+          ),
+          subtitle: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  n.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, color: soft),
+                ),
+              ),
+              if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
+            ],
+          ),
+          onTap: () {
+            final body = open(a, n);
+            if (wide) {
+              setState(() {
+                selected = mail;
+                reading = body;
+              });
+            } else {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) {
+                    void close() => Navigator.pop(context);
+                    return Scaffold(
+                      appBar: AppBar(
+                        actions: actions(a, n, body, close, compact: true),
+                      ),
+                      body: SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          child: reader(mail, body),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  // Con `close`, los botones van dentro de la ficha; en el móvil, en la barra.
+  Widget reader(Mail mail, Future<Content> future, {VoidCallback? close}) {
+    final (:a, :n) = mail;
+    final c = Theme.of(context).colorScheme;
+    final soft = TextStyle(fontSize: 14, color: c.onSurfaceVariant);
+    final target = n.outgoing ? null : n.replyTarget;
+    final [first, ...rest] = n.people.isEmpty ? [Person('', '', '')] : n.people;
+    return Material(
+      color: c.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Stripe(),
+          if (close != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                children: actions(a, n, future, close, compact: false),
+              ),
+            ),
+            const Divider(height: 1),
+          ],
+          Expanded(
+            child: ListView(
+              key: ObjectKey(future),
+              padding: const EdgeInsets.fromLTRB(28, 26, 28, 20),
+              children: [
+                // Encima del asunto: junto al remitente parecería que es suya.
+                if (several)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: AccountTag(a),
+                    ),
+                  ),
+                Text(
+                  n.title,
+                  style: TextStyle(
+                    fontSize: close == null ? 28 : 34,
+                    height: 1.15,
+                    letterSpacing: -.6,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Stamp(n.sender, size: 48),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              SelectableText(
+                                n.sender,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (!n.outgoing && a.isExternal(first))
+                                const ExternalTag(),
+                            ],
+                          ),
+                          SelectableText(
+                            first.label == first.email || first.email.isEmpty
+                                ? n.longDate
+                                : '${first.email}  ·  ${n.longDate}',
+                            style: soft,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 62),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (label, people) in [
+                        ('Para', n.to),
+                        ('CC', n.cc),
+                        ('CCO', n.bcc),
+                      ])
+                        // Si solo va a uno, ya se sabe: es la cuenta o sale arriba.
+                        if (people.isNotEmpty &&
+                            (label != 'Para' || people.length > 1))
+                          RecipientLine(label, people),
+                    ],
+                  ),
+                ),
+                if (!n.outgoing || n.to.isEmpty)
+                  for (final p in rest)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 62, top: 4),
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          SelectableText(
+                            p.label == p.email
+                                ? p.email
+                                : '${p.name}  ·  ${p.email}',
+                            style: soft,
+                          ),
+                          if (!n.outgoing && a.isExternal(p))
+                            const ExternalTag(),
+                        ],
+                      ),
+                    ),
+                const SizedBox(height: 26),
+                FutureBuilder<Content>(
+                  future: future,
+                  builder: (_, snap) {
+                    if (snap.hasError) return Text(failure(snap.error!));
+                    if (!snap.hasData) return const LinearProgressIndicator();
+                    final content = snap.data!;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MessageBody(
+                          content,
+                          offline: a.demo,
+                          write: (email) => compose(from: a, to: [email]),
+                          notify: (message) {
+                            if (mounted) toast(context, message);
+                          },
+                        ),
+                        if (content.attachments.isNotEmpty)
+                          AttachmentList(
+                            content.attachments,
+                            notify: (message) {
+                              if (mounted) toast(context, message);
+                            },
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          if (target != null) replyBar(a, n, target),
+        ],
+      ),
+    );
+  }
+
+  Widget replyBar(Account a, Note n, Person target) {
+    final c = Theme.of(context).colorScheme;
+    final all = n.replyAll(a.email);
+    final others = {
+      ...all.to,
+      ...all.cc,
+    }.any((e) => e.toLowerCase() != target.email.toLowerCase());
+    void reply(List<String> to, [List<String> cc = const []]) => compose(
+      from: a,
+      to: to,
+      cc: cc,
+      subject: n.subject.toLowerCase().startsWith('re:')
+          ? n.subject
+          : 'Re: ${n.subject}',
+      thread: n.thread,
+      reply: switch (boxes.where((b) => b.$1 == a).firstOrNull) {
+        (_, final f) => (f.path, n.uid),
+        null => null,
+      },
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (n.repliesElsewhere)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'La respuesta irá a ${target.email}, no a la dirección del remitente.',
+                    style: TextStyle(color: c.error),
+                  ),
+                  if (a.isExternal(target)) const ExternalTag(),
+                ],
+              ),
+            ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: () => reply([target.email]),
+                icon: const Icon(Icons.reply, size: 20),
+                label: const Text('Responder'),
+              ),
+              if (others)
+                OutlinedButton.icon(
+                  onPressed: () => reply(all.to, all.cc),
+                  icon: const Icon(Icons.reply_all, size: 20),
+                  label: const Text('Responder a todos'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget contacts() {
+    // Cada cuenta tiene su libreta en la web: no se mezclan.
+    final a = shown!;
+    final rows = a.book
+        .where((p) => p.matches(search.text) || p.inGroup(search.text))
+        .toList();
+    final c = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        heading('Contactos'),
+        if (several)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 16, 0),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final x in accounts)
+                  ChoiceChip(
+                    label: Text(x.label),
+                    selected: x == a,
+                    onSelected: (_) => change(x, null),
+                  ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 16, 10),
+          child: Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Icon(Icons.lock_outline, size: 17, color: c.primary),
+              Text(
+                'Solo lectura',
+                style: TextStyle(fontWeight: FontWeight.w600, color: c.primary),
+              ),
+              Text(directions(rows.length)),
+              if (!a.demo) ...[
+                OutlinedButton.icon(
+                  onPressed: syncing.contains(a) ? null : () => syncBook(a),
+                  icon: const Icon(Icons.sync),
+                  label: Text(
+                    syncing.contains(a)
+                        ? 'Sincronizando…'
+                        : 'Sincronizar con la web',
+                  ),
+                ),
+                TextButton(
+                  onPressed: importing ? null : () => readExport(a),
+                  child: const Text('Abrir un VCF'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Text(
+            a.demo
+                ? 'Libreta de ejemplo. Los destinatarios recientes solo aparecen al redactar.'
+                : switch (a.synced) {
+                    null => 'Trae los contactos que tienes en la web del correo. Para cambiarlos, usa la web.',
+                    final t =>
+                      'Al día ${when(t)}. Se repite cada día${a.remembered ? '' : ' mientras Buzón siga abierto'}. Para cambiarlos, usa la web.',
+                  },
+            style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: ListView.builder(
+            itemCount: rows.length,
+            itemBuilder: (_, i) {
+              final p = rows[i];
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 3),
+                child: Material(
+                  color: c.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(5),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: Stamp(p.label),
+                    title: Text(p.label),
+                    subtitle: Text(p.email),
+                    trailing: const Icon(Icons.mail_outline),
+                    onTap: () => compose(to: [p.email]),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final desktop = width >= 760, wide = width >= 970;
+    final c = Theme.of(context).colorScheme;
+    // En el móvil, Entrada y Enviados juntan todas las cuentas.
+    final all = several ? null : accounts.first;
+    final sent = accounts.map((a) => a.sentFolder).nonNulls.firstOrNull;
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Con sitio propio, para que la pantalla no baje cuando aparece.
+        SizedBox(
+          height: 4,
+          child: busy || importing ? const LinearProgressIndicator() : null,
+        ),
+        for (final (a, f) in boxes)
+          if (errors[(a, f.path)] case final error?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+              child: Text(
+                about(a, 'Sin actualizar · $error'),
+                style: TextStyle(color: c.error),
+              ),
+            ),
+        Expanded(
+          child: current == null
+              ? contacts()
+              : !wide
+              ? list(wide: false, compact: !desktop)
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: (width * .3).clamp(330, 460),
+                      child: list(wide: true, compact: false),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 8, 14, 14),
+                        child: selected == null
+                            ? Center(
+                                child: Text(
+                                  'Selecciona un mensaje',
+                                  style: TextStyle(color: c.onSurfaceVariant),
+                                ),
+                              )
+                            : reader(
+                                selected!,
+                                reading!,
+                                close: () => setState(() => selected = null),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ],
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: !desktop
+            ? Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                    child: searchBox(compact: true),
+                  ),
+                  Expanded(child: main),
+                ],
+              )
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        const SizedBox(
+                          width: side,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 20),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Brand(),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: searchBox(compact: false),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          child: accountMenu(named: true),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: side,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(44, 52),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  onPressed: () => compose(),
+                                  icon: const Icon(Icons.edit_outlined),
+                                  label: const Text('Redactar'),
+                                ),
+                                const SizedBox(height: 16),
+                                Expanded(
+                                  child: ListView(children: folderTiles()),
+                                ),
+                                const Divider(),
+                                sideTile(
+                                  Icons.schedule_send_outlined,
+                                  'Programados',
+                                  here: false,
+                                  onTap: showScheduled,
+                                ),
+                                sideTile(
+                                  Icons.people_outline,
+                                  'Contactos',
+                                  here: current == null,
+                                  onTap: () =>
+                                      change(shown ?? accounts.first, null),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Material(
+                            color: c.surface,
+                            borderRadius: const BorderRadius.only(
+                              topLeft: Radius.circular(16),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: main,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+      ),
+      floatingActionButton: desktop
+          ? null
+          : FloatingActionButton(
+              tooltip: 'Redactar',
+              onPressed: () => compose(),
+              child: const Icon(Icons.edit_outlined),
+            ),
+      bottomNavigationBar: desktop
+          ? null
+          : NavigationBar(
+              selectedIndex: switch (current?.kind) {
+                null => 3,
+                FolderKind.inbox => 0,
+                FolderKind.sent => 1,
+                _ => 2,
+              },
+              onDestinationSelected: (i) => switch (i) {
+                0 => change(all, inboxFolder),
+                1 when sent != null => change(all, sent),
+                3 => change(shown ?? accounts.first, null),
+                _ => pickFolder(),
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.inbox_outlined),
+                  label: 'Entrada',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.send_outlined),
+                  label: 'Enviados',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.folder_outlined),
+                  label: 'Carpetas',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.people_outline),
+                  label: 'Contactos',
+                ),
+              ],
+            ),
+    );
+  }
+}

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/demo_newsletter.dart';
-import 'package:buzon/main.dart';
+import 'package:buzon/home.dart';
 import 'package:buzon/message.dart';
 import 'package:buzon/service.dart';
 import 'package:buzon/src/rust/api.dart' show Picture;

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
-import 'package:buzon/main.dart';
+import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
 import 'package:buzon/webmail.dart';
 import 'package:material_ui/material_ui.dart';
