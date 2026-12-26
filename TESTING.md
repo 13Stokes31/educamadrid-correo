@@ -72,7 +72,8 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Contactos.** Al iniciar sesión salen solos, sin pulsar nada, en las dos cuentas.
 - [ ] **Contactos.** Al día siguiente se actualizan solos: un contacto añadido en la web aparece en Buzón.
 - [x] **Programados.** Un mensaje programado llega a su hora, con tildes y adjunto, y queda en Enviados (26-12-2026, sin pasar por la pantalla).
-- [ ] **Programados.** Programa uno desde la pantalla, míralo en **Programados** y en la web, y cancélalo.
+- [x] **Cancelar un programado.** Vuelve a Borradores con Para, CC, CCO, texto y adjunto, y deja de estar programado (27-12-2026, cuenta del autor, sin pasar por la pantalla).
+- [ ] **Programados.** Programa uno desde la pantalla, míralo en **Programados** y en la web, y cancélalo: debe estar en **Borradores**, y poder terminarse y enviarse.
 - [ ] **Grupos.** Sincroniza los contactos, escribe «ESO1B» en Para y elige el grupo: deben salir las mismas direcciones que en la web.
 
 - [x] **Motor nuevo (26-12-2026, Linux, sin pasar por la pantalla).** Con la cuenta del autor: las ocho carpetas coinciden con lo que ve otro programa, leer, marcar, archivar y devolver llegan al servidor, y un mensaje enviado aparece solo a los 13 segundos. La misma sesión aguanta 14 minutos abierta sin un corte.

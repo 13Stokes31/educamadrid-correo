@@ -185,17 +185,26 @@ Future<List<Scheduled>> scheduledMessages(
   throw const FormatException();
 });
 
+// Lo cancela con el «Editar» de la web, que lo quita de los programados y lo deja entero en
+// Borradores. Con su «Eliminar» se perdería el texto.
 Future<void> cancelScheduled(
   String user,
   String password,
   String id, {
   Uri? web,
-}) => WebSession.run(
-  user,
-  password,
-  web: web,
-  (session) => _plugin(session, 'delete_scheduled_message', {'message_id': id}),
-);
+}) => WebSession.run(user, password, web: web, (session) async {
+  final page = await session.page('cancelar', {
+    '_task': 'mail',
+    '_action': 'compose',
+    'xesid': id,
+  });
+  if (!page.contains('name="$_select"')) throw const FormatException();
+  // El número de su borrador. Sin él, la web ha abierto un mensaje vacío.
+  if (!RegExp(r'<input[^>]*name="_draft_saveid"[^>]*value="\d')
+      .hasMatch(page)) {
+    throw 'Ese envío ya no está programado: puede que haya salido. Míralo en Enviados.';
+  }
+});
 
 List<Scheduled> _rows(String html) {
   final rows = RegExp(

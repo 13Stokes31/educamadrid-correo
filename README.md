@@ -133,7 +133,8 @@ En el ordenador, **F1** los enseña todos. Los más útiles: Ctrl+N redacta, R r
 
 Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: dentro de una hora, mañana, el lunes o el día y la hora que elijas. **Programados**, en el lateral o en **Carpetas** en el móvil, enseña los pendientes y permite cancelarlos.
 
-- Usa el envío programado de la web de EducaMadrid: **el mensaje sale de su servidor aunque Buzón esté cerrado**, y la copia queda en Enviados. También se ve en la web, en **Más → Envíos programados**. Para editar uno, usa la web.
+- Usa el envío programado de la web de EducaMadrid: **el mensaje sale de su servidor aunque Buzón esté cerrado**, y la copia queda en Enviados. También se ve en la web, en **Más → Envíos programados**.
+- **Al cancelar uno, vuelve entero a Borradores**, con sus adjuntos: ahí puedes cambiarlo y programarlo otra vez.
 - Límites de la web: 10 MB por adjunto, 2048 caracteres en cada campo de destinatarios y algunos días bloqueados por mantenimiento.
 - Buzón comprueba que la web siga ofreciendo la opción antes de mandarle nada. Si cambia, avisa y no envía.
 

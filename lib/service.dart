@@ -811,7 +811,7 @@ class Account {
   }
 
   // Los envíos programados están en la web, no en una carpeta.
-  final _planned = <web.Scheduled>[];
+  final _planned = <web.Scheduled, Draft>{};
   // Los borradores de la demo, por su número en la carpeta.
   final _kept = <int, OpenDraft>{};
 
@@ -819,21 +819,23 @@ class Account {
     if (!demo) {
       return web.scheduleMessage(user, _password, d, date, reply: reply);
     }
-    _planned.add(
-      web.Scheduled(
-        '${date.microsecondsSinceEpoch}-${_planned.length}',
-        d.subject,
-        people([...d.to, ...d.cc, ...d.bcc], '').map((p) => p.label).join(', '),
-        '${web.two(date.day)}-${web.two(date.month)}-${date.year} ${web.two(date.hour)}:${web.two(date.minute)}',
-      ),
+    final m = web.Scheduled(
+      '${date.microsecondsSinceEpoch}-${_planned.length}',
+      d.subject,
+      people([...d.to, ...d.cc, ...d.bcc], '').map((p) => p.label).join(', '),
+      '${web.two(date.day)}-${web.two(date.month)}-${date.year} ${web.two(date.hour)}:${web.two(date.minute)}',
     );
+    _planned[m] = d;
   }
 
   Future<List<web.Scheduled>> scheduled() async =>
-      demo ? [..._planned] : await web.scheduledMessages(user, _password);
-  Future<void> cancelScheduled(String id) async => demo
-      ? _planned.removeWhere((m) => m.id == id)
-      : await web.cancelScheduled(user, _password, id);
+      demo ? [..._planned.keys] : await web.scheduledMessages(user, _password);
+  // Lo deja en Borradores.
+  Future<void> cancelScheduled(String id) async {
+    if (!demo) return web.cancelScheduled(user, _password, id);
+    final m = _planned.keys.firstWhere((m) => m.id == id);
+    await saveDraft(_planned.remove(m)!, id, asked: true);
+  }
 
   // Lo que está en la bandeja de salida. Se queda ahí hasta que se entrega.
   List<Outgoing> waiting = const [];

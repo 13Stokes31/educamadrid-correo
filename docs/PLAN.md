@@ -54,7 +54,7 @@ Prueba desechable, en una rama aparte.
 - [x] Bandeja de salida, con 10 segundos para deshacer el envío. Sustituye a la pregunta de antes de enviar. Sin red, el mensaje espera y sale solo al volver.
 - [x] Responder a todos.
 - [x] Reenviar, con sus adjuntos. El texto va sin formato.
-- [x] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid (Roundcube 1.7.3 con el complemento `xemail_schedule`). Se programan, se ven y se cancelan. Editarlos, solo en la web.
+- [x] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid (Roundcube 1.7.3 con el complemento `xemail_schedule`). Se programan, se ven y se cancelan; al cancelar uno vuelve a Borradores, para cambiarlo (27-12-2026).
 - [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
 - [x] Android: deslizar un mensaje hacia la izquierda lo manda a la papelera y hacia la derecha lo archiva, con deshacer (pedido por el autor el 26-12-2026).
 - [x] Eliminar del todo un mensaje desde la papelera, y vaciarla, siempre con confirmación (decidido por el autor el 26-12-2026).

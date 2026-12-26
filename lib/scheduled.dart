@@ -172,7 +172,7 @@ class _ScheduledPage extends State<ScheduledPage> {
       builder: (ctx) => AlertDialog(
         title: const Text('¿Cancelar este envío?'),
         content: Text(
-          '«${titled(m.subject)}» no se enviará y su texto se perderá.',
+          '«${titled(m.subject)}» no se enviará. Volverá a Borradores.',
         ),
         actions: [
           TextButton(
@@ -188,7 +188,9 @@ class _ScheduledPage extends State<ScheduledPage> {
     );
     if (ok != true || !mounted) return;
     await _do(() => a.cancelScheduled(m.id));
-    if (mounted && error == null) toast(context, 'Envío cancelado.');
+    if (mounted && error == null) {
+      toast(context, 'Envío cancelado. Lo tienes en Borradores.');
+    }
   }
 
   @override
@@ -244,7 +246,7 @@ class _ScheduledPage extends State<ScheduledPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    a.demo ? 'Demo · No se enviará nada.' : 'Los envía EducaMadrid a su hora, aunque Buzón esté cerrado. Para cambiar uno, cancélalo o edítalo en la web.',
+                    a.demo ? 'Demo · No se enviará nada.' : 'Los envía EducaMadrid a su hora, aunque Buzón esté cerrado. Para cambiar uno, cancélalo: vuelve a Borradores.',
                     style: grey,
                   ),
                 ),

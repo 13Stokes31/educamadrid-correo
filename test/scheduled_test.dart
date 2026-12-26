@@ -74,6 +74,14 @@ void main() {
       await _tap(t, find.text('Cancelar envío'));
       expect(find.text('Reunión del lunes'), findsNothing);
       expect(find.text('No hay envíos programados.'), findsOneWidget);
+      expect(find.textContaining('Lo tienes en Borradores'), findsOneWidget);
+      // Vuelve entero, para poder cambiarlo.
+      final n = a.mail['Drafts']!.first;
+      final d = (await a.openDraft(n)).draft;
+      expect(
+        [n.subject, d.to.single.email, d.body],
+        ['Reunión del lunes', 'luis@example.org', 'Hola'],
+      );
     });
   }
   testWidgets('No deja elegir una hora pasada', (t) async {

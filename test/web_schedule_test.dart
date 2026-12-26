@@ -43,6 +43,14 @@ class _Web {
         case 'login':
           a.statusCode = 302;
           a.headers.set('location', '/?_task=mail&_token=dos');
+        // «Editar» en la web: lo quita de los programados y lo deja en Borradores.
+        case 'compose' when q['xesid'] != null:
+          final known =
+              q['xesid'] == 'abc@example.org' && rows.contains('abc@');
+          if (known) rows = '<div class="no-scheduled-messages">No hay</div>';
+          a.write(
+            '$form<input type="hidden" name="_draft_saveid"${known ? ' value="793"' : ''}>',
+          );
         case 'compose' when q['_id'] == null:
           a.statusCode = 302;
           a.headers.set(
@@ -83,17 +91,6 @@ class _Web {
                     'success': true,
                     'data': {'html': rows},
                   },
-                ],
-              ],
-            }),
-          );
-        case 'plugin.xemail_schedule_delete_scheduled_message':
-          a.write(
-            jsonEncode({
-              'callbacks': [
-                [
-                  step,
-                  {'success': f['message_id'] == 'abc@example.org'},
                 ],
               ],
             }),
@@ -233,7 +230,7 @@ void main() {
       'compose',
     ]);
   });
-  test('Lee la lista y cancela', () async {
+  test('Lee la lista y, al cancelar, lo deja en Borradores', () async {
     web.rows = '''<div class="no-scheduled-messages">No hay</div><table id="scheduled-table"><tr><th>Asunto</th></tr>
 <tr class="smid-1 scheduled-row highlight"><td class="subject">Uno &amp; dos</td><td class="to">luis@example.org,
  eva@example.org</td><td class="from">ana@example.org</td><td class="time">15-01-2027 08:30</td><td class="attempts"></td>
@@ -250,12 +247,20 @@ void main() {
         '',
       ],
     );
+    web.log.clear();
     await cancelScheduled('ana', 'x', m.id, web: web.uri);
-    expect(
-      cancelScheduled('ana', 'x', 'no-existe', web: web.uri),
+    // Borrarlo perdería el texto: se abre para editarlo, y la web lo pasa a Borradores.
+    expect(web.log.where((l) => l.contains('delete')), isEmpty);
+    // Si ya había salido, no se puede decir que está en Borradores.
+    await expectLater(
+      cancelScheduled('ana', 'x', m.id, web: web.uri),
+      throwsA(contains('ya no está programado')),
+    );
+    web.form = 'rcmail.set_env({"request_token":"dos"});';
+    await expectLater(
+      cancelScheduled('ana', 'x', m.id, web: web.uri),
       throwsA(contains(webChanged)),
     );
-    web.rows = '<div class="no-scheduled-messages">No hay</div>';
     expect(await scheduledMessages('ana', 'x', web: web.uri), isEmpty);
     web.rows = '<p>Otra cosa</p>';
     await expectLater(
