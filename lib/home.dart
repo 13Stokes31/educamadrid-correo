@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -899,6 +900,14 @@ class _Home extends State<Home> {
     }
   }
 
+  // Adónde va un mensaje al archivarlo o al borrarlo. Es nulo si no se puede.
+  Folder? archiveFor(Account a, Note n) =>
+      n.outgoing || n.folder.kind == FolderKind.archive
+      ? null
+      : a.folderFor(FolderKind.archive);
+  Folder? trashFor(Account a, Note n) =>
+      n.folder.kind == FolderKind.trash ? null : a.folderFor(FolderKind.trash);
+
   // En el móvil solo caben los iconos, con su descripción.
   List<Widget> actions(
     Account a,
@@ -924,8 +933,7 @@ class _Home extends State<Home> {
     }
 
     final kind = n.folder.kind;
-    final archive = a.folderFor(FolderKind.archive);
-    final trash = a.folderFor(FolderKind.trash);
+    final archive = archiveFor(a, n), trash = trashFor(a, n);
     return [
       // Hasta que no se ha leído no hay nada que deshacer.
       if (!n.outgoing)
@@ -938,7 +946,7 @@ class _Home extends State<Home> {
             snap.hasData ? () => markUnread(a, n) : null,
           ),
         ),
-      if (!n.outgoing && kind != FolderKind.archive && archive != null)
+      if (archive != null)
         button(Icons.archive_outlined, 'Archivar', () => move(a, n, archive)),
       if (!n.outgoing && kind != FolderKind.inbox)
         button(
@@ -946,7 +954,7 @@ class _Home extends State<Home> {
           'Mover a Entrada',
           () => move(a, n, a.folders.first),
         ),
-      if (kind != FolderKind.trash && trash != null)
+      if (trash != null)
         button(
           Icons.delete_outline,
           'Mover a la papelera',
@@ -1450,66 +1458,117 @@ class _Home extends State<Home> {
     final (:a, :n) = mail;
     final picked = wide && a == selected?.a && n.same(selected?.n);
     final soft = picked ? c.onSecondaryContainer : c.onSurfaceVariant;
+    final shape = BorderRadius.vertical(
+      top: Radius.circular(top ? 16 : 5),
+      bottom: Radius.circular(bottom ? 16 : 5),
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: bottom ? 0 : 3),
-      child: Material(
-        color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(top ? 16 : 5),
-          bottom: Radius.circular(bottom ? 16 : 5),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          selected: picked,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-          horizontalTitleGap: 12,
-          minVerticalPadding: 9,
-          leading: Stamp(n.sender),
-          title: Row(
-            children: [
-              if (!n.seen)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Icon(
-                    Icons.circle,
-                    color: c.primary,
-                    size: 8,
-                    semanticLabel: 'Sin leer',
+      child: swipe(
+        mail,
+        shape,
+        Material(
+          color: picked ? c.secondaryContainer : c.surfaceContainerLowest,
+          borderRadius: shape,
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            selected: picked,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            horizontalTitleGap: 12,
+            minVerticalPadding: 9,
+            leading: Stamp(n.sender),
+            title: Row(
+              children: [
+                if (!n.seen)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Icon(
+                      Icons.circle,
+                      color: c.primary,
+                      size: 8,
+                      semanticLabel: 'Sin leer',
+                    ),
+                  ),
+                Expanded(
+                  child: Text(
+                    n.sender,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: n.seen ? FontWeight.w600 : FontWeight.w800,
+                    ),
                   ),
                 ),
-              Expanded(
-                child: Text(
-                  n.sender,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: n.seen ? FontWeight.w600 : FontWeight.w800,
+                if (!n.outgoing && n.people.any(a.isExternal))
+                  const ExternalTag(),
+                const SizedBox(width: 6),
+                Text(n.shortDate, style: TextStyle(fontSize: 13, color: soft)),
+              ],
+            ),
+            subtitle: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    n.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, color: soft),
                   ),
                 ),
-              ),
-              if (!n.outgoing && n.people.any(a.isExternal))
-                const ExternalTag(),
-              const SizedBox(width: 6),
-              Text(n.shortDate, style: TextStyle(fontSize: 13, color: soft)),
-            ],
+                if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
+              ],
+            ),
+            onTap: () => pick(mail, wide: wide),
           ),
-          subtitle: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  n.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, color: soft),
-                ),
-              ),
-              if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
-            ],
-          ),
-          onTap: () => pick(mail, wide: wide),
         ),
       ),
+    );
+  }
+
+  // En Android, deslizar un mensaje a la derecha lo archiva y a la izquierda lo manda a la
+  // papelera. Debajo va apareciendo lo que se va a hacer.
+  Widget swipe(Mail mail, BorderRadius shape, Widget child) {
+    final (:a, :n) = mail;
+    final archive = archiveFor(a, n), trash = trashFor(a, n);
+    if (defaultTargetPlatform != TargetPlatform.android ||
+        (archive == null && trash == null)) {
+      return child;
+    }
+    final c = Theme.of(context).colorScheme;
+    Widget under(IconData icon, Color color, Color on, Alignment side) =>
+        DecoratedBox(
+          decoration: BoxDecoration(color: color, borderRadius: shape),
+          child: Align(
+            alignment: side,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Icon(icon, color: on),
+            ),
+          ),
+        );
+    return Dismissible(
+      key: ValueKey((a.user, n.folder.path, n.validity, n.uid)),
+      direction: archive == null
+          ? DismissDirection.endToStart
+          : trash == null
+          ? DismissDirection.startToEnd
+          : DismissDirection.horizontal,
+      background: under(
+        Icons.archive_outlined,
+        c.primary,
+        c.onPrimary,
+        Alignment.centerLeft,
+      ),
+      secondaryBackground: under(
+        Icons.delete_outline,
+        c.error,
+        c.onError,
+        Alignment.centerRight,
+      ),
+      onDismissed: (side) =>
+          move(a, n, side == DismissDirection.startToEnd ? archive! : trash!),
+      child: child,
     );
   }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/home.dart';
@@ -167,5 +168,69 @@ void main() {
     ]) {
       t.binding.handleAppLifecycleStateChanged(state);
     }
+  });
+
+  group('Deslizar en Android', () {
+    const subject = 'Reunión de coordinación';
+    Future<Account> demo(WidgetTester t) async {
+      size(t, 390);
+      final a = Account.sample()..fill();
+      await t.pumpWidget(MaterialApp(home: Home([a])));
+      return a;
+    }
+
+    Future<void> swipe(WidgetTester t, String text, double dx) async {
+      await t.drag(find.text(text), Offset(dx, 0));
+      await t.pumpAndSettle();
+    }
+
+    List<String> inside(Account a, FolderKind kind) => [
+      for (final n in a.notes(a.folderFor(kind))) n.subject,
+    ];
+    for (final (dx, kind, says) in [
+      (300.0, FolderKind.archive, 'Mensaje archivado.'),
+      (-300.0, FolderKind.trash, 'Mensaje movido a la papelera.'),
+    ]) {
+      testWidgets('A ${dx > 0 ? 'la derecha' : 'la izquierda'}: $says', (
+        t,
+      ) async {
+        final a = await demo(t);
+        await swipe(t, subject, dx);
+        expect(find.text(subject), findsNothing);
+        expect(find.text(says), findsOneWidget);
+        await t.tap(find.text('Deshacer'));
+        await t.pumpAndSettle();
+        expect(find.text(subject), findsOneWidget);
+        // Después de deshacer se puede volver a deslizar.
+        await swipe(t, subject, dx);
+        await t.pump(undo);
+        await t.pumpAndSettle();
+        expect(inside(a, kind), contains(subject));
+        expect(inside(a, FolderKind.inbox), isNot(contains(subject)));
+      });
+    }
+    testWidgets('Un poco no basta, y en la papelera ya no se borra', (t) async {
+      final a = await demo(t);
+      await swipe(t, subject, 90);
+      await swipe(t, subject, -90);
+      expect(find.text(subject), findsOneWidget);
+      await swipe(t, subject, -300);
+      await t.pump(undo);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Carpetas'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Papelera').last);
+      await t.pumpAndSettle();
+      await swipe(t, subject, -300);
+      expect(find.text(subject), findsOneWidget);
+      expect(inside(a, FolderKind.trash), contains(subject));
+    });
+    testWidgets('En el ordenador no se desliza', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await demo(t);
+      await swipe(t, subject, -300);
+      expect(find.text(subject), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
   });
 }
