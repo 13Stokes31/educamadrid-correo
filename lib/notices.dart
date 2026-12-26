@@ -11,18 +11,43 @@ const _channel = MethodChannel('buzon/avisos');
 
 typedef Notice = ({String id, String title, String body});
 
+// Lo que enseña cada aviso.
+enum NoticeDetail {
+  all('Nombre y asunto'),
+  sender('Solo el nombre'),
+  none('Solo «Correo nuevo»');
+
+  const NoticeDetail(this.label);
+  final String label;
+
+  static const key = 'buzon.notices.detail.v1';
+  static Future<NoticeDetail> saved() async {
+    final name = await const FlutterSecureStorage().read(key: key);
+    return values.asNameMap()[name] ?? all;
+  }
+}
+
 // Cada aviso lleva la cuenta y el número del mensaje, para abrirlo al pulsarlo. Con muchos
 // a la vez se da solo uno. `named`: hay varias cuentas y conviene decir de cuál es.
-List<Notice> noticesFor(Account a, List<Note> fresh, {required bool named}) {
-  final account = named ? '\n${a.label}' : '';
+List<Notice> noticesFor(
+  Account a,
+  List<Note> fresh, {
+  required bool named,
+  required NoticeDetail detail,
+}) {
+  String body(String? text) => [?text, if (named) a.label].join('\n');
+  final secret = detail == NoticeDetail.none;
   if (fresh.length > 3) {
     final senders = {for (final n in fresh) n.sender};
     return [
       (
         id: '${a.user}/',
         title: '${fresh.length} correos nuevos',
-        body:
-            '${senders.take(3).join(', ')}${senders.length > 3 ? '…' : ''}$account',
+        body: body(
+          secret
+              ? null
+              : '${senders.take(3).join(', ')}${senders.length > 3 ? '…' : ''}',
+        ),
       ),
     ];
   }
@@ -30,8 +55,12 @@ List<Notice> noticesFor(Account a, List<Note> fresh, {required bool named}) {
     for (final n in fresh)
       (
         id: '${a.user}/${n.uid}',
-        title: n.people.any(a.isExternal) ? '${n.sender} · Externo' : n.sender,
-        body: '${n.title}$account',
+        title: secret
+            ? 'Correo nuevo'
+            : n.people.any(a.isExternal)
+            ? '${n.sender} · Externo'
+            : n.sender,
+        body: body(detail == NoticeDetail.all ? n.title : null),
       ),
   ];
 }
@@ -106,7 +135,14 @@ Future<void> checkAccounts(List<Account> accounts) async {
       await a.openCopy();
       a.known();
       await a.refresh(a.inbox, asked: false);
-      await showNotices(noticesFor(a, a.arrived(), named: accounts.length > 1));
+      await showNotices(
+        noticesFor(
+          a,
+          a.arrived(),
+          named: accounts.length > 1,
+          detail: await NoticeDetail.saved(),
+        ),
+      );
     } catch (e) {
       if (failure(e).contains(deniedText)) refused.add(a);
     }

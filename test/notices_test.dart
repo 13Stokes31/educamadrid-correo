@@ -205,6 +205,38 @@ void main() {
     await flip();
     expect(calls.last, ('vigilar', true));
   });
+  testWidgets('Se elige qué enseña cada aviso', (t) async {
+    final a = _Server();
+    await open(t, [a]);
+    Future<void> choose(String what) async {
+      focus(t, on: true);
+      await t.tap(find.byTooltip('Cuenta'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Avisos'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(what));
+      await t.pumpAndSettle();
+      focus(t, on: false);
+    }
+
+    await choose('Solo el nombre');
+    await a.receive(t, [_note(2, from: 'x@example.net')]);
+    expect(notices().last, 'Inés Soler · Externo | ');
+    await choose('Solo «Correo nuevo»');
+    await a.receive(t, [_note(3)]);
+    expect(notices().last, 'Correo nuevo | ');
+    await a.receive(t, [for (var i = 4; i < 8; i++) _note(i)]);
+    expect(notices().last, '4 correos nuevos | ');
+    // También con Buzón cerrado, y diciendo de qué cuenta es.
+    final b = _Server(), c = _Server('tic');
+    b.copy[inboxFolder.path] = [_note(1, seen: true)];
+    b.has = [_note(2), ...b.has];
+    await checkAccounts([b, c]);
+    expect(notices().last, 'Correo nuevo | ana');
+    await choose('Nombre y asunto');
+    await a.receive(t, [_note(9)]);
+    expect(notices().last, 'Inés Soler | Asunto 9');
+  });
   testWidgets('Al cerrar la sesión se dejan de mirar y se retiran', (t) async {
     final a = _Server();
     await open(t, [a]);

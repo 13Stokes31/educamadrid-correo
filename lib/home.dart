@@ -76,6 +76,7 @@ class _Home extends State<Home> {
   // Avisos de correo nuevo. Es nulo si aquí no los hay.
   bool? notices;
   static const noticesKey = 'buzon.notices.v1';
+  NoticeDetail detail = NoticeDetail.all;
   static const store = FlutterSecureStorage();
   // Do not mix older merged address books with full snapshots.
   String bookKey(Account a) => 'buzon.web.v2.${a.user}';
@@ -191,6 +192,7 @@ class _Home extends State<Home> {
     if (!accounts.any((a) => a.remembered)) return;
     try {
       final saved = await store.read(key: noticesKey);
+      detail = await NoticeDetail.saved();
       final allowed = await allowNotices(ask: saved == null);
       if (allowed == null || !mounted) return;
       if (saved == null) {
@@ -210,11 +212,14 @@ class _Home extends State<Home> {
     if (notices == null || accounts.any((a) => a.remembered)) return;
     notices = null;
     await watchMail(false);
+    detail = NoticeDetail.all;
     await store.delete(key: noticesKey);
+    await store.delete(key: NoticeDetail.key);
   }
 
   Future<void> noticeSettings() async {
-    final on = await showDialog<bool>(
+    // Encenderlos o apagarlos, o qué enseñan.
+    final choice = await showDialog<Object>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Avisos'),
@@ -230,10 +235,32 @@ class _Home extends State<Home> {
             value: notices!,
             onChanged: (v) => Navigator.pop(ctx, v),
           ),
+          if (notices!) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 12, 24, 4),
+              child: Text('Qué enseña cada aviso'),
+            ),
+            for (final v in NoticeDetail.values)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: Icon(
+                  v == detail
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                ),
+                title: Text(v.label),
+                onTap: () => Navigator.pop(ctx, v),
+              ),
+          ],
         ],
       ),
     );
-    if (on == null || !mounted) return;
+    if (choice == null || !mounted) return;
+    if (choice is NoticeDetail) {
+      detail = choice;
+      return saveNotices(NoticeDetail.key, choice.name);
+    }
+    final on = choice as bool;
     if (on && await allowNotices(ask: true) != true) {
       if (mounted) {
         toast(
@@ -246,8 +273,12 @@ class _Home extends State<Home> {
     if (!mounted) return;
     setState(() => notices = on);
     await watchMail(on);
+    await saveNotices(noticesKey, on ? 'on' : 'off');
+  }
+
+  Future<void> saveNotices(String key, String value) async {
     try {
-      await store.write(key: noticesKey, value: on ? 'on' : 'off');
+      await store.write(key: key, value: value);
     } catch (_) {
       if (mounted) {
         toast(context, 'El ajuste solo se aplicará durante esta sesión.');
@@ -262,7 +293,7 @@ class _Home extends State<Home> {
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       return;
     }
-    await showNotices(noticesFor(a, fresh, named: several));
+    await showNotices(noticesFor(a, fresh, named: several, detail: detail));
   }
 
   // Android lo pide cada cierto tiempo mientras Buzón está en segundo plano.
