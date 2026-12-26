@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 
 // Cuenta el tiempo que Buzón lleva sin usarse. Vale cualquier movimiento, toque o tecla.
 class Idle {
-  static const limit = Duration(minutes: 15), notice = Duration(minutes: 1);
+  static const limit = Duration(minutes: 5), notice = Duration(minutes: 1);
   // La hora del reloj, porque sigue corriendo con el equipo suspendido.
   final DateTime Function() now;
   // Falta un minuto; se ha vuelto a usar después del aviso; se ha acabado el tiempo.

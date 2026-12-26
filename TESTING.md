@@ -53,7 +53,9 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Recordar.** Con la casilla marcada, cerrar la ventana y volver a abrir Buzón entra sin pedir la contraseña, con las dos cuentas.
 - [ ] **Recordar.** Tras **Cerrar sesión** en una cuenta, al volver a abrir Buzón esa cuenta ya no está.
 - [ ] **Equipo compartido.** Entra sin marcar **Este equipo es mío**, cierra la ventana y vuelve a abrir Buzón: pide la contraseña.
-- [ ] **Equipo compartido.** Igual, y déjalo 15 minutos sin tocar: avisa un minuto antes y se cierra la sesión.
+- [ ] **Equipo compartido.** Igual, y déjalo 5 minutos sin tocar: avisa un minuto antes y se cierra la sesión.
+- [x] **Fijado como compartido (Linux, entorno aislado sin red, 26-12-2026).** Con el archivo, al abrir se borran la contraseña y la copia de los correos que hubiera; sin él, no cambia nada.
+- [ ] **Fijado como compartido.** Con `/etc/buzon/compartido` creado (ver README), al entrar no sale la casilla ni, en el menú del sello, **Este equipo**. Al borrar el archivo vuelven.
 - [x] **Equipo propio (pantalla virtual en X11 y Wayland, panel y servidor falsos, 26-12-2026).** Esconder la ventana, volver con el icono o abriendo Buzón otra vez, correo recibido mientras tanto, reinicio del panel y **Salir**. Falta verlo en el Plasma de verdad.
 - [ ] **Equipo propio.** Cierra la ventana: queda un icono junto al reloj. Al pulsarlo vuelve la ventana, al momento y al día. En su menú, **Salir** lo cierra del todo.
 - [ ] **Equipo propio.** En el menú de tu sello, **Este equipo**, elige **Es compartido**: al cerrar y volver a abrir pide la contraseña. Vuelve a dejarlo en **Es mío**.

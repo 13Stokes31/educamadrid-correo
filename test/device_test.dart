@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' show AppExitResponse, PointerDeviceKind;
 
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/compose.dart';
 import 'package:buzon/home.dart';
 import 'package:buzon/login.dart';
+import 'package:buzon/main.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,10 +60,10 @@ void main() {
   }
 
   group('Sin uso', () {
-    testWidgets('A los 15 minutos se cierra lo que no se mantiene', (t) async {
+    testWidgets('A los 5 minutos se cierra lo que no se mantiene', (t) async {
       final clock = _Clock(t), a = FakeAccount('ana');
       await clock.open([a]);
-      await clock.wait(const Duration(minutes: 13, seconds: 50));
+      await clock.wait(const Duration(minutes: 3, seconds: 50));
       expect(find.textContaining('se cerrará en un minuto'), findsNothing);
       await clock.wait(const Duration(seconds: 20));
       expect(find.textContaining('se cerrará en un minuto'), findsOneWidget);
@@ -79,14 +81,14 @@ void main() {
       final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(500, 500));
       addTearDown(mouse.removePointer);
-      await clock.wait(const Duration(minutes: 14, seconds: 10));
+      await clock.wait(const Duration(minutes: 4, seconds: 10));
       expect(find.textContaining('se cerrará en un minuto'), findsOneWidget);
       await mouse.moveTo(const Offset(510, 500));
       await t.pumpAndSettle();
       expect(find.textContaining('se cerrará en un minuto'), findsNothing);
-      await clock.wait(const Duration(minutes: 13));
+      await clock.wait(const Duration(minutes: 3));
       await t.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
-      await clock.wait(const Duration(minutes: 13));
+      await clock.wait(const Duration(minutes: 3));
       expect(a.closed, isFalse);
     });
     testWidgets('Escribir con el teclado del móvil cuenta como uso', (t) async {
@@ -97,14 +99,14 @@ void main() {
       final body = find.byType(EditableText).last;
       await t.showKeyboard(body);
       for (var i = 0; i < 4; i++) {
-        await clock.wait(const Duration(minutes: 10));
+        await clock.wait(const Duration(minutes: 3));
         // Llega solo como texto cambiado, sin toques ni teclas.
         t.testTextInput.enterText('Texto $i');
       }
       await clock.wait(const Duration(minutes: 1));
       expect(a.closed, isFalse);
       expect(find.byType(Compose), findsOneWidget);
-      await clock.wait(const Duration(minutes: 15));
+      await clock.wait(const Duration(minutes: 5));
       expect(a.closed, isTrue);
       expect(find.byType(Compose), findsNothing);
       expect(find.text('Iniciar sesión'), findsOneWidget);
@@ -123,7 +125,7 @@ void main() {
     testWidgets('La cuenta que se mantiene sigue abierta', (t) async {
       final clock = _Clock(t), own = _own('ana'), guest = FakeAccount('tic');
       await clock.open([own, guest]);
-      await clock.wait(const Duration(minutes: 16));
+      await clock.wait(const Duration(minutes: 6));
       expect((own.closed, guest.closed), (false, true));
       expect(find.byType(Home), findsOneWidget);
       expect(find.byTooltip('Cuenta'), findsOneWidget);
@@ -246,6 +248,53 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await t.pumpWidget(MaterialApp(home: Login(open: [FakeAccount('ana')])));
       expect(ticked(), isFalse);
+    });
+  });
+
+  group('Fijado como compartido por el administrador', () {
+    setUp(() {
+      final dir = Directory.systemTemp.createTempSync('buzon-marca');
+      final before = sharedMark;
+      sharedMark = '${dir.path}/compartido';
+      File(sharedMark).createSync();
+      addTearDown(() {
+        sharedMark = before;
+        dir.deleteSync(recursive: true);
+      });
+    });
+
+    testWidgets('Al entrar no se puede mantener la sesión', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1250, 810);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        const MaterialApp(home: Login(create: FakeAccount.new)),
+      );
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(find.textContaining('Este equipo es compartido'), findsOneWidget);
+      await t.enterText(find.byType(TextField).first, 'ana');
+      await t.enterText(find.byType(TextField).last, 'ficticia');
+      await t.tap(find.text('Iniciar sesión'));
+      await t.pumpAndSettle();
+      expect(find.byType(Home), findsOneWidget);
+      expect(await _store.readAll(), isEmpty);
+      // Tampoco se puede cambiar después.
+      await t.tap(find.byTooltip('Cuenta'));
+      await t.pumpAndSettle();
+      expect(find.text('Cerrar sesión'), findsOneWidget);
+      expect(find.text('Este equipo'), findsNothing);
+    });
+    testWidgets('Lo que se guardó antes se borra al abrir', (t) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'buzon.accounts.v1': jsonEncode([
+          {'user': 'ana', 'password': 'ficticia', 'key': '0f' * 32},
+        ]),
+        'buzon.web.v2.ana': '[]',
+      });
+      await t.pumpWidget(const Buzon());
+      await t.pumpAndSettle();
+      expect(find.byType(Login), findsOneWidget);
+      expect(await _store.readAll(), isEmpty);
     });
   });
 }

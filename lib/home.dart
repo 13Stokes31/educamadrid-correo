@@ -118,7 +118,7 @@ class _Home extends State<Home> {
         warning = null;
       },
       over: () => closeGuests(
-        'Se ha cerrado la sesión tras 15 minutos sin usar Buzón.',
+        'Se ha cerrado la sesión tras ${Idle.limit.inMinutes} minutos sin usar Buzón.',
       ),
     );
     onQuit(() async {
@@ -391,7 +391,7 @@ class _Home extends State<Home> {
               title: Text(v ? 'Es mío' : 'Es compartido'),
               subtitle: Text(
                 !v
-                    ? 'La sesión se cierra al cerrar Buzón o tras 15 minutos sin usarlo. No queda nada guardado.'
+                    ? 'La sesión se cierra al cerrar Buzón o tras ${Idle.limit.inMinutes} minutos sin usarlo. No queda nada guardado.'
                     : Platform.isLinux
                     ? 'La sesión se mantiene. Al cerrar la ventana, Buzón sigue en segundo plano, con su icono junto al reloj.'
                     : 'La sesión se mantiene al cerrar Buzón.',
@@ -1046,7 +1046,7 @@ class _Home extends State<Home> {
         // La demo solo trae dos cuentas.
         if (!demo || !several)
           PopupMenuItem(value: addAccount, child: const Text('Añadir cuenta')),
-        if (!demo)
+        if (!demo && !alwaysShared)
           PopupMenuItem(value: device, child: const Text('Este equipo')),
         if (!several)
           PopupMenuItem(

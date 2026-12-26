@@ -153,7 +153,7 @@ El servidor está fijo en `mail.rs:15` y `mail.rs:222`. Hay que recibir servidor
 
 ## Seguridad en el centro
 
-- **Equipos compartidos.** En ordenadores con sesión congelada, los datos locales desaparecen al reiniciar. Y mientras tanto no deben quedar al alcance de otra persona. Corregido el 26-12-2026: si el equipo no se marca como propio no se guarda nada, y la sesión se cierra con la ventana o tras 15 minutos sin uso.
+- **Equipos compartidos.** En ordenadores con sesión congelada, los datos locales desaparecen al reiniciar. Y mientras tanto no deben quedar al alcance de otra persona. Corregido el 26-12-2026: si el equipo no se marca como propio no se guarda nada, y la sesión se cierra con la ventana o tras 5 minutos sin uso. En Linux, el administrador puede impedir que se marque como propio.
 - **Equipo privado.** La copia local va cifrada, con la clave en el almacén del sistema (hecho en la fase 3).
 - **Doble factor.** La ayuda oficial de clientes de correo no lo menciona. Está sin comprobar.
 - **Normas.** La misma ayuda indica que el acceso con clientes está cortado desde fuera de España y que no se permiten clientes de terceros con transferencias internacionales de datos. Conviene pedir confirmación antes de repartir la aplicación.

@@ -174,6 +174,11 @@ String _newKey() {
   ].join();
 }
 
+// Un administrador puede fijar un equipo como compartido creando este archivo: ahí nadie
+// puede mantener la sesión. Solo en Linux.
+String sharedMark = '/etc/buzon/compartido';
+bool get alwaysShared => Platform.isLinux && File(sharedMark).existsSync();
+
 class Account {
   final String user;
   final String _password;
@@ -216,6 +221,10 @@ class Account {
             .._key = e['key']
             ..remembered = true,
     ];
+    if (alwaysShared) {
+      await _wipe(all);
+      return [];
+    }
     // Las guardadas con una versión anterior todavía no tienen clave.
     final old = all.where((a) => a._key == null).toList();
     if (old.isNotEmpty) {
@@ -225,6 +234,20 @@ class Account {
       await _write(all);
     }
     return all;
+  }
+
+  // Borra lo que se guardara antes de fijar el equipo como compartido. Primero las
+  // contraseñas y las claves: sin ellas, la copia de los correos ya no se puede leer.
+  static Future<void> _wipe(List<Account> all) async {
+    if ((await _store.readAll()).isNotEmpty) await _store.deleteAll();
+    for (final a in all) {
+      final copy = await a._copy();
+      if (copy == null) continue;
+      for (final end in ['', '-wal', '-shm', '-journal']) {
+        final file = File('${copy.path}$end');
+        if (file.existsSync()) file.deleteSync();
+      }
+    }
   }
 
   static Future<void> _write(List<Account> all) => all.isEmpty

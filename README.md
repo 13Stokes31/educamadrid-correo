@@ -43,13 +43,21 @@ En cada ordenador o móvil se dice si es tuyo, con la casilla **Este equipo es m
 | | Es mío | Es compartido (lo normal si no se marca) |
 |---|---|---|
 | Al cerrar la ventana | En Linux sigue en segundo plano, con un icono junto al reloj | Se cierra la sesión |
-| Tras 15 minutos sin usarlo | Sigue abierta | Se cierra la sesión, con un aviso un minuto antes |
+| Tras 5 minutos sin usarlo | Sigue abierta | Se cierra la sesión, con un aviso un minuto antes |
 | Contraseña, correos, contactos y ajustes | Guardados en el equipo | Solo en la memoria |
 
 - **Segundo plano (Linux):** el icono abre la ventana, y su menú tiene **Abrir Buzón** y **Salir**. Abrir Buzón otra vez enseña la ventana que ya había. Si el escritorio no tiene bandeja del sistema, cerrar la ventana cierra Buzón.
 - **En Android** no hay icono: el sistema para las aplicaciones que no se ven. En un móvil propio Buzón vuelve a abrirse sin pedir la contraseña.
 - **Al cerrarse la sesión se pierde lo que se estuviera escribiendo**, porque todavía no hay borradores.
 - Al pasar de propio a compartido se borra lo guardado en ese equipo, sin cerrar la sesión. Con varias cuentas, el cambio vale para todas.
+
+**Para el administrador (Linux).** En los ordenadores que usa más de una persona se puede impedir que alguien los marque como suyos: basta con que exista el archivo `/etc/buzon/compartido`, aunque esté vacío.
+
+```sh
+sudo install -D -m 644 /dev/null /etc/buzon/compartido
+```
+
+Con él desaparecen la casilla y **Este equipo**, y al abrir Buzón se borra lo que esa persona tuviera guardado de antes. Al quitar el archivo todo vuelve a ser como siempre. No protege de quien tenga permisos de administrador.
 
 En un equipo propio:
 
