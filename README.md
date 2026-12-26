@@ -93,11 +93,38 @@ Lo que escribes se guarda solo en la carpeta Borradores de tu cuenta, en el serv
 
 La lista y los mensajes se leen siempre de una copia en el equipo, y el motor la pone al día por detrás. Por eso Buzón abre al momento, aunque no haya red, y un mensaje ya leído se reabre sin conexión.
 
-- **Qué guarda:** los 200 mensajes más recientes de cada carpeta que abres (remitente, asunto y fecha), y el contenido de los que lees, hasta 200 MiB por cuenta. Si se pasa, olvida el contenido de los más antiguos.
+- **Qué guarda:** la lista de todos los mensajes (remitente, asunto y fecha). Primero trae los 200 más recientes de cada carpeta y el resto llega solo, poco a poco. En un equipo tuyo baja también el contenido con sus adjuntos, empezando por Entrada y por lo más nuevo: hasta 2 GB por cuenta en el ordenador y hasta 300 MB en el móvil, y ahí solo con wifi. Lo de la papelera y el correo no deseado se baja al abrirlo. En un equipo compartido, el contenido solo se baja al abrir cada mensaje.
 - **Dónde:** solo en disco si el equipo es tuyo. El archivo va cifrado entero, con una clave al azar que está en el almacén seguro. En Linux, en `~/.local/share/org.proyectocorreo.buzon/`; en Android, en una carpeta privada que no entra en las copias de seguridad.
 - **Correo nuevo:** el motor pregunta cada 20 segundos si hay algo en Entrada. EducaMadrid no avisa antes, aunque se le pida, y corta las conexiones que pasan 30 segundos calladas. En Android solo mientras Buzón está a la vista.
-- **Sin red** se puede leer y marcar como leído; se comunica al servidor al volver la conexión. Mover y enviar necesitan red.
+- **Sin red** se puede leer y marcar como leído; se comunica al servidor al volver la conexión. Mover necesita red. Un mensaje enviado sin red espera y sale solo al volver.
 - **Entradas al servidor:** Buzón mantiene la sesión abierta y limita cuántas veces entra, para que EducaMadrid no lo tome por un ataque. Una contraseña rechazada no se vuelve a probar sola.
+
+## Enviar, deshacer y mensajes sin enviar
+
+Al pulsar **Enviar** no se pregunta nada: hay 10 segundos para **Deshacer**, y hasta entonces el mensaje no sale. Deshacer lo abre otra vez para seguir escribiendo.
+
+- **Sin red** queda en espera y sale solo cuando vuelve. En Android, también con Buzón cerrado, al mirar el correo.
+- **Si el servidor lo rechaza**, por ejemplo por una dirección mal escrita, no se repite solo: el aviso de encima de la lista lleva a **Sin enviar**, donde se corrige, se descarta o se envía otra vez.
+- **Si la conexión se corta justo al entregarlo**, puede que haya salido. Buzón lo dice y no lo repite sin preguntarte.
+- **En un equipo compartido**, lo que no haya podido salir se pierde al cerrar la sesión. Al cerrarla tú o cerrar la ventana, avisa antes; si se cierra por inactividad estando sin red, no.
+
+**Reenviar** abre un mensaje nuevo con el texto original y sus adjuntos. Va sin formato, y las imágenes que iban dentro del texto se añaden como adjuntos.
+
+## Varios mensajes a la vez
+
+- **En el móvil:** mantén pulsado un mensaje y toca los demás. Deslizar uno a la derecha lo archiva y a la izquierda lo manda a la papelera.
+- **En el ordenador:** Ctrl+clic para añadir de uno en uno y Mayús+clic hasta donde pulses, o pulsa en el sello. También se pueden arrastrar a una carpeta del lateral. Al pasar el ratón por un mensaje salen los iconos de archivar y papelera.
+- Los seleccionados se archivan, se mueven a cualquier carpeta de su cuenta, van a la papelera o se marcan como leídos o no leídos. No se pueden pasar de una cuenta a otra.
+
+## Buscar
+
+Lo que escribes filtra por remitente y asunto la carpeta abierta. **Buscar en todo el correo**, al final de la lista, o Intro, busca también en el texto de los mensajes de todas las carpetas. Lo hace el servidor, así que necesita red y puede tardar unos segundos. De cada carpeta salen como mucho los 100 más nuevos.
+
+Las tildes dan igual en el remitente y el asunto. Dentro del texto el servidor sí las distingue: busca «reunión», no «reunion».
+
+## Atajos de teclado
+
+En el ordenador, **F1** los enseña todos. Los más útiles: Ctrl+N redacta, R responde, F reenvía, A archiva, Supr manda a la papelera, U marca como leído o no leído, las flechas pasan de un mensaje a otro y Ctrl+Intro envía.
 
 ## Envíos programados
 
@@ -117,19 +144,19 @@ Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: den
 
 Esta versión es experimental. Se ha probado sin credenciales reales. Para una prueba piloto utiliza una cuenta autorizada de pruebas desde España, en un equipo personal y sin datos del alumnado. No compartas contraseñas ni archivos VCF reales con el desarrollador.
 
-Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión, salvo en un equipo marcado como propio. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera, con los 200 mensajes más recientes de cada una. Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. En pantallas estrechas están en **Carpetas**. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestran mensajes que pesen como máximo 40 MiB en total, con sus adjuntos.
+Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión, salvo en un equipo marcado como propio. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera. Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. En pantallas estrechas están en **Carpetas**. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestran mensajes que pesen como máximo 40 MiB en total, con sus adjuntos.
 
 **Formato.** Los mensajes se ven con sus colores, tablas e imágenes. Las imágenes que viajan dentro del mensaje, como el logo de una firma, salen siempre. Las de internet no se piden hasta pulsar **Mostrar imágenes**, porque avisan al remitente de que lo has abierto; hay que pulsarlo en cada mensaje. No se ejecuta nada ni se muestran formularios. No se aplican los estilos definidos aparte, en `<style>`: algunos mensajes se verán más sencillos que en la web. Si un mensaje es demasiado enrevesado para dibujarlo sin atascar la aplicación, sale solo el texto.
 
 **Enlaces.** Los de `madrid.org` y `comunidad.madrid` se abren en el navegador. Con los demás, Buzón enseña antes la dirección real. Los de correo abren el redactor.
 
-Un mensaje se puede archivar, mover a la papelera o devolver a Entrada. Durante seis segundos se puede deshacer, y hasta entonces no se cambia nada en el servidor. Al cerrar la sesión o la ventana se completa el movimiento pendiente. Eliminar del todo solo se puede en la **Papelera**: un mensaje, al abrirlo, o todos con **Vaciar**. Pregunta siempre antes, porque desaparecen también de la web y no se puede deshacer. Al vaciarla se quedan los que hayan llegado después de verla. Si el servidor no permite mover un mensaje sin riesgo para los demás, lo avisa y no hace nada.
+Un mensaje se puede archivar, mover a la papelera o a cualquier otra carpeta. Durante seis segundos se puede deshacer, y hasta entonces no se cambia nada en el servidor. Al cerrar la sesión o la ventana se completa el movimiento pendiente. Eliminar del todo solo se puede en la **Papelera**: un mensaje, al abrirlo, o todos con **Vaciar**. Pregunta siempre antes, porque desaparecen también de la web y no se puede deshacer. Al vaciarla se quedan los que hayan llegado después de verla. Si el servidor no permite mover un mensaje sin riesgo para los demás, lo avisa y no hace nada.
 
 Los adjuntos se pueden guardar y, en Linux y Android, abrir con el programa del sistema. Solo se abren documentos, imágenes, audio y vídeo de tipos conocidos; los programas y las páginas web solo se guardan. La copia que se abre es de solo lectura y se borra al cerrar la sesión o la aplicación: para modificar un documento, guárdalo antes. Si la aplicación se interrumpe de golpe, la copia queda en la carpeta temporal del sistema, donde solo puede leerla tu usuario.
 
-El envío real requiere confirmación y va en texto plano. Admite varios destinatarios, CC y CCO: la copia oculta no aparece en el mensaje que reciben los demás, solo en tu copia de Enviados. Si el servidor rechaza una dirección, no se envía a nadie. Se pueden adjuntar archivos, hasta 10 MB en total: EducaMadrid admite 15 MB por mensaje, y al enviarlos los adjuntos ocupan un tercio más. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación, y «Responder a todos» añade a los demás de Para y CC, sin tu propia dirección. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
+El envío va en texto plano. Admite varios destinatarios, CC y CCO: la copia oculta no aparece en el mensaje que reciben los demás, solo en tu copia de Enviados. Si el servidor rechaza una dirección, no se envía a nadie. Se pueden adjuntar archivos, hasta 10 MB en total: EducaMadrid admite 15 MB por mensaje, y al enviarlos los adjuntos ocupan un tercio más. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación, y «Responder a todos» añade a los demás de Para y CC, sin tu propia dirección. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
 
-El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No hay reenvío ni edición de contactos web en esta versión.
+El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No se editan contactos de la web.
 
 [Clientes de correo](https://ayuda.educa.madrid.org/books/correo/page/clientes-de-correo) · [Exportación de contactos](https://ayuda.educa.madrid.org/books/correo/page/grupos-de-contactos)
 

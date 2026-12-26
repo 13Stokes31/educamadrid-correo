@@ -82,6 +82,15 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Avisos en el móvil.** Acepta los avisos, cierra Buzón y escríbete: llega en 15 minutos o algo más. Comprueba al día siguiente que siguen llegando: algunos móviles frenan las aplicaciones en segundo plano.
 - [ ] **Deslizar en el móvil.** Hacia la derecha archiva y hacia la izquierda manda a la papelera; **Deshacer** lo devuelve. Comprueba que no salta sin querer al subir y bajar por la lista.
 - [ ] **Eliminar.** En la papelera, abre un mensaje que no quieras y pulsa **Eliminar**: pregunta antes y desaparece también de la web. **Vaciar** hace lo mismo con todos.
+- [x] **Fase 4 (26-12-2026, Linux, cuenta del autor, sin pasar por la pantalla).** La lista entera de las ocho carpetas llega en 9 segundos; el contenido baja de fondo sin marcar nada como leído; buscar en las ocho tarda entre 7 y 10 segundos; un envío se deshace y otros dos salen, se encuentran, y van juntos a Archivo y a la papelera.
+- [x] **Fase 4 (26-12-2026, pantalla virtual, servidor falso con 330 mensajes).** Iconos al pasar el ratón, Ctrl+clic, arrastrar, mensajes anteriores al bajar, búsqueda y ayuda de los atajos.
+- [ ] **Deshacer un envío.** Escríbete, pulsa **Enviar** y **Deshacer** antes de 10 segundos: vuelve lo escrito y no llega nada. Repítelo sin deshacer: llega una vez.
+- [ ] **Sin red.** Quita la red, escríbete y espera: avisa y encima de la lista sale «Un mensaje sin enviar». Al volver la red sale solo.
+- [ ] **Reenviar.** Reenvíate un mensaje con un PDF: llegan el texto y el PDF.
+- [ ] **Varios.** Selecciona tres con Ctrl+clic, archívalos y pulsa **Deshacer**. Arrastra uno a una carpeta: en la web está en ella.
+- [ ] **Buscar.** Busca una palabra que solo esté dentro de un mensaje antiguo y pulsa Intro: aparece, con el nombre de su carpeta.
+- [ ] **Mensajes antiguos.** Baja hasta el final de Enviados: llega al primero que enviaste.
+- [ ] **Atajos.** F1 los enseña; prueba las flechas, A, Supr y Ctrl+Intro.
 - [ ] Deja Buzón abierto una mañana: no pide la contraseña ni dice «Demasiadas conexiones seguidas».
 
 ## En el móvil Android
@@ -96,6 +105,10 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] Entra en EducaMadrid, enseña Entrada, sincroniza los contactos y pide los programados (26-12-2026, emulador, una cuenta).
 - [x] **Demo (emulador, Android 16).** Dos cuentas, carpetas, modo oscuro, aviso al descartar con el botón Atrás, abrir y guardar un adjunto, responder a todos adjuntando dos archivos, importar contactos y recordar las cuentas.
 - [x] **Equipo propio y compartido (emulador, servidor falso, 26-12-2026).** Sin marcar: al salir con Atrás se corta la conexión y al volver pide la contraseña; sin uso avisa y se cierra. Marcado: vuelve a entrar solo, y al pasarlo a compartido se borra la copia sin cerrar la sesión.
+- [x] **Fase 4 (emulador, demo, 26-12-2026).** Mantener pulsado selecciona, seleccionar todos, elegir carpeta, Atrás quita la selección y reenviar.
+- [ ] **Varios en el móvil.** Mantén pulsado un mensaje, toca otros dos y archívalos; **Deshacer** los devuelve.
+- [ ] **Deshacer un envío y reenviar**, como en el ordenador.
+- [ ] **Datos y batería.** Con datos móviles no debe bajar el contenido de fondo; con wifi, hasta 300 MB por cuenta. Míralo en los ajustes de Android, en el uso de datos de Buzón.
 - [ ] En un móvil real: entrar con la cuenta, leer y recibir un mensaje.
 - [ ] Mover un mensaje a Archivo y salir enseguida de Buzón: en la web aparece movido.
 - [ ] Abrir un PDF y una foto adjuntos, y guardar uno.

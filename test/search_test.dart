@@ -39,7 +39,7 @@ class _Fake extends FakeAccount {
   bool many = false;
   final asked = <String>[];
   @override
-  Future<(List<Note>, bool)> search(Folder f, String text) async {
+  Future<(List<Note>, bool)> searchServer(Folder f, String text) async {
     asked.add('${f.path}: $text');
     await slow[f.path]?.future;
     if (down != null) throw down!;
@@ -173,6 +173,22 @@ void main() {
     expect(find.text('Acta de junio de tic'), findsOneWidget);
     await _press(t, find.text('Archivo').first);
     expect(find.text('Acta de junio de tic'), findsNothing);
+  });
+  testWidgets('Sin la tilde también salen, y no se repiten', (t) async {
+    final a = _Fake();
+    a.copy['Ar'] = [
+      _note(9, _archive, 'Acta de junio de ficticio'),
+      _note(8, _archive, 'Reunión de junio'),
+    ];
+    await _open(t, [a]);
+    await t.enterText(_box, 'JUNIO reunion');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pumpAndSettle();
+    expect(find.text('Reunión de junio'), findsOneWidget);
+    await t.enterText(_box, 'acta');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pumpAndSettle();
+    expect(find.text('Acta de junio de ficticio'), findsOneWidget);
   });
   testWidgets('En la demo también se busca en el texto', (t) async {
     await _open(t, [Account.sample()..fill()]);

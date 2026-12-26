@@ -161,6 +161,9 @@ class Note {
   }
 
   String get title => subject.isEmpty ? '(Sin asunto)' : subject;
+  // Lo que mira el buscador sin preguntar al servidor.
+  String get headline =>
+      '$sender $title ${people.map((p) => p.email).join(' ')}';
   // Cómo empieza al reenviarlo. La copia oculta no se cuenta a nadie.
   String get forwarded {
     String names(List<Person> all) => [
@@ -463,20 +466,23 @@ class Account {
   }
 
   // Busca en los mensajes enteros de una carpeta, también en los que no se han descargado.
-  // Dice además si hay más de los que devuelve.
+  // El servidor distingue «reunion» de «reunión»: en quién escribe y el asunto se busca
+  // además en la copia, sin mirar tildes. Dice también si hay más de los que devuelve.
   Future<(List<Note>, bool)> search(Folder f, String text) async {
-    if (demo) {
-      final words = normalize(text).split(' ');
-      return (
-        [
-          for (final n in mail[f.path] ?? const <Note>[])
-            if (normalize('${n.sender} ${n.title} ${n.sample?.text}')
-                case final all when words.every(all.contains))
-              n,
-        ],
-        false,
-      );
-    }
+    final words = normalize(text).split(' ');
+    final all = demo ? mail[f.path] ?? const [] : (await list(f, _all)).$1;
+    final near = [
+      for (final n in all)
+        if (normalize('${n.headline} ${n.sample?.text}') case final own
+            when words.every(own.contains))
+          n,
+    ];
+    if (demo) return (near, false);
+    final (far, more) = await searchServer(f, text);
+    return ([...far, ...near.where((n) => !far.any(n.same))], more);
+  }
+
+  Future<(List<Note>, bool)> searchServer(Folder f, String text) async {
     final data = await (await engine).search(folder: f.path, text: text);
     return (_notes(f, data), data.older);
   }
@@ -583,10 +589,11 @@ class Account {
   Future<void> fetchOlder(Folder f) async =>
       (await engine).more(folder: f.path);
 
+  static const _all = 1 << 30;
   // Enseña todo lo que hay en la copia, para filtrarlo al escribir en el buscador.
   Future<void> showAll(Folder f) async {
     if (demo || !older.contains(f.path)) return;
-    _most[f.path] = 1 << 30;
+    _most[f.path] = _all;
     await reload(f);
   }
 

@@ -37,7 +37,7 @@ Prueba desechable, en una rama aparte.
 - [x] Tipos propios en el puente, en lugar de JSON.
 - [x] Sesión persistente con reconexión, una por cuenta y con límite de inicios de sesión.
 - [x] SQLite cifrado (SQLCipher) para cabeceras, textos y estados. Una base por cuenta: al quitar la cuenta se borra entera.
-- [x] Sincronización por UID: altas, bajas y cambios de estado, de los 200 mensajes más recientes de cada carpeta.
+- [x] Sincronización por UID: altas, bajas y cambios de estado. Primero los 200 mensajes más recientes de cada carpeta y, desde la fase 4, todos los demás.
 - [x] Rust avisa a Flutter de los cambios. La interfaz lee solo de la copia local.
 - [x] Modo de equipo compartido: no se escribe nada en disco y la sesión se cierra con la ventana o tras 5 minutos sin uso.
 - [x] Equipo propio (pedido por el autor el 26-12-2026): se marca en cada aparato y, en Linux, Buzón sigue en segundo plano con un icono junto al reloj.
@@ -51,21 +51,21 @@ Prueba desechable, en una rama aparte.
 - [x] Varios destinatarios, CC y CCO.
 - [x] Adjuntos: ver, guardar y enviar.
 - [x] Borradores, en la carpeta del servidor. Se guardan solos.
-- [ ] Bandeja de salida, con unos segundos para deshacer el envío.
+- [x] Bandeja de salida, con 10 segundos para deshacer el envío. Sustituye a la pregunta de antes de enviar. Sin red, el mensaje espera y sale solo al volver.
 - [x] Responder a todos.
-- [ ] Reenviar.
+- [x] Reenviar, con sus adjuntos. El texto va sin formato.
 - [x] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid (Roundcube 1.7.3 con el complemento `xemail_schedule`). Se programan, se ven y se cancelan. Editarlos, solo en la web.
 - [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
 - [x] Android: deslizar un mensaje hacia la izquierda lo manda a la papelera y hacia la derecha lo archiva, con deshacer (pedido por el autor el 26-12-2026).
 - [x] Eliminar del todo un mensaje desde la papelera, y vaciarla, siempre con confirmación (decidido por el autor el 26-12-2026).
 - [x] Bajar el tope de adjuntos a lo que admite el servidor: 10 MB (M17 de `REVISION.md`).
-- [ ] Seleccionar varios mensajes para archivarlos, moverlos, mandarlos a la papelera o marcarlos (idea del autor, 26-12-2026). En Android, manteniendo pulsado; en el ordenador, con Ctrl y Mayús.
-- [ ] Mover un mensaje a cualquier carpeta, no solo a Archivo, Entrada y Papelera. En el ordenador, también arrastrándolo a la carpeta (idea del autor, 26-12-2026).
-- [ ] En el ordenador, archivar y papelera en la ficha al pasar el ratón: hace lo que deslizar en el móvil.
-- [ ] Al llegar al final de la lista, traer mensajes anteriores. Hoy solo se ven los 200 más recientes de cada carpeta.
-- [ ] Buscar en todo el correo.
+- [x] Seleccionar varios mensajes para archivarlos, moverlos, mandarlos a la papelera o marcarlos (idea del autor, 26-12-2026). En Android, manteniendo pulsado; en el ordenador, con Ctrl y Mayús.
+- [x] Mover un mensaje a cualquier carpeta, no solo a Archivo, Entrada y Papelera. En el ordenador, también arrastrándolo a la carpeta (idea del autor, 26-12-2026).
+- [x] En el ordenador, archivar y papelera en la ficha al pasar el ratón: hace lo que deslizar en el móvil.
+- [x] Descargar todos los mensajes, poco a poco y empezando por los más recientes (decidido por el autor, 26-12-2026). La lista, entera en todos los equipos. El contenido con sus adjuntos, solo en un equipo propio: hasta 2 GB por cuenta en el ordenador y hasta 300 MB en el móvil, y ahí solo con wifi. En uno compartido se baja al abrir cada mensaje.
+- [x] Buscar en todo el correo, también en el texto de los mensajes.
 - [x] Notificaciones en Linux: al momento, mientras Buzón esté abierto o en segundo plano. Solo en un equipo propio, para no enseñar remitentes en uno compartido. Al terminarlas, enseñar al autor cómo quedan y el icono de la bandeja (pedido el 26-12-2026). Hoy el icono es uno genérico del sistema, `mail-unread`; falta uno propio.
-- [ ] Atajos de teclado.
+- [x] Atajos de teclado en el ordenador. **F1** los enseña.
 
 **Terminada cuando** el autor puede usarla una semana con su cuenta de pruebas sin abrir la web.
 
@@ -82,7 +82,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 ## Fase 5. Diseño definitivo
 
 - [x] Aplicar `docs/DISENO.md` en claro y oscuro.
-- [ ] Número de mensajes sin leer en cada carpeta. Hoy solo se descargan los últimos 50 y la cuenta podría ser falsa.
+- [ ] Número de mensajes sin leer en cada carpeta. La lista ya se descarga entera, así que la cuenta puede ser exacta.
 - [ ] «Por responder», «Para leer» y «Avisos» con reglas visibles.
 - [x] Vista por fecha. El botón «Grupos o Fecha» llegará con los grupos.
 

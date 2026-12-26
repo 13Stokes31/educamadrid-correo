@@ -2265,10 +2265,7 @@ class _Home extends State<Home> {
           else
             for (final (a, f) in boxes)
               for (final n in a.notes(f))
-                if (normalize(
-                  '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
-                ).contains(term))
-                  (a: a, n: n),
+                if (normalize(n.headline).contains(term)) (a: a, n: n),
         ]..sort((x, y) {
           // Los de un mismo segundo, siempre en el mismo orden.
           final late = y.n.date.compareTo(x.n.date);

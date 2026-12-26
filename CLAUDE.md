@@ -58,6 +58,7 @@ flutter test
 - `lib/stamp.dart`: sello, franja y nombre de la aplicación.
 - `lib/message.dart`: texto de un mensaje, con su formato, enlaces e imágenes. Ninguna imagen de internet se pide sin permiso. `lib/mail_layout.dart`: columnas, medidas y letra como en un navegador.
 - `lib/compose.dart` guarda los borradores en el servidor; los borra del todo solo al enviarlos o al sustituirlos por otra versión.
+- `lib/outbox.dart`: mensajes sin enviar. Al pulsar **Enviar**, el mensaje queda en la bandeja de salida de la copia local; `lib/home.dart` lo entrega pasados los segundos de deshacer.
 - `lib/address_field.dart`: campo de destinatarios y a quién iba un mensaje.
 - `lib/attachments.dart`: elegir, enseñar, abrir y guardar adjuntos. En Android lo hace `MainActivity.kt`.
 - `lib/service.dart`: cuenta, demo y llamadas al motor.
@@ -66,7 +67,7 @@ flutter test
 - `lib/web_schedule.dart`: programar envíos en la web, verlos y cancelarlos. `lib/scheduled.dart`: sus pantallas.
 - `lib/contacts.dart`: lectura del VCF, búsqueda y sugerencias.
 - `rust/src/api.rs`: funciones expuestas a Dart.
-- `rust/src/engine.rs`: motor de una cuenta: sesión abierta, sincronización, preguntar por el correo nuevo y límite de entradas al servidor. La interfaz lee siempre de la copia local, nunca de la red.
+- `rust/src/engine.rs`: motor de una cuenta: sesión abierta, sincronización, descarga de fondo de lo más antiguo, bandeja de salida, preguntar por el correo nuevo y límite de entradas al servidor. La interfaz lee siempre de la copia local, nunca de la red.
 - `rust/src/store.rs`: copia local cifrada. Si cambian las tablas, sube `VERSION`: la copia se vuelve a descargar.
 - `rust/src/server.rs`: conexión cifrada con el servidor. `rust/src/mail.rs`: lectura e interpretación de mensajes y envío.
 - `rust/src/fake.rs`: servidor falso para las pruebas, con el certificado de `rust/pruebas/`. `rust/examples/servidor_falso.rs`: el mismo, para usarlo desde Dart o el emulador.
