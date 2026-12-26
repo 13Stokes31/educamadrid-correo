@@ -38,6 +38,13 @@ void toast(
 class ExternalTag extends StatelessWidget {
   const ExternalTag({super.key});
   @override
+  Widget build(BuildContext context) => const Tag('Externo');
+}
+
+class Tag extends StatelessWidget {
+  final String text;
+  const Tag(this.text, {super.key});
+  @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.symmetric(horizontal: 6),
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
@@ -45,7 +52,12 @@ class ExternalTag extends StatelessWidget {
       border: Border.all(color: Theme.of(context).colorScheme.outline),
       borderRadius: BorderRadius.circular(6),
     ),
-    child: const Text('Externo', style: TextStyle(fontSize: 12)),
+    child: Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 12),
+    ),
   );
 }
 

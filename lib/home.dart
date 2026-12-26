@@ -63,6 +63,11 @@ class _Home extends State<Home> {
   // Avisa de que una carpeta vuelve a actualizarse después de un fallo.
   final back = ValueNotifier(0);
   final search = TextEditingController();
+  // Lo que se ha buscado en el servidor. Si es nulo, lo escrito solo filtra la lista.
+  String? sought;
+  // Cada búsqueda deja sin efecto a la anterior. `partial`: no se enseña todo lo que hay.
+  int turn = 0;
+  bool searching = false, partial = false;
   bool importing = false;
   // Cuentas cuya agenda se está trayendo de la web.
   // Se están trayendo los contactos de la web.
@@ -1531,6 +1536,7 @@ class _Home extends State<Home> {
       selected = null;
       chosen.clear();
       stuck = false;
+      forgetSearch();
       search.clear();
     });
     if (demo) return;
@@ -1730,6 +1736,7 @@ class _Home extends State<Home> {
       current = inboxFolder;
       selected = null;
       chosen.clear();
+      forgetSearch();
       search.clear();
     });
     prepare(a, tint);
@@ -1922,8 +1929,10 @@ class _Home extends State<Home> {
     );
     return TextField(
       controller: search,
+      textInputAction: TextInputAction.search,
+      onSubmitted: (_) => searchAll(),
       onChanged: (_) {
-        setState(() {});
+        setState(forgetSearch);
         filterAll();
       },
       decoration: InputDecoration(
@@ -1931,11 +1940,86 @@ class _Home extends State<Home> {
             ? 'Buscar por nombre, correo o grupo'
             : 'Buscar en la lista',
         prefixIcon: const Icon(Icons.search),
-        suffixIcon: compact ? accountMenu(named: false) : null,
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (search.text.isNotEmpty)
+              IconButton(
+                tooltip: 'Borrar la búsqueda',
+                onPressed: () => setState(() {
+                  forgetSearch();
+                  search.clear();
+                }),
+                icon: const Icon(Icons.close, size: 20),
+              ),
+            if (compact) accountMenu(named: false),
+          ],
+        ),
         enabledBorder: border,
         isDense: true,
       ),
     );
+  }
+
+  void forgetSearch() {
+    turn++;
+    sought = null;
+    searching = partial = false;
+    for (final a in accounts) {
+      a.found.clear();
+    }
+  }
+
+  // Busca en todas las carpetas, y va enseñando lo que encuentra.
+  Future<void> searchAll() async {
+    final text = search.text.trim();
+    if (text.isEmpty || current == null) return;
+    setState(() {
+      forgetSearch();
+      sought = text;
+      searching = true;
+      selected = null;
+      chosen.clear();
+    });
+    final own = turn;
+    String? error;
+    Future<void> look(Account a) async {
+      // Primero donde es más fácil que esté.
+      const order = [
+        FolderKind.inbox,
+        FolderKind.archive,
+        FolderKind.sent,
+        FolderKind.other,
+        FolderKind.drafts,
+        FolderKind.junk,
+        FolderKind.trash,
+      ];
+      final all = [...a.folders]
+        ..sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind));
+      for (final f in all) {
+        final List<Note> rows;
+        final bool more;
+        try {
+          (rows, more) = await a.search(f, text);
+        } catch (e) {
+          // Sin conexión, en las demás carpetas pasaría lo mismo.
+          error ??= about(a, 'Búsqueda sin terminar · ${failure(e)}');
+          return;
+        }
+        if (!mounted || own != turn) return;
+        setState(() {
+          a.found[f.path] = rows;
+          partial |= more;
+        });
+      }
+    }
+
+    await Future.wait([
+      for (final a in shown == null ? accounts : [shown!]) look(a),
+    ]);
+    if (!mounted || own != turn) return;
+    setState(() => searching = false);
+    if (error != null) toast(context, error!);
   }
 
   // Lo que se escribe filtra todo lo descargado, no solo lo que se había enseñado.
@@ -1978,12 +2062,16 @@ class _Home extends State<Home> {
     final c = Theme.of(context).colorScheme;
     final term = normalize(search.text);
     final notes = <Mail>[
-      for (final (a, f) in boxes)
-        for (final n in a.notes(f))
-          if (normalize(
-            '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
-          ).contains(term))
-            (a: a, n: n),
+      if (sought != null)
+        for (final a in accounts)
+          for (final n in a.hits) (a: a, n: n)
+      else
+        for (final (a, f) in boxes)
+          for (final n in a.notes(f))
+            if (normalize(
+              '${n.sender} ${n.title} ${n.people.map((p) => p.email).join(' ')}',
+            ).contains(term))
+              (a: a, n: n),
     ]..sort((x, y) => y.n.date.compareTo(x.n.date));
     showing = notes;
     // Lo que ya no se ve no sigue marcado.
@@ -1994,7 +2082,8 @@ class _Home extends State<Home> {
     ];
     // Un título por cada día y, debajo, sus mensajes en fichas pegadas.
     final now = DateTime.now();
-    final more = boxes.any((b) => b.$1.older.contains(b.$2.path));
+    final more =
+        term.isEmpty && boxes.any((b) => b.$1.older.contains(b.$2.path));
     final groups = <String, List<Mail>>{};
     for (final m in notes) {
       groups.putIfAbsent(m.n.group(now), () => []).add(m);
@@ -2012,6 +2101,8 @@ class _Home extends State<Home> {
             bottom: i == items.length - 1,
           ),
       ],
+      if (more) earlier,
+      if (term.isNotEmpty) () => searchEnd(notes.length),
     ];
     return Column(
       children: [
@@ -2019,27 +2110,35 @@ class _Home extends State<Home> {
           chosenBar(marked)
         else
           heading(
-            joined && current!.kind == FolderKind.inbox
+            sought != null
+                ? 'Resultados'
+                : joined && current!.kind == FolderKind.inbox
                 ? 'Todas las entradas'
                 : current!.label,
             size: compact && !joined ? 30 : 26,
             end: [
               if (several && !joined) AccountTag(shown!),
               for (final (a, f) in boxes)
-                if (f.kind == FolderKind.trash && a.notes(f).isNotEmpty)
+                if (sought == null &&
+                    f.kind == FolderKind.trash &&
+                    a.notes(f).isNotEmpty)
                   TextButton(
                     onPressed: () => emptyTrash(a, f),
                     child: const Text('Vaciar'),
                   ),
               IconButton(
                 tooltip: 'Actualizar',
-                onPressed: loading.containsValue(true) ? null : refresh,
+                onPressed: sought != null
+                    ? (searching ? null : searchAll)
+                    : loading.containsValue(true)
+                    ? null
+                    : refresh,
                 icon: const Icon(Icons.refresh),
               ),
             ],
           ),
         Expanded(
-          child: rows.isEmpty && !more
+          child: rows.isEmpty
               ? Center(
                   child: Text(
                     busy ? 'Actualizando…' : 'Sin mensajes en la lista',
@@ -2048,12 +2147,45 @@ class _Home extends State<Home> {
                 )
               : ListView.builder(
                   padding: EdgeInsets.fromLTRB(12, 0, 12, compact ? 88 : 16),
-                  itemCount: rows.length + (more ? 1 : 0),
-                  itemBuilder: (_, i) =>
-                      i < rows.length ? rows[i]() : earlier(),
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) => rows[i](),
                 ),
         ),
       ],
+    );
+  }
+
+  // Lo que va debajo de lo filtrado o de lo encontrado.
+  Widget searchEnd(int count) {
+    final c = Theme.of(context).colorScheme;
+    final says = sought == null
+        ? 'Aquí solo se mira quién escribe y el asunto, en esta carpeta.'
+        : searching
+        ? 'Buscando en las demás carpetas…'
+        : partial
+        ? 'Hay más: de cada carpeta salen los 100 más nuevos. Añade otra palabra para acotar.'
+        : count == 0
+        ? 'Nada con «$sought» en ninguna carpeta.'
+        : 'No hay más resultados.';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+      child: Column(
+        children: [
+          Text(
+            says,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: c.onSurfaceVariant),
+          ),
+          if (sought == null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: searchAll,
+              icon: const Icon(Icons.manage_search),
+              label: const Text('Buscar en todo el correo'),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -2202,6 +2334,8 @@ class _Home extends State<Home> {
                       style: TextStyle(fontSize: 14, color: soft),
                     ),
                   ),
+                  // Lo encontrado puede ser de cualquier carpeta.
+                  if (sought != null) Tag(n.folder.label),
                   if (joined) ...[const SizedBox(width: 6), AccountTag(a)],
                 ],
               ),
@@ -2539,10 +2673,7 @@ class _Home extends State<Home> {
           ? n.subject
           : 'Re: ${n.subject}',
       thread: n.thread,
-      reply: switch (boxes.where((b) => b.$1 == a).firstOrNull) {
-        (_, final f) => (f.path, n.uid),
-        null => null,
-      },
+      reply: (n.folder.path, n.uid),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
@@ -2696,7 +2827,7 @@ class _Home extends State<Home> {
         // Con sitio propio, para que la pantalla no baje cuando aparece.
         SizedBox(
           height: 4,
-          child: busy || importing || resuming
+          child: busy || searching || importing || resuming
               ? const LinearProgressIndicator()
               : null,
         ),

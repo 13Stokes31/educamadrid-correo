@@ -430,12 +430,35 @@ class Account {
   final older = <String>{};
   // Mensajes que se están moviendo: ya no se enseñan, pero se puede deshacer.
   final hidden = <Note>[];
-  List<Note> notes(Folder? f) {
+  List<Note> notes(Folder? f) => _visible(mail[f?.path] ?? const []);
+  // Lo encontrado al buscar en el servidor, por carpeta.
+  final found = <String, List<Note>>{};
+  List<Note> get hits => _visible(found.values.expand((all) => all));
+  List<Note> _visible(Iterable<Note> all) {
     final gone = {for (final n in hidden) (n.folder.path, n.validity, n.uid)};
     return [
-      for (final n in mail[f?.path] ?? const <Note>[])
+      for (final n in all)
         if (!gone.contains((n.folder.path, n.validity, n.uid))) n,
     ];
+  }
+
+  // Busca en los mensajes enteros de una carpeta, también en los que no se han descargado.
+  // Dice además si hay más de los que devuelve.
+  Future<(List<Note>, bool)> search(Folder f, String text) async {
+    if (demo) {
+      final words = normalize(text).split(' ');
+      return (
+        [
+          for (final n in mail[f.path] ?? const <Note>[])
+            if (normalize('${n.sender} ${n.title} ${n.sample?.text}')
+                case final all when words.every(all.contains))
+              n,
+        ],
+        false,
+      );
+    }
+    final data = await (await engine).search(folder: f.path, text: text);
+    return (_notes(f, data), data.older);
   }
 
   Folder? folderFor(FolderKind kind) =>
@@ -683,10 +706,14 @@ class Account {
   // Quita de la lista unos mensajes de la misma carpeta.
   void _drop(List<Note> gone) {
     final path = gone.first.folder.path, all = {for (final n in gone) n.uid};
-    mail[path] = [
-      for (final m in mail[path] ?? const <Note>[])
-        if (m.validity != gone.first.validity || !all.contains(m.uid)) m,
-    ];
+    for (final lists in [mail, found]) {
+      if (lists[path] case final old?) {
+        lists[path] = [
+          for (final m in old)
+            if (m.validity != gone.first.validity || !all.contains(m.uid)) m,
+        ];
+      }
+    }
   }
 
   Future<void> eraseOnServer(List<Note> all) async {
@@ -713,8 +740,10 @@ class Account {
     _changes++;
     for (final n in all) {
       n.seen = seen;
-      for (final m in (mail[n.folder.path] ?? const <Note>[]).where(n.same)) {
-        m.seen = seen;
+      for (final lists in [mail, found]) {
+        for (final m in lists[n.folder.path] ?? const <Note>[]) {
+          if (n.same(m)) m.seen = seen;
+        }
       }
     }
   }
