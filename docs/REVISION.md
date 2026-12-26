@@ -107,6 +107,8 @@ Cada hallazgo indica su base:
 | M13 | `compose.dart` | Al cerrar la ventana en un equipo compartido, al elegir «Salir» en el icono o al acabarse el tiempo sin uso se perdía el mensaje a medias, sin preguntar. Corregido el 26-12-2026: se guarda en Borradores (`test/drafts_test.dart`) | Leído |
 | M14 | `compose.dart` | Una respuesta que se guarda como borrador, se vuelve a abrir y se **programa** no queda en su conversación: la web necesita el número del mensaje original, que el borrador no guarda. Al enviarla sin programar, sí queda | Leído |
 | M15 | `home.dart` | Un borrador descartado se puede leer en la papelera, pero no seguir escribiéndolo desde ahí. Solo en la web | Leído |
+| M16 | `mail.rs`, `reach_smtp` | Si el primer dato tardaba más de unas décimas de segundo, el servidor de EducaMadrid saludaba sin cifrar y el envío fallaba con «no se pudo conectar». Pasaba siempre en el emulador y puede pasar en un móvil con mala cobertura. Corregido el 26-12-2026: entonces se cifra con STARTTLS (`se_envia_aunque_el_servidor_salude_sin_cifrar`) | Reproducido |
+| M17 | `attachments.dart`, `maxAttachments` | El servidor anuncia un máximo de 15 MB por mensaje ya codificado, unos 11 MB de adjuntos, pero Buzón deja elegir hasta 25 MB. El envío se rechaza con un aviso, sin perder el mensaje. Convendría bajar el tope | Leído |
 
 ## Arquitectura
 

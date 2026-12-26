@@ -57,7 +57,7 @@ Prueba desechable, en una rama aparte.
 - [x] Correos programados (pedido por el autor el 25-12-2026), con el envío programado de la web de EducaMadrid (Roundcube 1.7.3 con el complemento `xemail_schedule`). Se programan, se ven y se cancelan. Editarlos, solo en la web.
 - [x] Archivar y mover a la papelera, con deshacer. Sin borrado definitivo.
 - [ ] Buscar en todo el correo.
-- [ ] Notificaciones en Linux.
+- [ ] Notificaciones en Linux. Al terminarlas, enseñar al autor cómo quedan y el icono de la bandeja (pedido el 26-12-2026). Hoy el icono es uno genérico del sistema, `mail-unread`; falta uno propio.
 - [ ] Atajos de teclado.
 
 **Terminada cuando** el autor puede usarla una semana con su cuenta de pruebas sin abrir la web.
@@ -85,7 +85,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [ ] Aplazar según el horario del docente.
 - [x] Android: compilación y mismas funciones que en Linux, comprobadas en el emulador.
 - [ ] Android: sincronización periódica y notificaciones.
-- [ ] Windows.
+- [ ] Windows, en dos versiones (pedido por el autor el 26-12-2026): instalable y portable, una carpeta que se abre sin instalar nada. La portable le interesa para ordenadores donde no se pueden instalar programas. Falta compilarla en Windows, incluir las bibliotecas de Visual C++ y hacer allí el icono de segundo plano y las notificaciones.
 
 ## Preguntas abiertas para el autor
 
