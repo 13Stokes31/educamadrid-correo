@@ -251,6 +251,38 @@ void main() {
     });
   });
 
+  testWidgets(
+    '«Cerrar sesión» borra todo lo de esa cuenta y nada de las demás',
+    (t) async {
+      Map<String, String> kept(String u) => {
+        'buzon.name.v1.$u': 'Nombre $u',
+        'buzon.recent.v1.$u': 'off',
+        // De un VCF, sin haberse traído nunca de la web.
+        'buzon.web.v2.$u': '[{"name":"Luis","email":"luis@example.org"}]',
+      };
+      FlutterSecureStorage.setMockInitialValues({
+        'buzon.accounts.v1': jsonEncode([
+          for (final u in ['ana', 'tic'])
+            {'user': u, 'password': 'ficticia', 'key': '0f' * 32},
+        ]),
+        ...kept('ana'),
+        ...kept('tic'),
+      });
+      final own = _own('ana')..webRefused = true;
+      await _Clock(t).open([own, _own('tic')..webRefused = true]);
+      await t.tap(find.byTooltip('Cuentas'));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('ana@educa.madrid.org').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Cerrar sesión'));
+      await t.pumpAndSettle();
+      expect(own.closed, isTrue);
+      final left = await _store.readAll();
+      expect('$left', isNot(contains('ana')));
+      expect(left.keys, {'buzon.accounts.v1', ...kept('tic').keys});
+    },
+  );
+
   group('Fijado como compartido por el administrador', () {
     setUp(() {
       final dir = Directory.systemTemp.createTempSync('buzon-marca');

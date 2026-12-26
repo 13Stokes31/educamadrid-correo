@@ -64,7 +64,7 @@ En un equipo propio:
 
 - La contraseña se guarda en el almacén seguro del sistema (KWallet en KDE, el almacén de claves en Android), solo cuando el servidor la ha aceptado. La próxima vez Buzón se abre directamente con las cuentas guardadas.
 - Se guarda también una copia de los correos, para verlos al momento y sin conexión (ver **Copia local**).
-- **Cerrar sesión** borra la contraseña del almacén y la copia de los correos. Cerrar la ventana no.
+- **Cerrar sesión** borra de este equipo todo lo de esa cuenta: la contraseña, la copia de los correos, los contactos y los ajustes. No borra los adjuntos que hayas guardado tú. Cerrar la ventana no.
 - Si cambias la contraseña en EducaMadrid, Buzón avisará de que el servidor la rechaza: cierra la sesión y vuelve a entrar con la nueva.
 - Quien use tu sesión del ordenador con el almacén abierto puede leer tu correo.
 

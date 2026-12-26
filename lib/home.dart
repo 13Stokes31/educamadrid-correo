@@ -432,11 +432,14 @@ class _Home extends State<Home> {
     }
   }
 
-  Future<void> unkeep(Account a) => Future.wait([
-    a.unsave(),
+  Future<void> unkeep(Account a) =>
+      Future.wait([a.unsave(), ...forgetSettings(a)]);
+
+  // Su agenda y sus ajustes, que llevan su usuario.
+  List<Future<void>> forgetSettings(Account a) => [
     for (final key in [bookKey(a), syncKey(a), nameKey(a), prefKey(a)])
       store.delete(key: key),
-  ]);
+  ];
 
   Future<void> load(Account a, Folder? f, {bool quiet = false}) async {
     if (f == null) return;
@@ -936,16 +939,14 @@ class _Home extends State<Home> {
     commitMove();
     final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (!a.demo) {
+      // Lo que aún se estuviera trayendo ya no se guarda.
+      a.remembered = false;
       Future.wait([
         // Sus correos se van de este equipo aunque falle el almacén. Antes tiene que
         // llegar al servidor lo que se estuviera moviendo.
         working.then((_) => a.close()),
         a.forget(),
-        // La agenda traída de la web se va con la cuenta.
-        if (a.synced != null) ...[
-          store.delete(key: bookKey(a)),
-          store.delete(key: syncKey(a)),
-        ],
+        ...forgetSettings(a),
       ]).catchError((_) {
         messenger.showSnackBar(
           const SnackBar(

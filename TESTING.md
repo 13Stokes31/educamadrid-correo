@@ -51,7 +51,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Varias cuentas.** Archivar un mensaje de la segunda cuenta lo mueve en ella, y la primera no cambia.
 - [ ] **Varias cuentas.** Al cerrar la sesión de una, la otra sigue funcionando.
 - [x] **Recordar.** Con la casilla marcada, cerrar la ventana y volver a abrir Buzón entra sin pedir la contraseña, con las dos cuentas.
-- [ ] **Recordar.** Tras **Cerrar sesión** en una cuenta, al volver a abrir Buzón esa cuenta ya no está.
+- [ ] **Recordar.** Tras **Cerrar sesión** en una cuenta, al volver a abrir Buzón esa cuenta ya no está. Si vuelves a entrar con ella, tampoco conserva el nombre corto.
 - [ ] **Equipo compartido.** Entra sin marcar **Este equipo es mío**, cierra la ventana y vuelve a abrir Buzón: pide la contraseña.
 - [ ] **Equipo compartido.** Igual, y déjalo 5 minutos sin tocar: avisa un minuto antes y se cierra la sesión.
 - [x] **Fijado como compartido (Linux, entorno aislado sin red, 26-12-2026).** Con el archivo, al abrir se borran la contraseña y la copia de los correos que hubiera; sin él, no cambia nada.
