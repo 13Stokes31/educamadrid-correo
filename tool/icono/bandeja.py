@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Dibuja los iconos del panel: un sobre de línea fina y, arriba a la derecha, un círculo
-relleno con los mensajes sin leer, de 1 a 99 y «99+». El número es un hueco, así que tiene el
-color del panel, sea claro u oscuro. Plasma pinta el resto con el color de su texto.
+"""Dibuja los iconos del panel: un sobre de línea fina y, arriba a la derecha, una
+circunferencia con los mensajes sin leer, de 1 a 99 y «99+». Nada va relleno, así que se ve el
+color del panel, sea claro u oscuro. Plasma pinta las líneas con el color de su texto.
 
 Van hechos de antemano porque los paneles piden un archivo, no un dibujo. Necesita fontTools
 y skia-pathops (paquetes python-fonttools y python-skia-pathops)."""
@@ -18,10 +18,10 @@ RAIZ = Path(__file__).resolve().parents[2]
 SALIDA = RAIZ / "linux/bandeja/icons"
 # El sobre, en una cuadrícula de 22 x 22, y el grosor de su línea.
 IZQUIERDA, ARRIBA, DERECHA, ABAJO, LINEA = 1, 4, 21, 19, 1.25
-# El círculo: centro, radio y separación del sobre.
-X, Y, RADIO, HUECO = 15.3, 6.7, 6.7, 0.9
+# La circunferencia: centro, radio por fuera, grosor y separación del sobre.
+X, Y, RADIO, GROSOR, HUECO = 15.3, 6.7, 6.7, 1.15, 0.9
 # Altura y anchura del número, según cuántas cifras tenga.
-MEDIDAS = {1: (8.8, 1), 2: (7.2, 0.86), 3: (5.8, 0.74)}
+MEDIDAS = {1: (8, 1), 2: (6.3, 0.84), 3: (5.1, 0.72)}
 
 letra = TTFont(RAIZ / "assets/letra/SchibstedGrotesk.ttf")
 letra = instantiateVariableFont(letra, {"wght": 800})
@@ -50,7 +50,7 @@ def sobre():
 
 
 def encogido(camino):
-    # Con número, algo más pequeño y hacia abajo a la izquierda, para que el círculo asome.
+    # Con número, algo más pequeño y hacia abajo a la izquierda, para que la circunferencia asome.
     otro = pathops.Path()
     camino.draw(TransformPen(otro.getPen(), (0.93, 0, 0, 0.93, -0.53, 2.58)))
     return otro
@@ -94,11 +94,10 @@ def guarda(nombre, texto):
     pluma = SVGPathPen(dibujos, ntos=lambda n: f"{n:.2f}".rstrip("0").rstrip("."))
     dibujo = sobre()
     if texto:
-        cifras = pathops.Path()
-        numero(cifras.getPen(), texto, X, Y, *MEDIDAS[len(texto)])
-        disco = pathops.op(circulo(X, Y, RADIO), cifras, pathops.PathOp.DIFFERENCE)
         dibujo = pathops.op(encogido(dibujo), circulo(X, Y, RADIO + HUECO), pathops.PathOp.DIFFERENCE)
-        dibujo = pathops.op(dibujo, disco, pathops.PathOp.UNION)
+        aro = pathops.op(circulo(X, Y, RADIO), circulo(X, Y, RADIO - GROSOR), pathops.PathOp.DIFFERENCE)
+        dibujo = pathops.op(dibujo, aro, pathops.PathOp.UNION)
+        numero(pluma, texto, X, Y, *MEDIDAS[len(texto)])
     dibujo.draw(pluma)
     (SALIDA / f"{nombre}.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">\n'
