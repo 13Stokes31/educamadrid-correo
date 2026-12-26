@@ -12,7 +12,7 @@ use std::{
 };
 
 use crate::{
-    api::{Content, Draft, Folder, Listing, News, NewsKind, Server},
+    api::{Content, Draft, Folder, FolderKind, Listing, News, NewsKind, OpenDraft, Server},
     mail::{self, CHANGED, HEADERS},
     server::{enter, reach, validate, Line, Open, DENIED, NETWORK},
     store::Store,
@@ -420,6 +420,71 @@ impl Engine {
         Ok(saved.unwrap_or(false))
     }
 
+    fn drafts(&self, s: &mut Session) -> Result<String, String> {
+        let mut all = self.with_store(|c| c.folders())?;
+        if !all.iter().any(|f| f.kind == FolderKind::Drafts) {
+            // Todavía no se habían pedido las carpetas.
+            all = mail::folders_in(s)?;
+        }
+        let found = all.into_iter().find(|f| f.kind == FolderKind::Drafts);
+        found
+            .map(|f| f.path)
+            .ok_or_else(|| "Tu cuenta no tiene carpeta de borradores.".into())
+    }
+
+    // Trabaja con las versiones que haya de un borrador y pone al día su carpeta, si ya se
+    // ha abierto. Se puede repetir: lo que dejara a medias se arregla la vez siguiente.
+    fn with_draft(
+        &self,
+        id: &str,
+        who: Who,
+        mut work: impl FnMut(&mut Session, &str, u32, &[u32]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.with_session(who, true, |s| {
+            let folder = self.drafts(s)?;
+            let (validity, old) = mail::versions_in(s, &folder, id)?;
+            work(s, &folder, validity, &old)?;
+            if self.with_store(|c| c.validity(&folder))?.is_some() {
+                let _ = self.sync_in(s, &folder);
+            }
+            Ok(())
+        })
+    }
+
+    pub fn save_draft(&self, draft: Draft, id: &str, who: Who) -> Result<(), String> {
+        let letter = mail::draft_letter(&self.user, draft, id)?;
+        self.with_draft(id, who, |s, folder, _, old| {
+            // Sin poder quitar la anterior, cada vez que se guardara habría una más.
+            if !old.is_empty() {
+                mail::can_erase(s)?;
+            }
+            // Primero la nueva: si algo falla, no se queda sin ninguna.
+            mail::add_draft_in(s, folder, &letter)?;
+            let _ = mail::erase_in(s, old);
+            Ok(())
+        })
+    }
+
+    pub fn open_draft(&self, folder: &str, uid: u32, validity: u32) -> Result<OpenDraft, String> {
+        self.check(folder, validity)?;
+        let raw = match self.with_store(|c| c.body(folder, uid))? {
+            Some(raw) => raw,
+            None => self.with_session(Who::Person, true, |s| {
+                mail::fetch_in(s, folder, uid, validity)
+            })?,
+        };
+        mail::open_draft(&raw)
+    }
+
+    pub fn drop_draft(&self, id: &str, to: Option<&str>) -> Result<(), String> {
+        self.with_draft(id, Who::Person, |s, folder, validity, old| match to {
+            None => mail::erase_in(s, old),
+            Some(to) => old
+                .iter()
+                .try_for_each(|uid| mail::move_in(s, folder, *uid, validity, to)),
+        })
+    }
+
     // Hilo que pregunta por el correo nuevo mientras la cuenta está abierta.
     fn watch(&self) {
         let mut pause = RETRY;
@@ -593,7 +658,7 @@ mod tests {
         let e = open(&fake, None);
         e.sync("INBOX", Who::Retry).unwrap();
         e.sync_folders(Who::Retry).unwrap();
-        assert_eq!(e.folders().unwrap().len(), 4);
+        assert_eq!(e.folders().unwrap().len(), 5);
         assert_eq!(e.read("INBOX", 1, 7).unwrap().text.trim(), "Texto de m1");
         e.mark("INBOX", 1, 7, false).unwrap();
         e.move_message("INBOX", 2, 7, "Archivo").unwrap();
@@ -642,7 +707,7 @@ mod tests {
 
         fake.state().down = true;
         let e = open(&fake, Some((&place, KEY)));
-        assert_eq!(e.folders().unwrap().len(), 4);
+        assert_eq!(e.folders().unwrap().len(), 5);
         assert_eq!(subjects(&e), ["m2", "m1"]);
         assert_eq!(e.read("INBOX", 1, 7).unwrap().text.trim(), "Texto de m1");
         // El que nunca se abrió no está, y se dice por qué.
@@ -870,5 +935,103 @@ mod tests {
         // La contraseña no ha llegado a salir.
         assert_eq!(fake.state().logins, 0);
         assert!(fake.state().orders.is_empty());
+    }
+
+    const ID: &str = "<b1@educa.madrid.org>";
+    fn draft(body: &str) -> Draft {
+        Draft {
+            to: vec![],
+            cc: vec![],
+            bcc: vec![],
+            subject: "Reunión".into(),
+            body: body.into(),
+            thread: String::new(),
+            attachments: vec![],
+        }
+    }
+    fn bodies(fake: &Fake, path: &str) -> Vec<String> {
+        let mut state = fake.state();
+        let mails = state.mailbox(path).mails.iter();
+        mails
+            .map(|m| {
+                mail::open_draft(&m.raw)
+                    .unwrap()
+                    .draft
+                    .body
+                    .trim()
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn un_borrador_sustituye_a_su_version_anterior_y_a_nadie_mas() {
+        let fake = server(0);
+        fake.change(|s| s.mailbox("Borradores").add(letter("ajeno"), true));
+        let e = open(&fake, None);
+        e.save_draft(draft("uno"), ID, Who::Person).unwrap();
+        // Sin haber abierto la carpeta no hace falta ponerla al día.
+        assert!(e.listing("Borradores").unwrap().items.is_empty());
+        e.sync("Borradores", Who::Person).unwrap();
+        e.save_draft(draft("uno y dos"), ID, Who::Person).unwrap();
+        assert_eq!(bodies(&fake, "Borradores"), ["Texto de ajeno", "uno y dos"]);
+        // La lista ya está al día y desde ella se puede seguir escribiendo.
+        let list = e.listing("Borradores").unwrap();
+        assert_eq!(list.items.len(), 2);
+        let found = e
+            .open_draft("Borradores", list.items[0].uid, list.validity)
+            .unwrap();
+        assert_eq!(
+            (found.id.as_str(), found.draft.body.as_str()),
+            (ID, "uno y dos")
+        );
+        assert_eq!(fake.state().logins, 1);
+    }
+    #[test]
+    fn un_borrador_a_medio_guardar_no_se_pierde_ni_se_repite() {
+        let fake = server(0);
+        let e = open(&fake, None);
+        e.save_draft(draft("uno"), ID, Who::Person).unwrap();
+        // Se guarda, pero la confirmación no llega: se repite en otra sesión.
+        fake.state().cut = Some(("APPEND", 0));
+        e.save_draft(draft("dos"), ID, Who::Person).unwrap();
+        assert_eq!(bodies(&fake, "Borradores"), ["dos"]);
+        // Se corta antes de quitar la versión anterior: quedan las dos hasta la próxima.
+        fake.state().cut = Some(("UID EXPUNGE", 0));
+        let _ = e.save_draft(draft("tres"), ID, Who::Person);
+        assert!(bodies(&fake, "Borradores").contains(&"tres".to_owned()));
+        e.save_draft(draft("cuatro"), ID, Who::Person).unwrap();
+        assert_eq!(bodies(&fake, "Borradores"), ["cuatro"]);
+        fake.state().down = true;
+        thread::sleep(Duration::from_millis(60));
+        assert!(e.save_draft(draft("cinco"), ID, Who::Person).is_err());
+        assert_eq!(bodies(&fake, "Borradores"), ["cuatro"]);
+    }
+    #[test]
+    fn un_borrador_descartado_va_a_la_papelera_y_uno_enviado_desaparece() {
+        let fake = server(0);
+        let e = open(&fake, None);
+        e.save_draft(draft("descartado"), ID, Who::Person).unwrap();
+        e.drop_draft(ID, Some("Papelera")).unwrap();
+        assert!(bodies(&fake, "Borradores").is_empty());
+        assert_eq!(bodies(&fake, "Papelera"), ["descartado"]);
+        e.save_draft(draft("enviado"), ID, Who::Person).unwrap();
+        e.drop_draft(ID, None).unwrap();
+        assert!(bodies(&fake, "Borradores").is_empty());
+        // Quitarlo otra vez no es un error, y la papelera no se toca.
+        e.drop_draft(ID, None).unwrap();
+        assert_eq!(bodies(&fake, "Papelera"), ["descartado"]);
+    }
+
+    #[test]
+    fn guardar_solo_no_insiste_con_una_contrasena_rechazada() {
+        let fake = server(0);
+        let e = open(&fake, None);
+        fake.state().password = "otra".into();
+        assert!(e.save_draft(draft("uno"), ID, Who::Alone).is_err());
+        for _ in 0..5 {
+            assert!(e.save_draft(draft("uno"), ID, Who::Alone).is_err());
+        }
+        assert_eq!(fake.state().logins, 1);
     }
 }

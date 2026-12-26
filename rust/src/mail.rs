@@ -1,4 +1,5 @@
 use lettre::{
+    address::Envelope,
     message::{header::ContentType, Attachment as FilePart, Mailbox, MultiPart, SinglePart},
     transport::smtp::{
         authentication::{Credentials, DEFAULT_MECHANISMS},
@@ -17,7 +18,10 @@ use std::{
 };
 
 use crate::{
-    api::{Address, Attachment, Content, Draft, Folder, FolderKind, Picture, Server, Summary},
+    api::{
+        Address, Attachment, Content, Draft, Folder, FolderKind, OpenDraft, Picture, Server,
+        Summary,
+    },
     server::{NETWORK, WAIT},
 };
 use imap::types::NameAttribute;
@@ -222,16 +226,26 @@ fn message_ids(text: &str) -> Vec<String> {
         .collect()
 }
 
+fn header_ids(headers: &[MailHeader<'_>], key: &str) -> Vec<String> {
+    message_ids(&headers.get_first_value(key).unwrap_or_default())
+}
+
+// Los mensajes anteriores de la conversación.
+fn earlier(headers: &[MailHeader<'_>]) -> Vec<String> {
+    let all = header_ids(headers, "References");
+    if all.is_empty() {
+        header_ids(headers, "In-Reply-To")
+    } else {
+        all
+    }
+}
+
 // Conversación a la que se une una respuesta: los mensajes anteriores y, al final, este.
 fn thread(headers: &[MailHeader<'_>]) -> String {
-    let ids = |key| message_ids(&headers.get_first_value(key).unwrap_or_default());
-    let Some(own) = ids("Message-ID").pop() else {
+    let Some(own) = header_ids(headers, "Message-ID").pop() else {
         return String::new();
     };
-    let mut all = ids("References");
-    if all.is_empty() {
-        all = ids("In-Reply-To");
-    }
+    let mut all = earlier(headers);
     all.push(own);
     all[all.len().saturating_sub(THREAD)..].join(" ")
 }
@@ -409,12 +423,48 @@ fn picture(m: &ParsedMail<'_>, html: &str) -> Option<Picture> {
 fn has_markup(text: &str) -> bool {
     text.matches("</").count() >= 3
 }
+// Texto con `format=flowed`, como los borradores de la web: un espacio al final de la línea
+// dice que el párrafo sigue en la siguiente (RFC 3676).
+fn unfold(text: &str, joined: bool) -> String {
+    let mut lines: Vec<String> = vec![];
+    // Nivel de cita del párrafo sin terminar.
+    let mut open = None;
+    for line in text.lines() {
+        let rest = line.trim_start_matches('>');
+        let depth = line.len() - rest.len();
+        let rest = rest.strip_prefix(' ').unwrap_or(rest);
+        // Así empieza una firma: no es un párrafo que siga.
+        let sign = rest == "-- ";
+        match lines.last_mut() {
+            Some(last) if open == Some(depth) && !sign => last.push_str(rest),
+            _ if depth > 0 => lines.push(format!("{} {rest}", ">".repeat(depth))),
+            _ => lines.push(rest.into()),
+        }
+        open = (rest.ends_with(' ') && !sign).then_some(depth);
+        if let (Some(_), true, Some(last)) = (open, joined, lines.last_mut()) {
+            last.pop();
+        }
+    }
+    lines.join("\n")
+}
+
 fn plain(m: &ParsedMail<'_>) -> Option<String> {
     if is_attachment(m) {
         return None;
     }
     match m.ctype.mimetype.as_str() {
-        "text/plain" => m.get_body().ok().filter(|t| !t.trim().is_empty()),
+        "text/plain" => {
+            let has = |key: &str, value: &str| {
+                let given = m.ctype.params.get(key);
+                given.is_some_and(|v| v.eq_ignore_ascii_case(value))
+            };
+            let text = m.get_body().ok().filter(|t| !t.trim().is_empty())?;
+            Some(if has("format", "flowed") {
+                unfold(&text, has("delsp", "yes"))
+            } else {
+                text
+            })
+        }
         "text/html" => html_text(&m.get_body().ok()?).filter(|t| !t.trim().is_empty()),
         // Versiones del mismo contenido: basta la primera que tenga texto legible.
         "multipart/alternative" => {
@@ -528,7 +578,12 @@ pub fn content(raw: &[u8]) -> Result<Content, String> {
     let html = rich(&parsed).unwrap_or_default();
     let (mut pictures, mut attachments) = (vec![], vec![]);
     collect_attachments(&parsed, &html, &mut pictures, &mut attachments);
-    if text.is_empty() && html.is_empty() && attachments.is_empty() {
+    // Sin nada escrito, como un borrador recién empezado, no es que no se pueda mostrar.
+    let blank = parsed.subparts.is_empty()
+        && parsed
+            .get_body_raw()
+            .is_ok_and(|b| b.trim_ascii().is_empty());
+    if text.is_empty() && html.is_empty() && attachments.is_empty() && !blank {
         return Err(
             "Este mensaje no tiene nada que Buzón pueda mostrar. Ábrelo en el correo web.".into(),
         );
@@ -541,13 +596,13 @@ pub fn content(raw: &[u8]) -> Result<Content, String> {
     })
 }
 
-// Descarga un mensaje entero, comprueba que se puede enseñar y lo marca como leído.
-pub fn read_in<T: Read + Write>(
+// Descarga un mensaje entero.
+pub fn fetch_in<T: Read + Write>(
     s: &mut imap::Session<T>,
     folder: &str,
     uid: u32,
     validity: u32,
-) -> Result<(Vec<u8>, Content), String> {
+) -> Result<Vec<u8>, String> {
     open(s, folder, uid, validity)?;
     let rows = s
         .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
@@ -568,10 +623,21 @@ pub fn read_in<T: Read + Write>(
         .find(|r| r.uid == Some(uid))
         .and_then(|r| r.body())
         .ok_or(CHANGED)?;
-    let content = content(bytes)?;
+    Ok(bytes.to_vec())
+}
+
+// Descarga un mensaje, comprueba que se puede enseñar y lo marca como leído.
+pub fn read_in<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    folder: &str,
+    uid: u32,
+    validity: u32,
+) -> Result<(Vec<u8>, Content), String> {
+    let raw = fetch_in(s, folder, uid, validity)?;
+    let content = content(&raw)?;
     // Solo cuando ya hay algo que enseñar. Si falla, el mensaje se puede leer igual.
     let _ = s.uid_store(uid.to_string(), "+FLAGS.SILENT (\\Seen)");
-    Ok((bytes.to_vec(), content))
+    Ok((raw, content))
 }
 
 pub fn move_in<T: Read + Write>(
@@ -648,26 +714,38 @@ fn content_type(name: &str) -> ContentType {
 }
 
 fn build(user: &str, draft: Draft) -> Result<Message, String> {
+    if draft.subject.trim().is_empty()
+        || (draft.body.trim().is_empty() && draft.attachments.is_empty())
+    {
+        return Err("Revisa el asunto y el texto.".into());
+    }
+    write(user, draft, new_message_id(), false)
+}
+
+// `unfinished`: puede faltar cualquier cosa, también los destinatarios.
+fn write(user: &str, draft: Draft, id: String, unfinished: bool) -> Result<Message, String> {
     let Draft {
         subject,
         body,
         attachments,
         ..
     } = draft;
-    if subject.contains(['\r', '\n', '\0'])
-        || subject.trim().is_empty()
-        || (body.trim().is_empty() && attachments.is_empty())
-    {
+    if subject.contains(['\r', '\n', '\0']) {
         return Err("Revisa el asunto y el texto.".into());
     }
-    let from = format!("{user}@educa.madrid.org")
+    let from: Mailbox = format!("{user}@educa.madrid.org")
         .parse()
         .map_err(|_| "Usuario no válido.")?;
     let ids = message_ids(&draft.thread);
-    let mut message = Message::builder()
-        .message_id(Some(new_message_id()))
-        .from(from)
-        .subject(subject);
+    let mut message = Message::builder().message_id(Some(id));
+    if unfinished {
+        // La biblioteca exige a quién entregarlo, aunque un borrador no se entrega.
+        let own = from.email.clone();
+        message = message.envelope(
+            Envelope::new(Some(own.clone()), vec![own]).map_err(|_| "Usuario no válido.")?,
+        );
+    }
+    message = message.from(from).subject(subject);
     if let Some(parent) = ids.last() {
         message = message
             .in_reply_to(parent.clone())
@@ -707,6 +785,93 @@ fn sent_copy(message: &Message, bcc: &[String]) -> Vec<u8> {
     }
     copy.extend(message.formatted());
     copy
+}
+
+// Borrador tal como se guarda en el servidor. Todas sus versiones llevan el mismo `id`.
+pub fn draft_letter(user: &str, draft: Draft, id: &str) -> Result<Vec<u8>, String> {
+    let bcc = draft.bcc.clone();
+    let message = write(user, draft, own_id(id)?, true)?;
+    Ok(sent_copy(&message, &bcc))
+}
+
+fn own_id(id: &str) -> Result<String, String> {
+    let id = message_ids(id).pop().filter(|i| !i.contains(['"', '\\']));
+    id.ok_or_else(|| "Borrador no válido.".into())
+}
+
+// Un borrador guardado, listo para seguir escribiendo. Puede venir de otro programa.
+pub fn open_draft(raw: &[u8]) -> Result<OpenDraft, String> {
+    let parsed = mailparse::parse_mail(raw).map_err(|_| "Formato de mensaje desconocido.")?;
+    let headers = &parsed.headers;
+    let emails = |key| {
+        people(headers, &[key])
+            .into_iter()
+            .map(|p| p.email)
+            .collect()
+    };
+    let (mut pictures, mut attachments) = (vec![], vec![]);
+    // Sin el HTML, las imágenes del texto quedan como adjuntos y no se pierden.
+    collect_attachments(&parsed, "", &mut pictures, &mut attachments);
+    Ok(OpenDraft {
+        id: own_id(&headers.get_first_value("Message-ID").unwrap_or_default()).unwrap_or_default(),
+        formatted: rich(&parsed).is_some(),
+        draft: Draft {
+            to: emails("To"),
+            cc: emails("Cc"),
+            bcc: emails("Bcc"),
+            subject: headers.get_first_value("Subject").unwrap_or_default(),
+            body: plain(&parsed).unwrap_or_default().replace("\r\n", "\n"),
+            thread: earlier(headers).join(" "),
+            attachments,
+        },
+    })
+}
+
+// Versiones de un borrador que hay en la carpeta, y su número de serie.
+pub fn versions_in<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    folder: &str,
+    id: &str,
+) -> Result<(u32, Vec<u32>), String> {
+    let id = own_id(id)?;
+    let validity = s.select(folder).map_err(|_| NETWORK)?.uid_validity;
+    let found = s
+        .uid_search(format!("HEADER Message-ID \"{id}\""))
+        .map_err(|_| NETWORK)?;
+    Ok((validity.ok_or(CHANGED)?, found.into_iter().collect()))
+}
+
+pub fn add_draft_in<T: Read + Write>(
+    s: &mut imap::Session<T>,
+    folder: &str,
+    letter: &[u8],
+) -> Result<(), String> {
+    let flags = [imap::types::Flag::Seen, imap::types::Flag::Draft];
+    s.append_with_flags(folder, letter, &flags)
+        .map_err(|_| "No se ha podido guardar el borrador.".into())
+}
+
+// Un EXPUNGE sin UID borraría también otros mensajes marcados.
+pub fn can_erase<T: Read + Write>(s: &mut imap::Session<T>) -> Result<(), String> {
+    if s.capabilities().map_err(|_| NETWORK)?.has_str("UIDPLUS") {
+        return Ok(());
+    }
+    Err("El servidor no permite cambiar borradores desde Buzón.".into())
+}
+
+// Borra del todo unos mensajes de la carpeta abierta. Solo para borradores ya enviados o
+// sustituidos por otra versión.
+pub fn erase_in<T: Read + Write>(s: &mut imap::Session<T>, uids: &[u32]) -> Result<(), String> {
+    if uids.is_empty() {
+        return Ok(());
+    }
+    can_erase(s)?;
+    let set: Vec<_> = uids.iter().map(u32::to_string).collect();
+    let set = set.join(",");
+    s.uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
+        .map_err(|_| NETWORK)?;
+    s.uid_expunge(&set).map_err(|_| NETWORK)?;
+    Ok(())
 }
 
 // Fallo con la certeza de que el mensaje no ha salido: se puede repetir el envío.
@@ -1440,5 +1605,101 @@ mod tests {
         assert_eq!(content.pictures[0].data, [1, 2, 3]);
         assert_eq!(content.attachments.len(), 1);
         assert_eq!(content.attachments[0].name, "foto.png");
+    }
+
+    fn a_medias() -> Draft {
+        Draft {
+            to: vec![],
+            cc: vec![],
+            bcc: vec![],
+            subject: String::new(),
+            body: String::new(),
+            thread: String::new(),
+            attachments: vec![],
+        }
+    }
+    const ID: &str = "<b1@educa.madrid.org>";
+    #[test]
+    fn un_borrador_se_reabre_como_estaba() {
+        let mut d = borrador("<a@example.org> <b@example.org>");
+        d.to.push("c@example.org".into());
+        d.cc = vec!["d@example.org".into()];
+        d.bcc = vec!["oculta@example.org".into()];
+        d.subject = "Reunión del jueves".into();
+        d.body =
+            "Hola:\n\n  Con sangría, eñes y una línea muy larga ".to_string() + &"x".repeat(200);
+        for files in [
+            vec![],
+            vec![("acta.pdf", vec![0u8, 1, 255]), ("foto.png", vec![7; 5000])],
+        ] {
+            let make = |d: &Draft| Draft {
+                to: d.to.clone(),
+                cc: d.cc.clone(),
+                bcc: d.bcc.clone(),
+                subject: d.subject.clone(),
+                body: d.body.clone(),
+                thread: d.thread.clone(),
+                attachments: files
+                    .iter()
+                    .map(|(name, data)| Attachment {
+                        name: name.to_string(),
+                        data: data.clone(),
+                    })
+                    .collect(),
+            };
+            let mut again = make(&d);
+            // Guardarlo y abrirlo varias veces no le va añadiendo nada.
+            for _ in 0..3 {
+                let raw = draft_letter("ficticio", again, ID).unwrap();
+                let open = open_draft(&raw).unwrap();
+                assert_eq!(open.id, ID);
+                assert!(!open.formatted);
+                again = open.draft;
+            }
+            assert_eq!((&again.to, &again.cc, &again.bcc), (&d.to, &d.cc, &d.bcc));
+            assert_eq!((&again.subject, &again.body), (&d.subject, &d.body));
+            assert_eq!(again.thread, d.thread);
+            let kept = again.attachments.iter();
+            let kept: Vec<_> = kept.map(|a| (a.name.as_str(), a.data.clone())).collect();
+            assert_eq!(kept, files);
+        }
+    }
+    #[test]
+    fn un_borrador_puede_estar_vacio() {
+        let raw = draft_letter("ficticio", a_medias(), ID).unwrap();
+        let open = open_draft(&raw).unwrap();
+        assert_eq!(
+            (open.draft.subject.as_str(), open.draft.body.as_str()),
+            ("", "")
+        );
+        assert!(open.draft.to.is_empty());
+        // Tampoco es un error verlo en la lista y abrirlo.
+        assert_eq!(content(&raw).unwrap().text.trim(), "");
+        // Pero enviar así, no.
+        assert!(build("ficticio", a_medias()).is_err());
+    }
+    #[test]
+    fn un_borrador_de_la_web_pierde_el_formato_y_nada_mas() {
+        let raw = b"From: ficticio@educa.madrid.org\r\nTo: Uno <uno@example.org>\r\nSubject: Web\r\nMessage-ID: <web@educa.madrid.org>\r\nIn-Reply-To: <a@example.org>\r\nContent-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Hola <b>Uno</b></p><img src=\"cid:logo\">\r\n--x\r\nContent-Type: image/png\r\nContent-ID: <logo>\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--x--\r\n";
+        let open = open_draft(raw).unwrap();
+        assert!(open.formatted);
+        assert_eq!(open.draft.to, ["uno@example.org"]);
+        assert!(open.draft.body.contains("Hola"));
+        assert_eq!(open.draft.thread, "<a@example.org>");
+        assert_eq!(open.draft.attachments.len(), 1);
+    }
+    #[test]
+    fn el_texto_de_la_web_no_llega_partido_en_lineas() {
+        let raw = b"Subject: x\r\nMessage-ID: <w@educa.madrid.org>\r\nContent-Type: text/plain; charset=UTF-8;\r\n format=flowed\r\n\r\nUn p\xc3\xa1rrafo largo que \r\nsigue aqu\xc3\xad.\r\nOtro.\r\n\r\n>> citado \r\n>> y m\xc3\xa1s\r\n> menos\r\n con sangr\xc3\xada\r\n-- \r\nFirma\r\n";
+        let text = "Un párrafo largo que sigue aquí.\nOtro.\n\n>> citado y más\n> menos\ncon sangría\n-- \nFirma";
+        assert_eq!(open_draft(raw).unwrap().draft.body, text);
+        assert_eq!(content(raw).unwrap().text, text);
+        assert_eq!(unfold("uni \r\ndos", true), "unidos");
+    }
+    #[test]
+    fn el_identificador_del_borrador_no_cuela_ordenes() {
+        for id in ["", "x", "<a@b\r\nBcc: c@d>", "<a\"@b>", "<a\\@b>"] {
+            assert!(draft_letter("ficticio", a_medias(), id).is_err(), "{id}");
+        }
     }
 }

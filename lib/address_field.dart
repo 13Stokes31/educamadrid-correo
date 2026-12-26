@@ -16,15 +16,25 @@ class Addresses {
     }
   }
 
-  // Pasa a la lista las direcciones completas del texto. Lo que no lo sea se queda.
-  void commit() {
-    final rest = <String>[];
+  // Las direcciones completas del texto y lo que no lo es.
+  (List<String>, List<String>) get _written {
+    final good = <String>[], rest = <String>[];
     for (final piece in text.text.split(RegExp(r'[,;\n]'))) {
       // «Ana <ana@example.org>», como lo copian otros programas.
       final email = (RegExp('<([^<>]*)>').firstMatch(piece)?[1] ?? piece)
           .trim();
-      isAddress(email) ? add(email) : rest.add(piece.trim());
+      isAddress(email) ? good.add(email) : rest.add(piece.trim());
     }
+    return (good, rest);
+  }
+
+  // Todas las direcciones, también las que se acaban de escribir.
+  List<String> get all => [...chosen, ..._written.$1];
+
+  // Pasa a la lista las direcciones completas del texto. Lo que no lo sea se queda.
+  void commit() {
+    final (good, rest) = _written;
+    good.forEach(add);
     text.text = rest.where((r) => r.isNotEmpty).join(', ');
   }
 

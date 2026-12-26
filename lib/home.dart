@@ -65,6 +65,9 @@ class _Home extends State<Home> {
   Timer? undoTimer;
   // Movimientos enviados al servidor: al cerrar se espera a que terminen.
   Future<void> working = Future.value();
+  // Lo que se esté escribiendo.
+  final writing = GlobalKey<ComposeState>();
+  bool resuming = false, asking = false;
   static const store = FlutterSecureStorage();
   // Do not mix older merged address books with full snapshots.
   String bookKey(Account a) => 'buzon.web.v2.${a.user}';
@@ -105,10 +108,10 @@ class _Home extends State<Home> {
       soon: () {
         if (guests.isEmpty) return;
         warning = ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             duration: Idle.notice,
             content: Text(
-              'La sesión se cerrará en un minuto por no usarse. Lo que estés escribiendo se perderá.',
+              'La sesión se cerrará en un minuto por no usarse.${writing.currentState == null ? '' : ' Lo que estés escribiendo se guardará en Borradores.'}',
             ),
           ),
         );
@@ -122,6 +125,7 @@ class _Home extends State<Home> {
       ),
     );
     onQuit(() async {
+      if (!await mayClose()) return;
       await settle();
       await WidgetsBinding.instance.exitApplication(AppExitType.required);
     });
@@ -139,13 +143,21 @@ class _Home extends State<Home> {
       // ocurre al minimizar, solo se usa lo de abajo.
       onPause: () {
         commitMove();
+        keepWriting();
         for (final a in accounts) {
           a.rest(true);
         }
       },
       onExitRequested: () async {
         // En un equipo propio sigue en segundo plano, solo con las cuentas que mantiene.
-        if (accounts.any((a) => a.remembered) && await hideWindow()) {
+        final stays = accounts.any((a) => a.remembered);
+        if (stays && guests.isEmpty && await hideWindow()) {
+          keepWriting();
+          settle().ignore();
+          return AppExitResponse.cancel;
+        }
+        if (!await mayClose()) return AppExitResponse.cancel;
+        if (stays && guests.isNotEmpty && await hideWindow()) {
           closeGuests();
           settle().ignore();
           return AppExitResponse.cancel;
@@ -166,9 +178,58 @@ class _Home extends State<Home> {
     return working.timeout(const Duration(seconds: 10), onTimeout: () {});
   }
 
+  // Guarda lo que se esté escribiendo. Como los movimientos, se espera antes de cerrar.
+  void keepWriting() {
+    final saving = writing.currentState?.save();
+    if (saving == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Future<void> tell() async {
+      if (await saving == null) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No se ha podido guardar el borrador que escribías.'),
+        ),
+      );
+    }
+
+    working = Future.wait([working, tell()]).then((_) {});
+  }
+
+  // Antes de cerrar la aplicación, guarda lo que se esté escribiendo. Si no puede, pregunta.
+  Future<bool> mayClose() async {
+    if (asking) return false;
+    final error = await writing.currentState?.save();
+    if (error == null || !mounted) return true;
+    asking = true;
+    await showWindow();
+    if (!mounted) return true;
+    final close = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('No se ha podido guardar el borrador'),
+        content: Text(
+          '$error\n\nSi cierras Buzón, se perderá lo que no se haya guardado.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cerrar igualmente'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Seguir escribiendo'),
+          ),
+        ],
+      ),
+    );
+    asking = false;
+    return close == true;
+  }
+
   void closeGuests([String notice = '']) {
     final leaving = guests;
     if (leaving.isEmpty) return;
+    keepWriting();
     // Lo que hubiera encima, como un mensaje a medias, también es de esas cuentas.
     Navigator.popUntil(context, (route) => route.isFirst);
     for (final a in leaving) {
@@ -596,26 +657,46 @@ class _Home extends State<Home> {
     String subject = '',
     String thread = '',
     (String, int)? reply,
+    (OpenDraft, Note)? draft,
   }) async {
     await Future.wait([for (final a in accounts) a.loaded]);
     if (!mounted) return;
     final first = from ?? shown ?? accounts.first;
-    final sent = await Navigator.push<({Account a, String status})>(
+    final end = await Navigator.push<({Account a, String status, bool sent})>(
       context,
       MaterialPageRoute(
         builder: (_) => Compose(
+          key: writing,
           [first, ...accounts.where((a) => a != first)],
           to: to,
           cc: cc,
           subject: subject,
           thread: thread,
           reply: reply,
+          draft: draft,
         ),
       ),
     );
-    if (mounted && sent != null) {
-      toast(context, sent.status);
-      load(sent.a, sent.a.sentFolder);
+    if (!mounted || end == null) return;
+    // Los borradores pueden haber cambiado.
+    setState(() {});
+    if (end.status.isNotEmpty) toast(context, end.status);
+    if (end.sent) load(end.a, end.a.sentFolder);
+  }
+
+  // Un borrador no se lee: se sigue escribiendo.
+  Future<void> resume(Account a, Note n) async {
+    if (resuming) return;
+    setState(() => resuming = true);
+    try {
+      final draft = await a.openDraft(n);
+      if (!mounted) return;
+      setState(() => resuming = false);
+      await compose(from: a, draft: (draft, n));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => resuming = false);
+      toast(context, failure(e));
     }
   }
 
@@ -1290,7 +1371,9 @@ class _Home extends State<Home> {
             ],
           ),
           onTap: () {
-            if (wide) {
+            if (n.folder.kind == FolderKind.drafts) {
+              resume(a, n);
+            } else if (wide) {
               setState(() {
                 selected = mail;
                 opening = UniqueKey();
@@ -1658,7 +1741,9 @@ class _Home extends State<Home> {
         // Con sitio propio, para que la pantalla no baje cuando aparece.
         SizedBox(
           height: 4,
-          child: busy || importing ? const LinearProgressIndicator() : null,
+          child: busy || importing || resuming
+              ? const LinearProgressIndicator()
+              : null,
         ),
         for (final (a, f) in boxes)
           if (errors[(a, f.path)] case final error?)
@@ -1687,7 +1772,9 @@ class _Home extends State<Home> {
                         child: selected == null
                             ? Center(
                                 child: Text(
-                                  'Selecciona un mensaje',
+                                  current?.kind == FolderKind.drafts
+                                      ? 'Elige un borrador para seguir escribiéndolo'
+                                      : 'Selecciona un mensaje',
                                   style: TextStyle(color: c.onSurfaceVariant),
                                 ),
                               )

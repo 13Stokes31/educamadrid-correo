@@ -112,6 +112,7 @@ impl Fake {
                 mailboxes: vec![
                     mailbox("INBOX", ""),
                     mailbox("Enviados", "\\Sent"),
+                    mailbox("Borradores", "\\Drafts"),
                     mailbox("Archivo", "\\Archive"),
                     mailbox("Papelera", "\\Trash"),
                 ],
@@ -359,6 +360,17 @@ impl Client {
         };
         let uids: Vec<u32> = chosen.iter().map(|(_, m)| m.uid).collect();
         match verb {
+            "SEARCH" => {
+                // Solo busca por identificador: `HEADER Message-ID "<...>"`.
+                let wanted = order.split('"').nth(1)?;
+                out.extend(b"* SEARCH");
+                for m in &state.mailbox(&path).mails {
+                    if String::from_utf8_lossy(&m.raw).contains(&format!("Message-ID: {wanted}")) {
+                        out.extend(format!(" {}", m.uid).bytes());
+                    }
+                }
+                out.extend(b"\r\n");
+            }
             "FETCH" => {
                 for (i, m) in chosen {
                     let flags = if m.seen { "\\Seen" } else { "" };

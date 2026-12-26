@@ -104,7 +104,9 @@ Cada hallazgo indica su base:
 | M10 | `mail.rs`, `html_text` | Un HTML malicioso con decenas de miles de etiquetas anidadas tarda mucho en convertirse (20 000, unos 4 s; 50 000, unos 23 s). La interfaz sigue respondiendo, pero ese mensaje no se abre. Corregido el 26-12-2026 con un límite de anidamiento | Reproducido |
 | M11 | `message.dart` | No se aplican los estilos de `<style>`. Los usan 11 de los 62 mensajes con formato medidos en la cuenta del autor, y 10 llevan marcas de Outlook | Medido |
 | M12 | `mail_layout.dart` | En pantallas estrechas, una tabla con ancho en tanto por ciento no crece aunque no quepa: hay que desplazarla con el dedo | Visto en un mensaje de 35 |
-| M13 | `compose.dart` | Al cerrar la ventana en un equipo compartido, al elegir «Salir» en el icono o al acabarse el tiempo sin uso se pierde el mensaje a medias, sin preguntar. Se resolverá con los borradores (fase 4) | Leído |
+| M13 | `compose.dart` | Al cerrar la ventana en un equipo compartido, al elegir «Salir» en el icono o al acabarse el tiempo sin uso se perdía el mensaje a medias, sin preguntar. Corregido el 26-12-2026: se guarda en Borradores (`test/drafts_test.dart`) | Leído |
+| M14 | `compose.dart` | Una respuesta que se guarda como borrador, se vuelve a abrir y se **programa** no queda en su conversación: la web necesita el número del mensaje original, que el borrador no guarda. Al enviarla sin programar, sí queda | Leído |
+| M15 | `home.dart` | Un borrador descartado se puede leer en la papelera, pero no seguir escribiéndolo desde ahí. Solo en la web | Leído |
 
 ## Arquitectura
 

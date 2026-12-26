@@ -48,6 +48,11 @@ static void quit(gpointer data) {
 
 static void channel_cb(FlMethodChannel* channel, FlMethodCall* call,
                        gpointer data) {
+  if (g_strcmp0(fl_method_call_get_name(call), "mostrar") == 0) {
+    show_window(data, nullptr);
+    fl_method_call_respond_success(call, nullptr, nullptr);
+    return;
+  }
   if (g_strcmp0(fl_method_call_get_name(call), "esconder") != 0) {
     fl_method_call_respond_not_implemented(call, nullptr);
     return;

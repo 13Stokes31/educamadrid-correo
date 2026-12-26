@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 975183489;
+  int get rustContentHash => 2032458644;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -80,6 +80,12 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
 abstract class RustLibApi extends BaseApi {
   Future<void> crateApiEngineClose({required Engine that, required bool erase});
+
+  Future<void> crateApiEngineDropDraft({
+    required Engine that,
+    required String id,
+    String? to,
+  });
 
   Future<List<Folder>> crateApiEngineFolders({required Engine that});
 
@@ -120,6 +126,13 @@ abstract class RustLibApi extends BaseApi {
     LocalCopy? copy,
   });
 
+  Future<OpenDraft> crateApiEngineOpenDraft({
+    required Engine that,
+    required String folder,
+    required int uid,
+    required int validity,
+  });
+
   Future<Content> crateApiEngineRead({
     required Engine that,
     required String folder,
@@ -130,6 +143,13 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiEngineRest({
     required Engine that,
     required bool resting,
+  });
+
+  Future<void> crateApiEngineSaveDraft({
+    required Engine that,
+    required Draft draft,
+    required String id,
+    required bool asked,
   });
 
   Future<bool> crateApiEngineSend({required Engine that, required Draft draft});
@@ -198,6 +218,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiEngineDropDraft({
+    required Engine that,
+    required String id,
+    String? to,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(
+            that,
+            serializer,
+          );
+          sse_encode_String(id, serializer);
+          sse_encode_opt_String(to, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiEngineDropDraftConstMeta,
+        argValues: [that, id, to],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineDropDraftConstMeta => const TaskConstMeta(
+    debugName: "Engine_drop_draft",
+    argNames: ["that", "id", "to"],
+  );
+
+  @override
   Future<List<Folder>> crateApiEngineFolders({required Engine that}) {
     return handler.executeNormal(
       NormalTask(
@@ -210,7 +269,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 3,
             port: port_,
           );
         },
@@ -245,7 +304,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -277,7 +336,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -312,7 +371,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -355,7 +414,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 7,
             port: port_,
           );
         },
@@ -398,7 +457,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 8,
             port: port_,
           );
         },
@@ -434,7 +493,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 8,
+              funcId: 9,
               port: port_,
             );
           },
@@ -472,7 +531,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 10,
             port: port_,
           );
         },
@@ -491,6 +550,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiEngineOpenConstMeta => const TaskConstMeta(
     debugName: "Engine_open",
     argNames: ["server", "user", "password", "copy"],
+  );
+
+  @override
+  Future<OpenDraft> crateApiEngineOpenDraft({
+    required Engine that,
+    required String folder,
+    required int uid,
+    required int validity,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(
+            that,
+            serializer,
+          );
+          sse_encode_String(folder, serializer);
+          sse_encode_u_32(uid, serializer);
+          sse_encode_u_32(validity, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_open_draft,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiEngineOpenDraftConstMeta,
+        argValues: [that, folder, uid, validity],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineOpenDraftConstMeta => const TaskConstMeta(
+    debugName: "Engine_open_draft",
+    argNames: ["that", "folder", "uid", "validity"],
   );
 
   @override
@@ -514,7 +614,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 12,
             port: port_,
           );
         },
@@ -551,7 +651,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 13,
             port: port_,
           );
         },
@@ -572,6 +672,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiEngineSaveDraft({
+    required Engine that,
+    required Draft draft,
+    required String id,
+    required bool asked,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEngine(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_draft(draft, serializer);
+          sse_encode_String(id, serializer);
+          sse_encode_bool(asked, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiEngineSaveDraftConstMeta,
+        argValues: [that, draft, id, asked],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineSaveDraftConstMeta => const TaskConstMeta(
+    debugName: "Engine_save_draft",
+    argNames: ["that", "draft", "id", "asked"],
+  );
+
+  @override
   Future<bool> crateApiEngineSend({
     required Engine that,
     required Draft draft,
@@ -588,7 +729,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 15,
             port: port_,
           );
         },
@@ -627,7 +768,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 16,
             port: port_,
           );
         },
@@ -664,7 +805,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 17,
             port: port_,
           );
         },
@@ -929,6 +1070,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   NewsKind dco_decode_news_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return NewsKind.values[raw as int];
+  }
+
+  @protected
+  OpenDraft dco_decode_open_draft(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return OpenDraft(
+      id: dco_decode_String(arr[0]),
+      draft: dco_decode_draft(arr[1]),
+      formatted: dco_decode_bool(arr[2]),
+    );
   }
 
   @protected
@@ -1296,6 +1450,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return NewsKind.values[inner];
+  }
+
+  @protected
+  OpenDraft sse_decode_open_draft(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_draft = sse_decode_draft(deserializer);
+    var var_formatted = sse_decode_bool(deserializer);
+    return OpenDraft(id: var_id, draft: var_draft, formatted: var_formatted);
   }
 
   @protected
@@ -1668,6 +1831,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_open_draft(OpenDraft self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_draft(self.draft, serializer);
+    sse_encode_bool(self.formatted, serializer);
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1788,6 +1959,10 @@ class EngineImpl extends RustOpaque implements Engine {
   Future<void> close({required bool erase}) =>
       RustLib.instance.api.crateApiEngineClose(that: this, erase: erase);
 
+  /// Quita un borrador: a la carpeta `to` o, sin ella, del todo, porque ya se ha enviado.
+  Future<void> dropDraft({required String id, String? to}) =>
+      RustLib.instance.api.crateApiEngineDropDraft(that: this, id: id, to: to);
+
   Future<List<Folder>> folders() =>
       RustLib.instance.api.crateApiEngineFolders(that: this);
 
@@ -1832,6 +2007,17 @@ class EngineImpl extends RustOpaque implements Engine {
   /// Desde aquí se espera también el correo nuevo.
   Stream<News> news() => RustLib.instance.api.crateApiEngineNews(that: this);
 
+  Future<OpenDraft> openDraft({
+    required String folder,
+    required int uid,
+    required int validity,
+  }) => RustLib.instance.api.crateApiEngineOpenDraft(
+    that: this,
+    folder: folder,
+    uid: uid,
+    validity: validity,
+  );
+
   Future<Content> read({
     required String folder,
     required int uid,
@@ -1846,6 +2032,19 @@ class EngineImpl extends RustOpaque implements Engine {
   /// En segundo plano no se pregunta por el correo.
   Future<void> rest({required bool resting}) =>
       RustLib.instance.api.crateApiEngineRest(that: this, resting: resting);
+
+  /// Guarda un borrador en el servidor, en lugar de la versión que hubiera con ese `id`.
+  /// `asked`: como en `sync`.
+  Future<void> saveDraft({
+    required Draft draft,
+    required String id,
+    required bool asked,
+  }) => RustLib.instance.api.crateApiEngineSaveDraft(
+    that: this,
+    draft: draft,
+    id: id,
+    asked: asked,
+  );
 
   /// Dice si la copia ha quedado en Enviados.
   Future<bool> send({required Draft draft}) =>

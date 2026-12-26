@@ -13,6 +13,15 @@ Future<bool> hideWindow() async {
   }
 }
 
+// La vuelve a enseñar, si estaba escondida.
+Future<void> showWindow() async {
+  try {
+    await _channel.invokeMethod<void>('mostrar');
+  } on MissingPluginException {
+    // Siempre está a la vista.
+  }
+}
+
 // Lo que se hace al elegir «Salir».
 void onQuit(Future<void> Function()? act) =>
     _channel.setMethodCallHandler(act == null ? null : (_) => act());

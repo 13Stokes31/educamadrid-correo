@@ -49,7 +49,7 @@ En cada ordenador o móvil se dice si es tuyo, con la casilla **Este equipo es m
 
 - **Segundo plano (Linux):** el icono abre la ventana, y su menú tiene **Abrir Buzón** y **Salir**. Abrir Buzón otra vez enseña la ventana que ya había. Si el escritorio no tiene bandeja del sistema, cerrar la ventana cierra Buzón.
 - **En Android** no hay icono: el sistema para las aplicaciones que no se ven. En un móvil propio Buzón vuelve a abrirse sin pedir la contraseña.
-- **Al cerrarse la sesión se pierde lo que se estuviera escribiendo**, porque todavía no hay borradores.
+- **Al cerrarse la sesión, lo que se estuviera escribiendo queda en Borradores** (ver **Borradores**).
 - Al pasar de propio a compartido se borra lo guardado en ese equipo, sin cerrar la sesión. Con varias cuentas, el cambio vale para todas.
 
 **Para el administrador (Linux).** En los ordenadores que usa más de una persona se puede impedir que alguien los marque como suyos: basta con que exista el archivo `/etc/buzon/compartido`, aunque esté vacío.
@@ -67,6 +67,17 @@ En un equipo propio:
 - **Cerrar sesión** borra de este equipo todo lo de esa cuenta: la contraseña, la copia de los correos, los contactos y los ajustes. No borra los adjuntos que hayas guardado tú. Cerrar la ventana no.
 - Si cambias la contraseña en EducaMadrid, Buzón avisará de que el servidor la rechaza: cierra la sesión y vuelve a entrar con la nueva.
 - Quien use tu sesión del ordenador con el almacén abierto puede leer tu correo.
+
+## Borradores
+
+Lo que escribes se guarda solo en la carpeta Borradores de tu cuenta, en el servidor. Por eso puedes seguirlo en otro ordenador, en el móvil o en la web, y en un equipo compartido no queda nada.
+
+- **Cuándo se guarda:** cada 15 segundos si hay cambios (hasta minuto y medio con adjuntos pesados, porque se sube entero), al volver atrás, al cerrar la ventana, al acabarse el tiempo sin uso y, en Android, al salir de la aplicación. Abajo se ve la hora de la última vez.
+- **Para seguirlo:** ábrelo en **Borradores**. Al enviarlo o programarlo desaparece de ahí.
+- **Descartar** lo lleva a la papelera.
+- **Sin red** no se puede guardar. Al volver atrás o cerrar la ventana, Buzón avisa y deja elegir. Si la sesión se cierra por inactividad sin red, se pierde lo escrito desde la última vez que se guardó.
+- **Los escritos en la web con formato** se siguen como texto sencillo. Si los cambias, el original va a la papelera.
+- Si sigues un borrador en dos sitios a la vez, vale lo último que se guarde.
 
 ## Copia local
 

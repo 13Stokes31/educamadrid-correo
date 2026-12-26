@@ -67,7 +67,7 @@ Future<void> main() async {
     await engine.syncFolders(asked: true);
     var over = false;
     engine.news().listen((n) => news.add(n.kind), onDone: () => over = true);
-    check((await engine.folders()).length == 4, 'las carpetas');
+    check((await engine.folders()).length == 5, 'las carpetas');
     var list = await engine.listing(folder: 'INBOX');
     check(list.items.first.subject == 'Mensaje 3', 'la lista');
     check(!list.items.first.seen && list.items.last.seen, 'lo leído');
@@ -86,6 +86,44 @@ Future<void> main() async {
       return list.items.first.subject == 'Recién llegado';
     });
     check(news.contains(NewsKind.mail), 'el aviso de correo nuevo');
+
+    // Un borrador se guarda, se sustituye, se vuelve a abrir y se quita.
+    const id = '<b1@educa.madrid.org>';
+    Future<void> keep(String body) => engine.saveDraft(
+      draft: Draft(
+        to: ['uno@example.org'],
+        cc: [],
+        bcc: ['oculta@example.org'],
+        subject: 'Excursión',
+        body: body,
+        thread: '<a@example.org>',
+        attachments: [Attachment(name: 'a.pdf', data: utf8.encode('datos'))],
+      ),
+      id: id,
+      asked: true,
+    );
+    await keep('Primera');
+    await engine.sync_(folder: 'Borradores', asked: true);
+    await keep('Primera y segunda');
+    final drafts = await engine.listing(folder: 'Borradores');
+    check(drafts.items.length == 1, 'un solo borrador');
+    final draft = await engine.openDraft(
+      folder: 'Borradores',
+      uid: drafts.items.single.uid,
+      validity: drafts.validity,
+    );
+    check(
+      draft.id == id &&
+          !draft.formatted &&
+          draft.draft.body == 'Primera y segunda' &&
+          draft.draft.bcc.single == 'oculta@example.org' &&
+          draft.draft.thread == '<a@example.org>' &&
+          utf8.decode(draft.draft.attachments.single.data) == 'datos',
+      'el borrador, como estaba',
+    );
+    await engine.dropDraft(id: id);
+    final rest = await engine.listing(folder: 'Borradores');
+    check(rest.items.isEmpty, 'el borrador, quitado');
 
     // Sin red, después de cerrar: lo descargado sigue ahí.
     await engine.close(erase: false);

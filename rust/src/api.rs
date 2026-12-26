@@ -93,6 +93,14 @@ pub struct Draft {
     pub attachments: Vec<Attachment>,
 }
 
+/// Borrador guardado en el servidor, para seguir escribiéndolo. `id` es su Message-ID, y
+/// está vacío si no lo tiene. `formatted`: traía formato, que aquí se pierde.
+pub struct OpenDraft {
+    pub id: String,
+    pub draft: Draft,
+    pub formatted: bool,
+}
+
 /// Archivo de la copia cifrada y su clave: 32 bytes en hexadecimal.
 pub struct LocalCopy {
     pub path: String,
@@ -189,6 +197,22 @@ impl Engine {
     /// Dice si la copia ha quedado en Enviados.
     pub fn send(&self, draft: Draft) -> Result<bool, String> {
         self.0.send(draft)
+    }
+
+    /// Guarda un borrador en el servidor, en lugar de la versión que hubiera con ese `id`.
+    /// `asked`: como en `sync`.
+    pub fn save_draft(&self, draft: Draft, id: String, asked: bool) -> Result<(), String> {
+        self.0
+            .save_draft(draft, &id, if asked { Who::Person } else { Who::Alone })
+    }
+
+    pub fn open_draft(&self, folder: String, uid: u32, validity: u32) -> Result<OpenDraft, String> {
+        self.0.open_draft(&folder, uid, validity)
+    }
+
+    /// Quita un borrador: a la carpeta `to` o, sin ella, del todo, porque ya se ha enviado.
+    pub fn drop_draft(&self, id: String, to: Option<String>) -> Result<(), String> {
+        self.0.drop_draft(&id, to.as_deref())
     }
 
     /// En segundo plano no se pregunta por el correo.

@@ -15,6 +15,9 @@ abstract class Engine implements RustOpaqueInterface {
   /// Cierra las conexiones. Con `erase` borra también la copia local.
   Future<void> close({required bool erase});
 
+  /// Quita un borrador: a la carpeta `to` o, sin ella, del todo, porque ya se ha enviado.
+  Future<void> dropDraft({required String id, String? to});
+
   Future<List<Folder>> folders();
 
   /// Guarda desde ahora la copia en este equipo, cifrada.
@@ -56,6 +59,12 @@ abstract class Engine implements RustOpaqueInterface {
     copy: copy,
   );
 
+  Future<OpenDraft> openDraft({
+    required String folder,
+    required int uid,
+    required int validity,
+  });
+
   Future<Content> read({
     required String folder,
     required int uid,
@@ -64,6 +73,14 @@ abstract class Engine implements RustOpaqueInterface {
 
   /// En segundo plano no se pregunta por el correo.
   Future<void> rest({required bool resting});
+
+  /// Guarda un borrador en el servidor, en lugar de la versión que hubiera con ese `id`.
+  /// `asked`: como en `sync`.
+  Future<void> saveDraft({
+    required Draft draft,
+    required String id,
+    required bool asked,
+  });
 
   /// Dice si la copia ha quedado en Enviados.
   Future<bool> send({required Draft draft});
@@ -271,6 +288,32 @@ class News {
 /// `folder`. `Online` y `Offline`: se ha recuperado o perdido la conexión. `Denied`: el
 /// servidor rechaza la contraseña.
 enum NewsKind { mail, folders, online, offline, denied }
+
+/// Borrador guardado en el servidor, para seguir escribiéndolo. `id` es su Message-ID, y
+/// está vacío si no lo tiene. `formatted`: traía formato, que aquí se pierde.
+class OpenDraft {
+  final String id;
+  final Draft draft;
+  final bool formatted;
+
+  const OpenDraft({
+    required this.id,
+    required this.draft,
+    required this.formatted,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ draft.hashCode ^ formatted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OpenDraft &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          draft == other.draft &&
+          formatted == other.formatted;
+}
 
 /// Imagen que viaja dentro del mensaje. El HTML la pide como `cid:` y su `id`.
 class Picture {

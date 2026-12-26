@@ -50,7 +50,7 @@ Prueba desechable, en una rama aparte.
 
 - [x] Varios destinatarios, CC y CCO.
 - [x] Adjuntos: ver, guardar y enviar.
-- [ ] Borradores.
+- [x] Borradores, en la carpeta del servidor. Se guardan solos.
 - [ ] Bandeja de salida, con unos segundos para deshacer el envío.
 - [x] Responder a todos.
 - [ ] Reenviar.

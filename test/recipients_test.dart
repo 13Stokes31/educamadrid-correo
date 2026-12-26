@@ -202,6 +202,6 @@ void main() {
     await _attach(t);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    expect(find.text('¿Descartar el mensaje?'), findsOneWidget);
+    expect(find.text('Guardado en Borradores.'), findsOneWidget);
   });
 }

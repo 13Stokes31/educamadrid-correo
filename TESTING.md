@@ -6,7 +6,7 @@ Lo que las pruebas automáticas no pueden confirmar. Marca cada casilla al verif
 
 Compila con `./compilar.sh linux`, abre `build/linux/x64/release/bundle/buzon` y pulsa **Probar con datos ficticios**.
 
-- [ ] **E1.** Redactar, escribir algo y volver atrás: pregunta si se descarta. «Seguir escribiendo» conserva el texto. Sin escribir nada, sale sin preguntar.
+- [ ] **E1 y borradores.** Redactar, escribir algo y volver atrás: avisa de que está en Borradores. Al abrirlo desde ahí está todo. **Descartar** lo lleva a la papelera. Sin escribir nada, sale sin más.
 - [ ] **E4.** El correo «Confirma tu contraseña» muestra `malo@example.net` y la etiqueta «Externo», no «Jefatura».
 - [ ] **E5.** En «Nuevas lecturas para el trimestre» se avisa de que la respuesta irá a `prestamos@example.org`, y **Responder** rellena esa dirección.
 - [ ] **E7.** Al abrir «Reunión de coordinación» desaparece su punto. «Marcar como no leído» cierra el mensaje y lo recupera.
@@ -59,6 +59,10 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Equipo propio (pantalla virtual en X11 y Wayland, panel y servidor falsos, 26-12-2026).** Esconder la ventana, volver con el icono o abriendo Buzón otra vez, correo recibido mientras tanto, reinicio del panel y **Salir**. Falta verlo en el Plasma de verdad.
 - [ ] **Equipo propio.** Cierra la ventana: queda un icono junto al reloj. Al pulsarlo vuelve la ventana, al momento y al día. En su menú, **Salir** lo cierra del todo.
 - [ ] **Equipo propio.** En el menú de tu sello, **Este equipo**, elige **Es compartido**: al cerrar y volver a abrir pide la contraseña. Vuelve a dejarlo en **Es mío**.
+- [ ] **Borradores.** Empieza un mensaje y espera a que abajo ponga «Guardado en Borradores»: sale también en la web. Sigue escribiendo, vuelve atrás y ábrelo en **Borradores**: está todo y no se repite. Al enviarlo desaparece.
+- [ ] **Borradores.** Empieza uno en el ordenador y termínalo en el móvil.
+- [ ] **Borradores.** Escribe uno en la web, con formato, y ábrelo en Buzón: avisa de que sigue como texto sencillo.
+- [ ] **Borradores.** Sin marcar **Este equipo es mío**, escribe algo y cierra la ventana: al volver a entrar está en **Borradores**.
 - [ ] **Responder a todos.** En un mensaje con más destinatarios, la respuesta los incluye a todos y no a tu propia cuenta.
 - [ ] **CC y CCO.** Enviar un mensaje a una cuenta propia y poner la otra en CCO: llega a las dos, en la recibida no se ve la copia oculta y en Enviados sí.
 - [ ] **Adjuntar.** Enviarse un PDF y una foto: llegan completos, también vistos desde la web.

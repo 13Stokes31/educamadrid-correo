@@ -12,13 +12,21 @@ import 'contacts.dart';
 import 'demo_newsletter.dart';
 import 'src/rust/api.dart' as rust;
 import 'src/rust/api.dart'
-    show Attachment, Content, Draft, Folder, FolderKind, News;
+    show Attachment, Content, Draft, Folder, FolderKind, News, OpenDraft;
 import 'src/rust/frb_generated.dart';
 import 'web_contacts.dart';
 import 'web_schedule.dart' as web;
 
 export 'src/rust/api.dart'
-    show Attachment, Content, Draft, Folder, FolderKind, News, NewsKind;
+    show
+        Attachment,
+        Content,
+        Draft,
+        Folder,
+        FolderKind,
+        News,
+        NewsKind,
+        OpenDraft;
 
 // Mensaje sin formato.
 Content plainContent(String text, [List<Attachment> files = const []]) =>
@@ -48,17 +56,23 @@ extension FolderInfo on Folder {
 }
 
 String _pad(int n) => n.toString().padLeft(2, '0');
-String _time(DateTime d) => '${_pad(d.hour)}:${_pad(d.minute)}';
+String clock(DateTime d) => '${_pad(d.hour)}:${_pad(d.minute)}';
 // Días de calendario desde una fecha. En UTC, para que el cambio de hora no cuente.
 int _daysAgo(DateTime d, DateTime now) => DateTime.utc(
   now.year,
   now.month,
   now.day,
 ).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+String newDraftId() {
+  final random = Random.secure();
+  final id = [for (var i = 0; i < 16; i++) random.nextInt(256)];
+  return '<${id.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}@educa.madrid.org>';
+}
+
 String when(DateTime d) => switch (_daysAgo(d, DateTime.now())) {
-  0 => 'hoy a las ${_time(d)}',
-  1 => 'ayer a las ${_time(d)}',
-  _ => '${_pad(d.day)}/${_pad(d.month)}/${d.year} a las ${_time(d)}',
+  0 => 'hoy a las ${clock(d)}',
+  1 => 'ayer a las ${clock(d)}',
+  _ => '${_pad(d.day)}/${_pad(d.month)}/${d.year} a las ${clock(d)}',
 };
 
 class Note {
@@ -145,7 +159,7 @@ class Note {
     _ => 'Anteriores',
   };
   String get shortDate => switch (daysAgo(DateTime.now())) {
-    0 => _time(date),
+    0 => clock(date),
     1 => 'Ayer',
     _ => '${_pad(date.day)}/${_pad(date.month)}',
   };
@@ -520,6 +534,9 @@ class Account {
 
   // Los envíos programados están en la web, no en una carpeta.
   final _planned = <web.Scheduled>[];
+  // Los borradores de la demo, por su número en la carpeta.
+  final _kept = <int, OpenDraft>{};
+
   Future<void> schedule(Draft d, DateTime date, {(String, int)? reply}) async {
     if (!demo) {
       return web.scheduleMessage(user, _password, d, date, reply: reply);
@@ -569,6 +586,67 @@ class Account {
     return true;
   }
 
+  // Guarda un borrador en la carpeta de la cuenta, en lugar de la versión que hubiera con
+  // ese `id`. Así se ve también en la web y no queda nada en este equipo.
+  Future<void> saveDraft(Draft d, String id, {required bool asked}) async {
+    if (!demo) {
+      return (await engine).saveDraft(draft: d, id: id, asked: asked);
+    }
+    final f = folderFor(FolderKind.drafts)!;
+    final uid = 1 + _kept.keys.fold<int>(100, max);
+    _forget(id);
+    _kept[uid] = OpenDraft(id: id, draft: d, formatted: false);
+    List<Person> people(List<String> emails) => [
+      for (final e in emails) Person('', e, 'Enviados'),
+    ];
+    mail
+        .putIfAbsent(f.path, () => [])
+        .insert(
+          0,
+          Note(
+            uid,
+            1,
+            f,
+            true,
+            d.subject,
+            DateTime.now(),
+            people([...d.to, ...d.cc]),
+            to: people(d.to),
+            cc: people(d.cc),
+            bcc: people(d.bcc),
+            sample: plainContent(d.body, d.attachments),
+          ),
+        );
+  }
+
+  void _forget(String id) {
+    final old = _kept.keys.where((uid) => _kept[uid]!.id == id).toList();
+    mail[folderFor(FolderKind.drafts)!.path]?.removeWhere(
+      (n) => old.contains(n.uid),
+    );
+    old.forEach(_kept.remove);
+  }
+
+  Future<OpenDraft> openDraft(Note n) async => demo
+      ? _kept[n.uid]!
+      : await (await engine).openDraft(
+          folder: n.folder.path,
+          uid: n.uid,
+          validity: n.validity,
+        );
+
+  // Quita un borrador: a la papelera si se descarta, o del todo si ya se ha enviado.
+  Future<void> dropDraft(String id, {required bool trash}) async {
+    final to = trash ? folderFor(FolderKind.trash) : null;
+    if (trash && to == null) throw 'Tu cuenta no tiene papelera.';
+    if (!demo) return (await engine).dropDraft(id: id, to: to?.path);
+    final uid = _kept.keys.where((uid) => _kept[uid]!.id == id).firstOrNull;
+    final notes = mail[folderFor(FolderKind.drafts)!.path] ?? const <Note>[];
+    final n = notes.where((n) => n.uid == uid).firstOrNull;
+    if (n != null && to != null) await move(n, to);
+    _forget(id);
+  }
+
   void fill() {
     if (!demo) return;
     const sent = Folder(path: 'Sent', name: 'Sent', kind: FolderKind.sent);
@@ -583,7 +661,12 @@ class Account {
       kind: FolderKind.other,
     );
     const trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
-    folders = const [inboxFolder, sent, archive, course, trash];
+    const drafts = Folder(
+      path: 'Drafts',
+      name: 'Drafts',
+      kind: FolderKind.drafts,
+    );
+    folders = const [inboxFolder, sent, drafts, archive, course, trash];
     void example(
       int i,
       String name,
@@ -779,5 +862,19 @@ class Account {
       folder: trash,
       domain: 'example.net',
     );
+    // Se guarda en la memoria: no hay que esperar.
+    saveDraft(
+      const Draft(
+        to: ['biblioteca@example.org'],
+        cc: [],
+        bcc: [],
+        subject: 'Lecturas para el segundo trimestre',
+        body: 'Hola:\n\nPara el segundo trimestre propongo ',
+        thread: '',
+        attachments: [],
+      ),
+      newDraftId(),
+      asked: true,
+    ).ignore();
   }
 }

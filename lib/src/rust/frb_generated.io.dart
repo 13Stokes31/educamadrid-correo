@@ -122,6 +122,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NewsKind dco_decode_news_kind(dynamic raw);
 
   @protected
+  OpenDraft dco_decode_open_draft(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -251,6 +254,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   NewsKind sse_decode_news_kind(SseDeserializer deserializer);
+
+  @protected
+  OpenDraft sse_decode_open_draft(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -400,6 +406,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_news_kind(NewsKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_open_draft(OpenDraft self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
