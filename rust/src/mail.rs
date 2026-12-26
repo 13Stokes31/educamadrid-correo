@@ -897,15 +897,34 @@ fn smtp_tls(server: &Server) -> Result<TlsParameters, lettre::transport::smtp::E
     }
 }
 
+// EducaMadrid cifra desde el principio solo si el primer dato le llega enseguida. Si tarda
+// (con mala cobertura, por ejemplo) saluda sin cifrar y espera que se le pida con STARTTLS.
+// Hasta que hay cifrado no se manda la contraseña ni el mensaje.
+fn reach_smtp(
+    server: impl ToSocketAddrs + Copy,
+    tls: Option<&TlsParameters>,
+) -> Result<SmtpConnection, lettre::transport::smtp::Error> {
+    let name = ClientId::default();
+    let first = SmtpConnection::connect(server, Some(WAIT), &name, tls, None);
+    match (first, tls) {
+        (Err(e), Some(tls)) if !(e.is_permanent() || e.is_transient() || e.is_timeout()) => {
+            let mut conn = SmtpConnection::connect(server, Some(WAIT), &name, None, None)?;
+            conn.starttls(tls, &name)?;
+            Ok(conn)
+        }
+        (first, _) => first,
+    }
+}
+
 // Entrega por SMTP. `tls` solo falta en las pruebas con el servidor falso local.
 fn deliver(
-    server: impl ToSocketAddrs,
+    server: impl ToSocketAddrs + Copy,
     tls: Option<&TlsParameters>,
     user: &str,
     password: &str,
     message: &Message,
 ) -> Result<(), String> {
-    let mut conn = SmtpConnection::connect(server, Some(WAIT), &ClientId::default(), tls, None)
+    let mut conn = reach_smtp(server, tls)
         .map_err(|e| not_sent(&e, "el servidor ha rechazado la conexión."))?;
     conn.auth(
         DEFAULT_MECHANISMS,

@@ -901,6 +901,33 @@ mod tests {
         assert_eq!(gate.check(after(99_999), Who::Person), Err(DENIED));
     }
     #[test]
+    fn se_envia_aunque_el_servidor_salude_sin_cifrar() {
+        let draft = || Draft {
+            to: vec!["b@example.org".into()],
+            cc: vec![],
+            bcc: vec![],
+            subject: "Prueba".into(),
+            body: "hola".into(),
+            thread: String::new(),
+            attachments: vec![],
+        };
+        let fake = server(0);
+        let e = open(&fake, None);
+        fake.state().late = Some(true);
+        assert_eq!(e.send(draft()), Ok(true));
+        assert_eq!(fake.state().delivered.len(), 1);
+        // Sin cifrado no se manda ni la contraseña ni el mensaje.
+        fake.change(|s| {
+            s.late = Some(false);
+            s.orders.clear();
+        });
+        let error = e.send(draft()).unwrap_err();
+        assert!(error.starts_with("No se ha enviado"), "{error}");
+        let state = fake.state();
+        assert_eq!(state.delivered.len(), 1);
+        assert_eq!(state.count("AUTH"), 0, "{:?}", state.orders);
+    }
+    #[test]
     fn un_mensaje_enviado_queda_en_enviados() {
         let fake = server(0);
         let e = open(&fake, None);

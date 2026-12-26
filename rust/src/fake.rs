@@ -64,6 +64,9 @@ pub struct State {
     pub down: bool,
     // Corta a quien pase este tiempo sin decir nada.
     pub patience: Option<Duration>,
+    // Al enviar, saluda sin cifrar y espera STARTTLS, como hace EducaMadrid cuando el primer
+    // dato le llega tarde. Con `Some(false)`, ni siquiera ofrece cifrar.
+    pub late: Option<bool>,
 }
 
 impl State {
@@ -122,6 +125,7 @@ impl Fake {
                 cut: None,
                 down: false,
                 patience: None,
+                late: None,
             })),
         };
         let config =
@@ -140,6 +144,7 @@ impl Fake {
             (smtp, Client::smtp),
         ] {
             let (fake, config) = (fake.clone(), config.clone());
+            let sending = listener.local_addr().unwrap().port() == fake.smtp;
             thread::spawn(move || {
                 for socket in listener.incoming().flatten() {
                     if fake.state().down {
@@ -154,6 +159,10 @@ impl Fake {
                         };
                         // Ponerse de acuerdo en el cifrado puede tardar.
                         wait(&socket, 5_000);
+                        let late = fake.state().late.filter(|_| sending);
+                        if late.is_some_and(|offer| starttls(&fake, &mut socket, offer).is_none()) {
+                            return;
+                        }
                         while tls.is_handshaking() {
                             if tls.complete_io(&mut socket).is_err() {
                                 return;
@@ -167,6 +176,7 @@ impl Fake {
                             buffer: vec![],
                             inside: None,
                             limit: None,
+                            greeted: late.is_some(),
                         };
                         serve(&mut client);
                         if client.limit.is_none() {
@@ -211,6 +221,38 @@ struct Client {
     inside: Option<String>,
     // Bytes que quedan por mandar antes de cortar.
     limit: Option<usize>,
+    // Ya se ha saludado antes de cifrar.
+    greeted: bool,
+}
+
+// Lo que se habla sin cifrar antes de STARTTLS. Apunta las órdenes recibidas.
+fn starttls(fake: &Fake, socket: &mut TcpStream, offer: bool) -> Option<()> {
+    socket.write_all(b"220 falso\r\n").ok()?;
+    loop {
+        let mut line = vec![];
+        while !line.ends_with(b"\r\n") {
+            let mut byte = [0];
+            socket.read_exact(&mut byte).ok()?;
+            line.push(byte[0]);
+            // Un saludo cifrado, cuando ya no se esperaba.
+            if line[0] == 0x16 {
+                return None;
+            }
+        }
+        let line = String::from_utf8_lossy(&line).trim().to_owned();
+        let order = line.split(' ').next()?.to_owned();
+        fake.state().orders.push(line);
+        let answer = match order.as_str() {
+            "EHLO" if offer => "250-falso\r\n250 STARTTLS\r\n",
+            "EHLO" => "250-falso\r\n250 AUTH PLAIN\r\n",
+            "STARTTLS" if offer => "220 adelante\r\n",
+            _ => "502 no\r\n",
+        };
+        socket.write_all(answer.as_bytes()).ok()?;
+        if order == "STARTTLS" && offer {
+            return Some(());
+        }
+    }
 }
 
 impl Client {
@@ -432,7 +474,9 @@ impl Client {
     }
 
     fn smtp(&mut self) -> Option<()> {
-        self.send("220 falso\r\n")?;
+        if !self.greeted {
+            self.send("220 falso\r\n")?;
+        }
         let mut to = vec![];
         loop {
             let line = self.line()?;
