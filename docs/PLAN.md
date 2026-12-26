@@ -59,6 +59,10 @@ Prueba desechable, en una rama aparte.
 - [x] Android: deslizar un mensaje hacia la izquierda lo manda a la papelera y hacia la derecha lo archiva, con deshacer (pedido por el autor el 26-12-2026).
 - [x] Eliminar del todo un mensaje desde la papelera, y vaciarla, siempre con confirmación (decidido por el autor el 26-12-2026).
 - [x] Bajar el tope de adjuntos a lo que admite el servidor: 10 MB (M17 de `REVISION.md`).
+- [ ] Seleccionar varios mensajes para archivarlos, moverlos, mandarlos a la papelera o marcarlos (idea del autor, 26-12-2026). En Android, manteniendo pulsado; en el ordenador, con Ctrl y Mayús.
+- [ ] Mover un mensaje a cualquier carpeta, no solo a Archivo, Entrada y Papelera. En el ordenador, también arrastrándolo a la carpeta (idea del autor, 26-12-2026).
+- [ ] En el ordenador, archivar y papelera en la ficha al pasar el ratón: hace lo que deslizar en el móvil.
+- [ ] Al llegar al final de la lista, traer mensajes anteriores. Hoy solo se ven los 200 más recientes de cada carpeta.
 - [ ] Buscar en todo el correo.
 - [x] Notificaciones en Linux: al momento, mientras Buzón esté abierto o en segundo plano. Solo en un equipo propio, para no enseñar remitentes en uno compartido. Al terminarlas, enseñar al autor cómo quedan y el icono de la bandeja (pedido el 26-12-2026). Hoy el icono es uno genérico del sistema, `mail-unread`; falta uno propio.
 - [ ] Atajos de teclado.
