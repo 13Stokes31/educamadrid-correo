@@ -146,9 +146,20 @@ impl Fake {
                     }
                     let (fake, config) = (fake.clone(), config.clone());
                     thread::spawn(move || {
-                        let tls = ServerConnection::new(config).unwrap();
+                        let (mut tls, mut socket) =
+                            (ServerConnection::new(config).unwrap(), socket);
+                        let wait = |s: &TcpStream, ms| {
+                            let _ = s.set_read_timeout(Some(Duration::from_millis(ms)));
+                        };
+                        // Ponerse de acuerdo en el cifrado puede tardar.
+                        wait(&socket, 5_000);
+                        while tls.is_handshaking() {
+                            if tls.complete_io(&mut socket).is_err() {
+                                return;
+                            }
+                        }
                         // Corto, para enterarse pronto de los cambios.
-                        let _ = socket.set_read_timeout(Some(Duration::from_millis(10)));
+                        wait(&socket, 10);
                         let mut client = Client {
                             fake,
                             stream: StreamOwned::new(tls, socket),

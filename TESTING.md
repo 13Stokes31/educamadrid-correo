@@ -63,8 +63,14 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Programados.** Programa uno desde la pantalla, míralo en **Programados** y en la web, y cancélalo.
 - [ ] **Grupos.** Sincroniza los contactos, escribe «ESO1B» en Para y elige el grupo: deben salir las mismas direcciones que en la web.
 
+- [x] **Motor nuevo (26-12-2026, Linux, sin pasar por la pantalla).** Con la cuenta del autor: las ocho carpetas coinciden con lo que ve otro programa, leer, marcar, archivar y devolver llegan al servidor, y un mensaje enviado aparece solo a los 13 segundos.
+- [ ] **Copia local.** Entra con **Recordar en este equipo**, abre unos mensajes, cierra Buzón, quita la red y ábrelo: salen la lista y esos mensajes. Al volver la red se actualiza solo.
+- [ ] **Correo nuevo.** Con Buzón abierto, escríbete desde otra cuenta: aparece en menos de medio minuto sin pulsar nada.
+- [ ] Deja Buzón abierto una mañana: no pide la contraseña ni dice «Demasiadas conexiones seguidas».
+
 ## En el móvil Android
 
+- [x] **Motor nuevo (emulador, servidor falso, 26-12-2026).** Aparece el correo nuevo sin pedirlo, reabre sin red con lo último, relee un mensaje sin red, lo marcado sin red llega después al servidor, y al cerrar la sesión no queda ninguna copia.
 - [x] **Formato (emulador, demo, 26-12-2026; repetido con el arreglo de tablas).** El mensaje se ve igual que en Linux y su enlace, tras preguntar, se abre en el navegador.
 - [x] Entra en EducaMadrid, enseña Entrada, sincroniza los contactos y pide los programados (26-12-2026, emulador, una cuenta).
 - [x] **Demo (emulador, Android 16).** Dos cuentas, carpetas, modo oscuro, aviso al descartar con el botón Atrás, abrir y guardar un adjunto, responder a todos adjuntando dos archivos, importar contactos y recordar las cuentas.
