@@ -9,16 +9,18 @@ import 'package:buzon/main.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_account.dart';
+
 const _store = FlutterSecureStorage();
 const _key = 'buzon.accounts.v1';
 
 // Cuenta real sin red.
-class _Fake extends Account {
+class _Fake extends FakeAccount {
   _Fake(super.user, super.password);
   String? error;
   int listed = 0;
   @override
-  Future<void> loadFolders() async {
+  Future<void> loadFolders({bool asked = false}) async {
     listed++;
     folders = const [
       inboxFolder,
@@ -27,7 +29,7 @@ class _Fake extends Account {
   }
 
   @override
-  Future<List<Note>> list(Folder f) async {
+  Future<List<Note>> fetch(Folder f) async {
     if (error != null) throw error!;
     return [
       Note(1, 1, f, true, 'De $user', DateTime.now(), const [
@@ -78,9 +80,10 @@ void main() {
     expect(await _store.read(key: _key), isNull);
   });
   testWidgets('Una contraseña rechazada no se guarda', (t) async {
+    _Fake? made;
     await t.pumpWidget(
       MaterialApp(
-        home: Login(create: (u, p) => _Fake(u, p)..error = 'No vale'),
+        home: Login(create: (u, p) => made = _Fake(u, p)..error = 'No vale'),
       ),
     );
     await t.enterText(find.byType(TextField).first, 'ana');
@@ -93,18 +96,35 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('No vale'), findsOneWidget);
     expect(await _store.read(key: _key), isNull);
+    expect(made!.closed, isTrue);
   });
   test('Cada cuenta se guarda y se borra por separado', () async {
     await Account('ana', 'una').save();
     await Account('tic', 'dos').save();
     await Account('ana', 'tres').save();
     // La misma cuenta no se repite: vale su última contraseña.
-    expect(jsonDecode((await _store.read(key: _key))!), [
-      {'user': 'ana', 'password': 'tres'},
-      {'user': 'tic', 'password': 'dos'},
-    ]);
+    final all = jsonDecode((await _store.read(key: _key))!) as List;
+    expect(
+      [for (final a in all) (a['user'], a['password'])],
+      [('ana', 'tres'), ('tic', 'dos')],
+    );
+    // Cada una con la clave de su copia: 32 bytes al azar.
+    expect(all.first['key'], matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect(all.first['key'], isNot(all.last['key']));
     await Account('ana', '').forget();
     expect([for (final a in await Account.saved()) a.user], ['tic']);
+  });
+  test('La clave de la copia no cambia, ni al guardar otra vez', () async {
+    // Guardada con una versión que todavía no tenía copia.
+    _saved([('ana', 'una')]);
+    Future<String> key() async =>
+        (jsonDecode((await _store.read(key: _key))!) as List).first['key'];
+    await Account.saved();
+    final first = await key();
+    expect(first, hasLength(64));
+    await Account.saved();
+    await Account('ana', 'otra').save();
+    expect(await key(), first);
   });
   testWidgets('Con cuentas guardadas se abre sin pedir contraseña', (t) async {
     _saved([('ana', 'una'), ('tic', 'dos')]);

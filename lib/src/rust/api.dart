@@ -7,79 +7,86 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Server`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `cmp`, `eq`, `fmt`, `partial_cmp`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `cmp`, `eq`, `eq`, `fmt`, `fmt`, `partial_cmp`
 
-Future<List<Folder>> folders({
-  required String user,
-  required String password,
-}) => RustLib.instance.api.crateApiFolders(user: user, password: password);
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Engine>>
+abstract class Engine implements RustOpaqueInterface {
+  /// Cierra las conexiones. Con `erase` borra también la copia local.
+  Future<void> close({required bool erase});
 
-Future<String> mailbox({
-  required String user,
-  required String password,
-  required String folder,
-  required bool outgoing,
-}) => RustLib.instance.api.crateApiMailbox(
-  user: user,
-  password: password,
-  folder: folder,
-  outgoing: outgoing,
-);
+  Future<List<Folder>> folders();
 
-Future<Content> readMessage({
-  required String user,
-  required String password,
-  required String folder,
-  required int uid,
-  required int validity,
-}) => RustLib.instance.api.crateApiReadMessage(
-  user: user,
-  password: password,
-  folder: folder,
-  uid: uid,
-  validity: validity,
-);
+  /// Guarda desde ahora la copia en este equipo, cifrada.
+  Future<void> keep({required LocalCopy copy});
 
-Future<void> markUnread({
-  required String user,
-  required String password,
-  required String folder,
-  required int uid,
-  required int validity,
-}) => RustLib.instance.api.crateApiMarkUnread(
-  user: user,
-  password: password,
-  folder: folder,
-  uid: uid,
-  validity: validity,
-);
+  Future<Listing> listing({required String folder});
 
-Future<void> moveMessage({
-  required String user,
-  required String password,
-  required String folder,
-  required int uid,
-  required int validity,
-  required String to,
-}) => RustLib.instance.api.crateApiMoveMessage(
-  user: user,
-  password: password,
-  folder: folder,
-  uid: uid,
-  validity: validity,
-  to: to,
-);
+  /// Marca como leído o no leído. Sin red, el servidor se entera más tarde.
+  Future<void> mark({
+    required String folder,
+    required int uid,
+    required int validity,
+    required bool seen,
+  });
 
-Future<bool> sendMessage({
-  required String user,
-  required String password,
-  required Draft draft,
-}) => RustLib.instance.api.crateApiSendMessage(
-  user: user,
-  password: password,
-  draft: draft,
-);
+  Future<void> moveMessage({
+    required String folder,
+    required int uid,
+    required int validity,
+    required String to,
+  });
+
+  /// Desde aquí se espera también el correo nuevo.
+  Stream<News> news();
+
+  /// Sin `server` se usa EducaMadrid. Sin `copy` no se guarda nada en disco.
+  static Future<Engine> open({
+    Server? server,
+    required String user,
+    required String password,
+    LocalCopy? copy,
+  }) => RustLib.instance.api.crateApiEngineOpen(
+    server: server,
+    user: user,
+    password: password,
+    copy: copy,
+  );
+
+  Future<Content> read({
+    required String folder,
+    required int uid,
+    required int validity,
+  });
+
+  /// En segundo plano no se espera correo.
+  Future<void> rest({required bool resting});
+
+  /// Dice si la copia ha quedado en Enviados.
+  Future<bool> send({required Draft draft});
+
+  Future<void> sync_({required String folder, required bool asked});
+
+  Future<void> syncFolders({required bool asked});
+}
+
+/// Persona de una cabecera.
+class Address {
+  final String name;
+  final String email;
+
+  const Address({required this.name, required this.email});
+
+  @override
+  int get hashCode => name.hashCode ^ email.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Address &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          email == other.email;
+}
 
 /// `data` llega vacío si el adjunto está dañado.
 class Attachment {
@@ -199,6 +206,68 @@ class Folder {
 /// Para qué sirve cada carpeta, en el orden en que se enseñan.
 enum FolderKind { inbox, sent, drafts, archive, other, junk, trash }
 
+/// Mensajes de una carpeta, del más nuevo al más antiguo. `validity` cambia si el
+/// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno.
+class Listing {
+  final int validity;
+  final List<Summary> items;
+
+  const Listing({required this.validity, required this.items});
+
+  @override
+  int get hashCode => validity.hashCode ^ items.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Listing &&
+          runtimeType == other.runtimeType &&
+          validity == other.validity &&
+          items == other.items;
+}
+
+/// Archivo de la copia cifrada y su clave: 32 bytes en hexadecimal.
+class LocalCopy {
+  final String path;
+  final String key;
+
+  const LocalCopy({required this.path, required this.key});
+
+  @override
+  int get hashCode => path.hashCode ^ key.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LocalCopy &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          key == other.key;
+}
+
+class News {
+  final NewsKind kind;
+  final String folder;
+
+  const News({required this.kind, required this.folder});
+
+  @override
+  int get hashCode => kind.hashCode ^ folder.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is News &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          folder == other.folder;
+}
+
+/// Lo que cuenta el motor sin que se le pregunte. `Mail`: ha cambiado la copia de
+/// `folder`. `Online` y `Offline`: se ha recuperado o perdido la conexión. `Denied`: el
+/// servidor rechaza la contraseña.
+enum NewsKind { mail, folders, online, offline, denied }
+
 /// Imagen que viaja dentro del mensaje. El HTML la pide como `cid:` y su `id`.
 class Picture {
   final String id;
@@ -216,4 +285,98 @@ class Picture {
           runtimeType == other.runtimeType &&
           id == other.id &&
           data == other.data;
+}
+
+/// Servidor de correo. Con `certificate` (en PEM) solo se confía en ese: es para las
+/// pruebas con un servidor local.
+class Server {
+  final String imap;
+  final int imapPort;
+  final String smtp;
+  final int smtpPort;
+  final String? certificate;
+
+  const Server({
+    required this.imap,
+    required this.imapPort,
+    required this.smtp,
+    required this.smtpPort,
+    this.certificate,
+  });
+
+  @override
+  int get hashCode =>
+      imap.hashCode ^
+      imapPort.hashCode ^
+      smtp.hashCode ^
+      smtpPort.hashCode ^
+      certificate.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Server &&
+          runtimeType == other.runtimeType &&
+          imap == other.imap &&
+          imapPort == other.imapPort &&
+          smtp == other.smtp &&
+          smtpPort == other.smtpPort &&
+          certificate == other.certificate;
+}
+
+/// Mensaje de una lista. `people` es quien lo envía o, en los propios, quien lo recibe.
+/// `time` son los segundos desde 1970 y `thread`, los identificadores de la conversación.
+class Summary {
+  final int uid;
+  final bool seen;
+  final List<Address> people;
+  final List<Address> replyTo;
+  final List<Address> to;
+  final List<Address> cc;
+  final List<Address> bcc;
+  final String thread;
+  final PlatformInt64 time;
+  final String subject;
+
+  const Summary({
+    required this.uid,
+    required this.seen,
+    required this.people,
+    required this.replyTo,
+    required this.to,
+    required this.cc,
+    required this.bcc,
+    required this.thread,
+    required this.time,
+    required this.subject,
+  });
+
+  @override
+  int get hashCode =>
+      uid.hashCode ^
+      seen.hashCode ^
+      people.hashCode ^
+      replyTo.hashCode ^
+      to.hashCode ^
+      cc.hashCode ^
+      bcc.hashCode ^
+      thread.hashCode ^
+      time.hashCode ^
+      subject.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Summary &&
+          runtimeType == other.runtimeType &&
+          uid == other.uid &&
+          seen == other.seen &&
+          people == other.people &&
+          replyTo == other.replyTo &&
+          to == other.to &&
+          cc == other.cc &&
+          bcc == other.bcc &&
+          thread == other.thread &&
+          time == other.time &&
+          subject == other.subject;
 }

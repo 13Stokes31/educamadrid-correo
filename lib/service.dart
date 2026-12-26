@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/services.dart' show MethodChannel;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -7,18 +11,20 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'contacts.dart';
 import 'demo_newsletter.dart';
 import 'src/rust/api.dart' as rust;
-import 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
+import 'src/rust/api.dart'
+    show Attachment, Content, Draft, Folder, FolderKind, News;
 import 'src/rust/frb_generated.dart';
 import 'web_contacts.dart';
 import 'web_schedule.dart' as web;
 
-export 'src/rust/api.dart' show Attachment, Content, Draft, Folder, FolderKind;
+export 'src/rust/api.dart'
+    show Attachment, Content, Draft, Folder, FolderKind, News, NewsKind;
 
 // Mensaje sin formato.
 Content plainContent(String text, [List<Attachment> files = const []]) =>
     Content(text: text, html: '', pictures: const [], attachments: files);
 
-// Parte fija del aviso de `DENIED` en rust/src/mail.rs, que lo comprueba en sus pruebas.
+// Parte fija del aviso de `DENIED` en rust/src/server.rs, que lo comprueba en sus pruebas.
 const deniedText = 'ha rechazado el usuario o la contraseña';
 
 const inboxFolder = Folder(
@@ -146,10 +152,34 @@ class Note {
   String get longDate => when(date);
 }
 
+// Carpeta privada de la aplicación en cada sistema, para la copia de los correos.
+Future<String> dataFolder() async {
+  final env = Platform.environment;
+  if (Platform.isAndroid) {
+    // Fuera de las copias de seguridad de Google.
+    const channel = MethodChannel('buzon/adjuntos');
+    return (await channel.invokeMethod<String>('carpeta'))!;
+  }
+  if (Platform.isWindows) return '${env['LOCALAPPDATA']}\\Buzon';
+  final base = env['XDG_DATA_HOME'] ?? '${env['HOME']}/.local/share';
+  return '$base/org.proyectocorreo.buzon';
+}
+
+// 32 bytes al azar en hexadecimal.
+String _newKey() {
+  final random = Random.secure();
+  return [
+    for (var i = 0; i < 32; i++)
+      random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+}
+
 class Account {
   final String user;
   final String _password;
   final bool demo;
+  // Clave de la copia de los correos en este equipo. Sin ella solo están en la memoria.
+  String? _key;
   Account(this.user, this._password) : demo = false;
   Account.sample([this.user = 'demo']) : _password = '', demo = true;
   String get email => !demo
@@ -179,11 +209,22 @@ class Account {
   static const _savedKey = 'buzon.accounts.v1';
   static Future<List<Account>> saved() async {
     final raw = await _store.read(key: _savedKey);
-    return [
+    final all = [
       if (raw != null)
         for (final e in jsonDecode(raw) as List)
-          Account(e['user'], e['password'])..remembered = true,
+          Account(e['user'], e['password'])
+            .._key = e['key']
+            ..remembered = true,
     ];
+    // Las guardadas con una versión anterior todavía no tienen clave.
+    final old = all.where((a) => a._key == null).toList();
+    if (old.isNotEmpty) {
+      for (final a in old) {
+        a._key = _newKey();
+      }
+      await _write(all);
+    }
+    return all;
   }
 
   static Future<void> _write(List<Account> all) => all.isEmpty
@@ -191,16 +232,23 @@ class Account {
       : _store.write(
           key: _savedKey,
           value: jsonEncode([
-            for (final a in all) {'user': a.user, 'password': a._password},
+            for (final a in all)
+              {'user': a.user, 'password': a._password, 'key': a._key},
           ]),
         );
 
   Future<void> save() async {
     final all = await saved();
     final i = all.indexWhere((a) => a.user == user);
+    // La copia que ya hubiera en el equipo sigue valiendo.
+    _key = i < 0 ? _newKey() : all[i]._key;
     i < 0 ? all.add(this) : all[i] = this;
     await _write(all);
     remembered = true;
+    // Si falla, los correos siguen en la memoria y se intenta al volver a abrir Buzón.
+    if (await _copy() case final copy?) {
+      await _engine?.keep(copy: copy).catchError((_) {});
+    }
   }
 
   Future<void> forget() async {
@@ -221,6 +269,57 @@ class Account {
           : '${File(Platform.resolvedExecutable).parent.path}/lib/libcorreo_core.so',
     ),
   );
+  // El motor de esta cuenta. Se abre la primera vez que hace falta.
+  rust.Engine? _engine;
+  Future<rust.Engine>? _opening;
+  Future<rust.Engine> get engine => _opening ??= _open();
+  Future<rust.Engine> _open() async {
+    try {
+      await start();
+      final copy = await _copy();
+      Future<rust.Engine> open(rust.LocalCopy? copy) =>
+          rust.Engine.open(user: user, password: _password, copy: copy);
+      return _engine = copy == null
+          ? await open(null)
+          // Sin sitio o sin permiso para guardarla, funciona igual desde la memoria.
+          : await open(copy).catchError((_) => open(null));
+    } catch (_) {
+      _opening = null;
+      rethrow;
+    }
+  }
+
+  Future<rust.LocalCopy?> _copy() async {
+    if (_key case final key?) {
+      final separator = Platform.isWindows ? r'\' : '/';
+      try {
+        final path = '${await dataFolder()}$separator$user.db';
+        return rust.LocalCopy(path: path, key: key);
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  // Avisa de los cambios de la copia y empieza a esperar correo nuevo.
+  StreamSubscription<News>? _news;
+  Future<void> listen(void Function(News) told) async {
+    if (demo) return;
+    _news = (await engine).news().listen(told);
+  }
+
+  // En segundo plano no hace falta esperar correo.
+  void rest(bool resting) => _engine?.rest(resting: resting).ignore();
+
+  // Corta las conexiones y borra la copia de este equipo.
+  Future<void> close() async {
+    _news?.cancel().ignore();
+    final engine = _engine;
+    _engine = null;
+    await engine?.close(erase: true);
+  }
+
   // Solo Entrada es segura hasta que el servidor dice qué carpetas hay.
   List<Folder> folders = const [inboxFolder];
   // Mensajes descargados de cada carpeta, por su ruta.
@@ -236,10 +335,24 @@ class Account {
   Folder? get sentFolder => folderFor(FolderKind.sent);
   List<Note> get outbox => notes(sentFolder);
 
-  Future<void> loadFolders() async {
+  // Lo último descargado, sin esperar a la red.
+  Future<void> openCopy() async {
     if (demo) return;
-    await start();
-    final all = await rust.folders(user: user, password: _password);
+    await readFolders();
+    for (final f in {inboxFolder, ?sentFolder}) {
+      await reload(f);
+    }
+  }
+
+  // `asked`: lo ha pedido quien usa la aplicación, no la aplicación sola.
+  Future<void> loadFolders({bool asked = false}) async {
+    if (demo) return;
+    await (await engine).syncFolders(asked: asked);
+    await readFolders();
+  }
+
+  Future<void> readFolders() async {
+    final all = await (await engine).folders();
     folders = [
       if (all.every((f) => f.kind != FolderKind.inbox)) inboxFolder,
       ...all,
@@ -249,7 +362,18 @@ class Account {
   // Cuenta los cambios hechos aquí, para no pisarlos con una lista anterior a ellos.
   int _changes = 0;
 
-  Future<void> refresh(Folder f) async {
+  Future<void> refresh(Folder f, {bool asked = true}) async {
+    if (demo) return;
+    await sync(f, asked: asked);
+    await reload(f);
+  }
+
+  // Pone al día la copia local de una carpeta.
+  Future<void> sync(Folder f, {required bool asked}) async =>
+      (await engine).sync_(folder: f.path, asked: asked);
+
+  // Lee la copia local, sin red.
+  Future<void> reload(Folder f) async {
     if (demo) return;
     for (var tries = 0; tries < 3; tries++) {
       final before = _changes;
@@ -262,44 +386,34 @@ class Account {
   }
 
   Future<List<Note>> list(Folder f) async {
-    await start();
-    final data = jsonDecode(
-      await rust.mailbox(
-        user: user,
-        password: _password,
-        folder: f.path,
-        outgoing: f.outgoing,
-      ),
-    );
+    final data = await (await engine).listing(folder: f.path);
+    List<Person> people(List<rust.Address> all, String source) => [
+      for (final a in all) Person(a.name, a.email, source),
+    ];
     return [
-      for (final m in data['items'])
+      for (final m in data.items)
         Note(
-          m['uid'],
-          data['validity'],
+          m.uid,
+          data.validity,
           f,
-          m['seen'],
-          m['subject'],
-          DateTime.fromMillisecondsSinceEpoch(m['time'] * 1000),
-          [
-            for (final a in m['people'])
-              Person.from(a, f.outgoing ? 'Enviados' : 'Remitente'),
-          ],
-          replyTo: [for (final a in m['reply_to']) Person.from(a, 'Remitente')],
-          to: [for (final a in m['to']) Person.from(a, 'Para')],
-          cc: [for (final a in m['cc']) Person.from(a, 'CC')],
-          bcc: [for (final a in m['bcc']) Person.from(a, 'CCO')],
-          thread: m['thread'],
+          m.seen,
+          m.subject,
+          DateTime.fromMillisecondsSinceEpoch(m.time * 1000),
+          people(m.people, f.outgoing ? 'Enviados' : 'Remitente'),
+          replyTo: people(m.replyTo, 'Remitente'),
+          to: people(m.to, 'Para'),
+          cc: people(m.cc, 'CC'),
+          bcc: people(m.bcc, 'CCO'),
+          thread: m.thread,
         ),
     ];
   }
 
-  // Leer un mensaje también lo marca como leído en el servidor.
+  // Leer un mensaje también lo marca como leído. Si ya se había abierto, no hace falta red.
   Future<Content> read(Note n) async {
     final content = demo
         ? n.sample!
-        : await rust.readMessage(
-            user: user,
-            password: _password,
+        : await (await engine).read(
             folder: n.folder.path,
             uid: n.uid,
             validity: n.validity,
@@ -308,18 +422,18 @@ class Account {
     return content;
   }
 
+  // Sin red también vale: el motor se lo dice al servidor cuando puede.
   Future<void> markUnread(Note n) async {
     setSeen(n, false);
     if (demo) return;
     try {
-      await rust.markUnread(
-        user: user,
-        password: _password,
+      await (await engine).mark(
         folder: n.folder.path,
         uid: n.uid,
         validity: n.validity,
+        seen: false,
       );
-      // El servidor acaba de cambiar: una lista pedida antes ya no vale.
+      // La copia acaba de cambiar: una lista leída antes ya no vale.
       _changes++;
     } catch (_) {
       setSeen(n, true);
@@ -342,9 +456,7 @@ class Account {
 
   Future<void> moveOnServer(Note n, Folder to) async {
     if (demo) return;
-    await rust.moveMessage(
-      user: user,
-      password: _password,
+    await (await engine).moveMessage(
       folder: n.folder.path,
       uid: n.uid,
       validity: n.validity,
@@ -385,7 +497,7 @@ class Account {
 
   Future<bool> send(Draft d) async {
     if (!demo) {
-      return await rust.sendMessage(user: user, password: _password, draft: d);
+      return await (await engine).send(draft: d);
     }
     final f = sentFolder!;
     List<Person> people(List<String> emails) => [

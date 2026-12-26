@@ -8,19 +8,22 @@ import 'package:buzon/service.dart';
 import 'package:buzon/webmail.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_account.dart';
+
 const _store = FlutterSecureStorage();
 const _book = 'buzon.web.v2.ana', _sync = 'buzon.sync.v1.ana';
 
 // Cuenta real sin red.
-class _Fake extends Account {
+class _Fake extends FakeAccount {
   _Fake() : super('ana', 'ficticia');
   Object? error;
   int asked = 0;
   List<Person> web = const [Person('Eva Sanz', 'eva@example.org', 'Libreta')];
   @override
-  Future<void> loadFolders() async => folders = const [inboxFolder];
+  Future<void> loadFolders({bool asked = false}) async =>
+      folders = const [inboxFolder];
   @override
-  Future<List<Note>> list(Folder f) async => [];
+  Future<List<Note>> fetch(Folder f) async => [];
   @override
   Future<List<Person>> webBook() async {
     asked++;

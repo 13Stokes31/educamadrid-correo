@@ -8,7 +8,6 @@ use lettre::{
     Message,
 };
 use mailparse::{MailAddr, MailHeader, MailHeaderMap, ParsedMail};
-use serde_json::{json, Value};
 use std::{
     collections::{hash_map::RandomState, HashMap},
     hash::{BuildHasher, Hasher},
@@ -18,13 +17,13 @@ use std::{
 };
 
 use crate::{
-    api::{Attachment, Content, Draft, Folder, FolderKind, Picture, Server},
-    server::{enter, reach, validate, Line, NETWORK, WAIT},
+    api::{Address, Attachment, Content, Draft, Folder, FolderKind, Picture, Server, Summary},
+    server::{NETWORK, WAIT},
 };
 use imap::types::NameAttribute;
 
-const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
-const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC BCC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
+pub const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
+pub const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC BCC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
 // Mensajes anteriores que se citan como mucho al responder.
 const THREAD: usize = 20;
 // Mensaje completo, con los adjuntos codificados.
@@ -43,13 +42,6 @@ const TABLES: usize = 8;
 const LINE: usize = 100_000;
 // Con adjuntos, el servidor puede tardar en revisarlos antes de confirmar el envío.
 const DELIVERY: Duration = Duration::from_secs(120);
-
-type Session = imap::Session<Line>;
-
-fn connect(server: &Server, user: &str, password: &str) -> Result<Session, String> {
-    validate(user, password)?;
-    Ok(enter(reach(server)?, user, password)?.session)
-}
 
 // Nombres habituales, para los servidores que no dicen para qué sirve cada carpeta.
 const USUAL: [(FolderKind, &str, &[&str]); 5] = [
@@ -89,7 +81,7 @@ const USUAL: [(FolderKind, &str, &[&str]); 5] = [
 ];
 
 // Carpetas que guardan mensajes, en el orden en que se enseñan.
-fn folders_in<T: Read + Write>(s: &mut imap::Session<T>) -> Result<Vec<Folder>, String> {
+pub fn folders_in<T: Read + Write>(s: &mut imap::Session<T>) -> Result<Vec<Folder>, String> {
     let names = s.list(Some(""), Some("*")).map_err(|_| NETWORK)?;
     let mut all = vec![];
     for item in names.iter() {
@@ -149,13 +141,6 @@ fn folders_in<T: Read + Write>(s: &mut imap::Session<T>) -> Result<Vec<Folder>, 
     Ok(all)
 }
 
-pub fn folders(server: &Server, user: &str, password: &str) -> Result<Vec<Folder>, String> {
-    let mut s = connect(server, user, password)?;
-    let all = folders_in(&mut s)?;
-    let _ = s.logout();
-    Ok(all)
-}
-
 // IMAP escribe las tildes de las carpetas en UTF-7 modificado (RFC 3501, 5.1.3).
 // Si el nombre está mal codificado se enseña tal cual.
 fn decode_name(path: &str) -> String {
@@ -202,7 +187,7 @@ fn decode_utf16(code: &str) -> Option<String> {
 }
 
 // Personas de esas cabeceras, sin las direcciones mal escritas.
-fn people(headers: &[MailHeader<'_>], keys: &[&str]) -> Vec<Value> {
+fn people(headers: &[MailHeader<'_>], keys: &[&str]) -> Vec<Address> {
     let mut people = vec![];
     for key in keys {
         for h in headers.get_all_headers(key) {
@@ -214,7 +199,10 @@ fn people(headers: &[MailHeader<'_>], keys: &[&str]) -> Vec<Value> {
                     };
                     for a in members {
                         if a.addr.parse::<lettre::Address>().is_ok() {
-                            people.push(json!({"name":a.display_name.as_deref().unwrap_or(""),"email":a.addr}));
+                            people.push(Address {
+                                name: a.display_name.clone().unwrap_or_default(),
+                                email: a.addr.clone(),
+                            });
                         }
                     }
                 }
@@ -254,66 +242,25 @@ fn new_message_id() -> String {
     format!("<{:016x}{:016x}@educa.madrid.org>", random(), random())
 }
 
-fn summary(raw: &[u8], uid: u32, seen: bool, outgoing: bool) -> Option<Value> {
+// `outgoing`: carpeta con mensajes propios, donde interesa a quién van y no de quién son.
+pub fn summary(raw: &[u8], uid: u32, seen: bool, outgoing: bool) -> Option<Summary> {
     let (headers, _) = mailparse::parse_headers(raw).ok()?;
     let shown: &[&str] = if outgoing { &["To", "Cc"] } else { &["From"] };
-    let timestamp = headers
-        .get_first_value("Date")
-        .and_then(|d| mailparse::dateparse(&d).ok())
-        .unwrap_or_default();
-    Some(
-        json!({"uid":uid,"seen":seen,"people":people(&headers, shown),
-        "reply_to":people(&headers, &["Reply-To"]),"to":people(&headers, &["To"]),
-        "cc":people(&headers, &["Cc"]),"bcc":people(&headers, &["Bcc"]),"thread":thread(&headers),"time":timestamp,
-        "subject":headers.get_first_value("Subject").unwrap_or_default()}),
-    )
-}
-
-// `outgoing`: carpeta con mensajes propios, donde interesa a quién van y no de quién son.
-pub fn list(
-    server: &Server,
-    user: &str,
-    password: &str,
-    folder: &str,
-    outgoing: bool,
-) -> Result<String, String> {
-    let mut s = connect(server, user, password)?;
-    let items = list_in(&mut s, folder, outgoing)?;
-    let _ = s.logout();
-    Ok(items)
-}
-
-fn list_in<T: Read + Write>(
-    s: &mut imap::Session<T>,
-    folder: &str,
-    outgoing: bool,
-) -> Result<String, String> {
-    let info = s.examine(folder).map_err(|_| NETWORK)?;
-    let validity = info.uid_validity.ok_or(CHANGED)?;
-    let n = info.exists;
-    let mut items = vec![];
-    if n > 0 {
-        let first = n.saturating_sub(if outgoing { 99 } else { 49 }).max(1);
-        let rows = s
-            .fetch(format!("{first}:{n}"), HEADERS)
-            .map_err(|_| NETWORK)?;
-        for row in rows.iter().rev() {
-            if let (Some(data), Some(uid)) = (row.header(), row.uid) {
-                if let Some(item) = summary(
-                    data,
-                    uid,
-                    row.flags().contains(&imap::types::Flag::Seen),
-                    outgoing,
-                ) {
-                    items.push(item)
-                }
-            }
-        }
-        if items.is_empty() {
-            return Err("No se pudieron leer las cabeceras.".into());
-        }
-    }
-    Ok(json!({"validity":validity,"items":items}).to_string())
+    Some(Summary {
+        uid,
+        seen,
+        people: people(&headers, shown),
+        reply_to: people(&headers, &["Reply-To"]),
+        to: people(&headers, &["To"]),
+        cc: people(&headers, &["Cc"]),
+        bcc: people(&headers, &["Bcc"]),
+        thread: thread(&headers),
+        time: headers
+            .get_first_value("Date")
+            .and_then(|d| mailparse::dateparse(&d).ok())
+            .unwrap_or_default(),
+        subject: headers.get_first_value("Subject").unwrap_or_default(),
+    })
 }
 
 // Una parte con nombre de archivo es un adjunto, aunque venga marcada como `inline`.
@@ -561,20 +508,6 @@ fn safe_name(raw: &str) -> String {
     stem + &extension
 }
 
-pub fn read(
-    server: &Server,
-    user: &str,
-    password: &str,
-    folder: &str,
-    uid: u32,
-    validity: u32,
-) -> Result<Content, String> {
-    let mut s = connect(server, user, password)?;
-    let text = read_in(&mut s, folder, uid, validity)?;
-    let _ = s.logout();
-    Ok(text)
-}
-
 // Abre la carpeta con permiso de escritura y comprueba que el mensaje sigue siendo el mismo.
 fn open<T: Read + Write>(
     s: &mut imap::Session<T>,
@@ -588,12 +521,33 @@ fn open<T: Read + Write>(
     Ok(())
 }
 
-fn read_in<T: Read + Write>(
+// Lo que se enseña de un mensaje completo.
+pub fn content(raw: &[u8]) -> Result<Content, String> {
+    let parsed = mailparse::parse_mail(raw).map_err(|_| "Formato de mensaje desconocido.")?;
+    let text = plain(&parsed).unwrap_or_default();
+    let html = rich(&parsed).unwrap_or_default();
+    let (mut pictures, mut attachments) = (vec![], vec![]);
+    collect_attachments(&parsed, &html, &mut pictures, &mut attachments);
+    if text.is_empty() && html.is_empty() && attachments.is_empty() {
+        return Err(
+            "Este mensaje no tiene nada que Buzón pueda mostrar. Ábrelo en el correo web.".into(),
+        );
+    }
+    Ok(Content {
+        text,
+        html,
+        pictures,
+        attachments,
+    })
+}
+
+// Descarga un mensaje entero, comprueba que se puede enseñar y lo marca como leído.
+pub fn read_in<T: Read + Write>(
     s: &mut imap::Session<T>,
     folder: &str,
     uid: u32,
     validity: u32,
-) -> Result<Content, String> {
+) -> Result<(Vec<u8>, Content), String> {
     open(s, folder, uid, validity)?;
     let rows = s
         .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
@@ -614,68 +568,13 @@ fn read_in<T: Read + Write>(
         .find(|r| r.uid == Some(uid))
         .and_then(|r| r.body())
         .ok_or(CHANGED)?;
-    let parsed = mailparse::parse_mail(bytes).map_err(|_| "Formato de mensaje desconocido.")?;
-    let text = plain(&parsed).unwrap_or_default();
-    let html = rich(&parsed).unwrap_or_default();
-    let (mut pictures, mut attachments) = (vec![], vec![]);
-    collect_attachments(&parsed, &html, &mut pictures, &mut attachments);
-    if text.is_empty() && html.is_empty() && attachments.is_empty() {
-        return Err(
-            "Este mensaje no tiene nada que Buzón pueda mostrar. Ábrelo en el correo web.".into(),
-        );
-    }
+    let content = content(bytes)?;
     // Solo cuando ya hay algo que enseñar. Si falla, el mensaje se puede leer igual.
     let _ = s.uid_store(uid.to_string(), "+FLAGS.SILENT (\\Seen)");
-    Ok(Content {
-        text,
-        html,
-        pictures,
-        attachments,
-    })
+    Ok((bytes.to_vec(), content))
 }
 
-pub fn mark_unread(
-    server: &Server,
-    user: &str,
-    password: &str,
-    folder: &str,
-    uid: u32,
-    validity: u32,
-) -> Result<(), String> {
-    let mut s = connect(server, user, password)?;
-    mark_unread_in(&mut s, folder, uid, validity)?;
-    let _ = s.logout();
-    Ok(())
-}
-
-fn mark_unread_in<T: Read + Write>(
-    s: &mut imap::Session<T>,
-    folder: &str,
-    uid: u32,
-    validity: u32,
-) -> Result<(), String> {
-    open(s, folder, uid, validity)?;
-    s.uid_store(uid.to_string(), "-FLAGS.SILENT (\\Seen)")
-        .map_err(|_| "No se ha podido marcar como no leído. Inténtalo de nuevo.")?;
-    Ok(())
-}
-
-pub fn move_message(
-    server: &Server,
-    user: &str,
-    password: &str,
-    folder: &str,
-    uid: u32,
-    validity: u32,
-    to: &str,
-) -> Result<(), String> {
-    let mut s = connect(server, user, password)?;
-    move_in(&mut s, folder, uid, validity, to)?;
-    let _ = s.logout();
-    Ok(())
-}
-
-fn move_in<T: Read + Write>(
+pub fn move_in<T: Read + Write>(
     s: &mut imap::Session<T>,
     folder: &str,
     uid: u32,
@@ -866,35 +765,30 @@ fn deliver(
     Ok(())
 }
 
-pub fn send(server: &Server, user: &str, password: &str, draft: Draft) -> Result<bool, String> {
-    validate(user, password)?;
+// Devuelve la copia que hay que guardar en Enviados.
+pub fn send(server: &Server, user: &str, password: &str, draft: Draft) -> Result<Vec<u8>, String> {
     let bcc = draft.bcc.clone();
     let message = build(user, draft)?;
     let tls = smtp_tls(server).map_err(|_| NETWORK)?;
     let place = (server.smtp.as_str(), server.smtp_port);
     deliver(place, Some(&tls), user, password, &message)?;
-    // The SMTP transaction has succeeded. Never signal that it should be retried if APPEND fails.
-    let Ok(mut s) = connect(server, user, password) else {
+    Ok(sent_copy(&message, &bcc))
+}
+
+pub fn save_sent<T: Read + Write>(s: &mut imap::Session<T>, copy: &[u8]) -> Result<bool, String> {
+    let all = folders_in(s)?;
+    let Some(sent) = all.iter().find(|f| f.kind == FolderKind::Sent) else {
         return Ok(false);
     };
-    let all = folders_in(&mut s).unwrap_or_default();
-    let sent = all.iter().find(|f| f.kind == FolderKind::Sent);
-    let saved = sent.is_some_and(|f| {
-        s.append_with_flags(
-            &f.path,
-            sent_copy(&message, &bcc),
-            &[imap::types::Flag::Seen],
-        )
-        .is_ok()
-    });
-    let _ = s.logout();
-    Ok(saved)
+    s.append_with_flags(&sent.path, copy, &[imap::types::Flag::Seen])
+        .map_err(|_| NETWORK)?;
+    Ok(true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{fake::Fake, server::login};
+    use crate::server::{login, validate};
     use std::{
         io::{BufRead, BufReader},
         net::{SocketAddr, TcpListener, TcpStream},
@@ -904,10 +798,10 @@ mod tests {
     fn headers() {
         let raw=b"From: Uno <uno@example.org>\r\nTo: =?UTF-8?Q?Jos=C3=A9?= <dos@example.org>\r\nCc: a@example.org\r\nBcc: oculto@example.org\r\nSubject: Prueba\r\n\r\n";
         let a = summary(raw, 91, true, true).unwrap();
-        assert_eq!(a["people"][0]["name"], "José");
-        assert_eq!(a["people"].as_array().unwrap().len(), 2);
+        assert_eq!(a.people[0].name, "José");
+        assert_eq!(a.people.len(), 2);
         assert_eq!(
-            summary(raw, 91, false, false).unwrap()["people"][0]["email"],
+            summary(raw, 91, false, false).unwrap().people[0].email,
             "uno@example.org"
         );
     }
@@ -948,8 +842,8 @@ mod tests {
     fn reply_to_llega_a_la_interfaz() {
         let raw = b"From: A <a@example.org>\r\nReply-To: B <b@example.org>\r\nSubject: x\r\n\r\n";
         let a = summary(raw, 1, false, false).unwrap();
-        assert_eq!(a["reply_to"][0]["email"], "b@example.org");
-        assert_eq!(a["people"][0]["email"], "a@example.org");
+        assert_eq!(a.reply_to[0].email, "b@example.org");
+        assert_eq!(a.people[0].email, "a@example.org");
         assert!(HEADERS.contains("REPLY-TO"));
     }
     fn borrador(thread: &str) -> Draft {
@@ -995,10 +889,10 @@ mod tests {
         assert!(copy.ends_with(&text));
         assert_eq!(sent_copy(&m, &[]), m.formatted());
         let a = summary(copy.as_bytes(), 1, true, true).unwrap();
-        assert_eq!(a["bcc"][1]["email"], "otra@example.org");
-        assert_eq!(a["cc"][0]["email"], "d@example.org");
+        assert_eq!(a.bcc[1].email, "otra@example.org");
+        assert_eq!(a.cc[0].email, "d@example.org");
         // Las sugerencias salen de `people`: ahí no entra la copia oculta.
-        assert_eq!(a["people"].as_array().unwrap().len(), 3);
+        assert_eq!(a.people.len(), 3);
         assert!(HEADERS.contains(" BCC "));
     }
     #[test]
@@ -1087,14 +981,14 @@ mod tests {
     fn responder_conserva_el_hilo() {
         let raw = b"From: A <a@example.org>\r\nMessage-ID: <dos@example.org>\r\nReferences: <cero@example.org>\r\n <uno@example.org>\r\nSubject: x\r\n\r\n";
         let a = summary(raw, 1, false, false).unwrap();
-        let thread = a["thread"].as_str().unwrap();
+        let thread = &a.thread;
         assert_eq!(
             thread,
             "<cero@example.org> <uno@example.org> <dos@example.org>"
         );
         let m = enviado(thread);
         assert_eq!(cabecera(&m, "In-Reply-To").unwrap(), "<dos@example.org>");
-        assert_eq!(cabecera(&m, "References").unwrap(), thread);
+        assert_eq!(cabecera(&m, "References").unwrap(), *thread);
         assert!(HEADERS.contains("MESSAGE-ID") && HEADERS.contains("REFERENCES"));
     }
     #[test]
@@ -1105,7 +999,7 @@ mod tests {
             refs.join("\r\n ")
         );
         let a = summary(raw.as_bytes(), 1, false, false).unwrap();
-        let m = enviado(a["thread"].as_str().unwrap());
+        let m = enviado(&a.thread);
         assert_eq!(
             message_ids(&cabecera(&m, "References").unwrap()).len(),
             THREAD
@@ -1115,7 +1009,7 @@ mod tests {
     #[test]
     fn sin_identificador_no_se_inventa_un_hilo() {
         let raw = b"References: <uno@example.org>\r\nSubject: x\r\n\r\n";
-        assert_eq!(summary(raw, 1, false, false).unwrap()["thread"], "");
+        assert_eq!(summary(raw, 1, false, false).unwrap().thread, "");
     }
     #[test]
     fn un_hilo_malicioso_no_anade_cabeceras() {
@@ -1275,22 +1169,10 @@ mod tests {
         }
     }
     #[test]
-    fn cada_carpeta_se_abre_por_su_ruta() {
-        let (items, orders) = buzon(TEXTO, |s| list_in(s, "Cursos/2.&AKo- ESO", false));
-        assert!(items.unwrap().contains("\"uid\":5"));
-        assert!(
-            orders[1].ends_with("EXAMINE \"Cursos/2.&AKo- ESO\""),
-            "{orders:?}"
-        );
-        let (text, orders) = buzon(TEXTO, |s| read_in(s, "Papelera", 5, 7));
-        assert!(text.is_ok());
-        assert!(orders[1].ends_with("SELECT \"Papelera\""), "{orders:?}");
-    }
-    #[test]
     fn se_leen_los_adjuntos_y_el_texto() {
         let mail = "Content-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nVa el acta\r\n--x\r\nContent-Type: application/pdf; name=\"=?UTF-8?Q?Acta_reuni=C3=B3n.pdf?=\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"=?UTF-8?Q?Acta_reuni=C3=B3n.pdf?=\"\r\n\r\nSG9s\r\nYQ==\r\n--x\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename*=UTF-8''lista%20ni%C3%B1os.txt\r\n\r\nuno\r\n--x\r\nContent-Type: message/rfc822\r\n\r\nSubject: dentro\r\n\r\nReenviado\r\n--x--\r\n";
         let (content, orders) = buzon(mail, |s| read_in(s, "INBOX", 5, 7));
-        let content = content.unwrap();
+        let content = content.unwrap().1;
         assert_eq!(content.text.trim(), "Va el acta");
         let names: Vec<_> = content
             .attachments
@@ -1309,7 +1191,7 @@ mod tests {
     #[test]
     fn un_mensaje_solo_con_adjunto_se_puede_abrir() {
         let mail = "Content-Type: application/pdf; name=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nSG9sYQ==\r\n";
-        let content = buzon(mail, |s| read_in(s, "INBOX", 5, 7)).0.unwrap();
+        let content = buzon(mail, |s| read_in(s, "INBOX", 5, 7)).0.unwrap().1;
         assert_eq!((content.text.as_str(), content.attachments.len()), ("", 1));
     }
     #[test]
@@ -1336,7 +1218,10 @@ mod tests {
             "Content-Type: application/pdf; name=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n"
                 .to_owned() + &data.repeat(390_000);
         let start = std::time::Instant::now();
-        let content = buzon(mail.leak(), |s| read_in(s, "INBOX", 5, 7)).0.unwrap();
+        let content = buzon(mail.leak(), |s| read_in(s, "INBOX", 5, 7))
+            .0
+            .unwrap()
+            .1;
         println!(
             "{} bytes en {:?}",
             content.attachments[0].data.len(),
@@ -1388,7 +1273,7 @@ mod tests {
     #[test]
     fn abrir_un_mensaje_lo_marca_como_leido() {
         let (text, orders) = buzon(TEXTO, |s| read_in(s, "INBOX", 5, 7));
-        assert_eq!(text.unwrap().text.trim(), "Hola");
+        assert_eq!(text.unwrap().1.text.trim(), "Hola");
         assert!(orders.iter().any(|o| o.contains("SELECT")), "{orders:?}");
         assert!(
             orders
@@ -1396,20 +1281,6 @@ mod tests {
                 .any(|o| o.ends_with("UID STORE 5 +FLAGS.SILENT (\\Seen)")),
             "{orders:?}"
         );
-    }
-    #[test]
-    fn se_puede_volver_a_marcar_como_no_leido() {
-        let (result, orders) = buzon(TEXTO, |s| mark_unread_in(s, "INBOX", 5, 7));
-        assert_eq!(result, Ok(()));
-        assert!(
-            orders
-                .iter()
-                .any(|o| o.ends_with("UID STORE 5 -FLAGS.SILENT (\\Seen)")),
-            "{orders:?}"
-        );
-        let (result, orders) = buzon(TEXTO, |s| mark_unread_in(s, "INBOX", 5, 8));
-        assert_eq!(result, Err(CHANGED.into()));
-        assert!(!orders.iter().any(|o| o.contains("STORE")), "{orders:?}");
     }
     #[test]
     fn lo_que_no_se_ha_podido_leer_sigue_sin_leer() {
@@ -1563,39 +1434,11 @@ mod tests {
         };
         let raw = format!("Content-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Hola <img src=\"cid:logo%401\"></p>\r\n{}{}--x--\r\n", image("logo@1", "logo.png"), image("logo", "foto.png"));
         let (content, _) = buzon(raw.leak(), |s| read_in(s, "INBOX", 5, 7));
-        let content = content.map_err(|e| panic!("{e}")).unwrap();
+        let content = content.unwrap().1;
         assert_eq!(content.pictures.len(), 1);
         assert_eq!(content.pictures[0].id, "logo@1");
         assert_eq!(content.pictures[0].data, [1, 2, 3]);
         assert_eq!(content.attachments.len(), 1);
         assert_eq!(content.attachments[0].name, "foto.png");
-    }
-
-    // Desde aquí, contra el servidor falso completo: con cifrado, IMAP y SMTP.
-    #[test]
-    fn se_envia_y_se_guarda_la_copia_por_una_conexion_cifrada() {
-        let fake = Fake::start("127.0.0.1", 0, 0);
-        let sent = send(&fake.server(), "ficticio", "ficticia", borrador(""));
-        assert_eq!(sent, Ok(true));
-        let mut state = fake.state();
-        let (to, text) = state.delivered[0].clone();
-        assert_eq!(to, ["b@example.org"]);
-        assert!(text.contains("Subject: x"), "{text}");
-        let copy = state.mailbox("Enviados").mails[0].raw.clone();
-        assert!(String::from_utf8(copy).unwrap().contains("Subject: x"));
-    }
-    #[test]
-    fn no_se_habla_con_un_servidor_que_no_demuestra_quien_es() {
-        let fake = Fake::start("127.0.0.1", 0, 0);
-        let server = Server {
-            certificate: None,
-            ..fake.server()
-        };
-        assert!(list(&server, "ficticio", "ficticia", "INBOX", false).is_err());
-        let error = send(&server, "ficticio", "ficticia", borrador("")).unwrap_err();
-        assert!(error.starts_with("No se ha enviado"), "{error}");
-        // La contraseña no ha llegado a salir.
-        assert_eq!(fake.state().logins, 0);
-        assert!(fake.state().orders.is_empty());
     }
 }

@@ -99,7 +99,7 @@ impl SetReadTimeout for Line {
 pub struct Open {
     pub session: imap::Session<Line>,
     // Para cortar desde otro hilo.
-    pub socket: TcpStream,
+    pub socket: Arc<TcpStream>,
     broken: Arc<AtomicBool>,
     pub used: Instant,
 }
@@ -161,7 +161,7 @@ pub fn enter(
     let broken = line.broken.clone();
     Ok(Open {
         session: login(line, user, password)?,
-        socket,
+        socket: Arc::new(socket),
         broken,
         used: Instant::now(),
     })

@@ -157,6 +157,11 @@ impl Fake {
                             limit: None,
                         };
                         serve(&mut client);
+                        if client.limit.is_none() {
+                            // Un servidor de verdad se despide antes de cerrar.
+                            client.stream.conn.send_close_notify();
+                            let _ = client.stream.flush();
+                        }
                         let _ = client.stream.sock.shutdown(Shutdown::Both);
                     });
                 }

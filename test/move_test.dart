@@ -4,17 +4,20 @@ import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_account.dart';
+
 const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
 
 // Cuenta real sin red, que anota lo que se movería en el servidor.
-class _Fake extends Account {
+class _Fake extends FakeAccount {
   _Fake() : super('ficticio', '');
   final moved = <String>[];
   String? error;
   @override
-  Future<void> loadFolders() async => folders = const [inboxFolder, _trash];
+  Future<void> loadFolders({bool asked = false}) async =>
+      folders = const [inboxFolder, _trash];
   @override
-  Future<List<Note>> list(Folder f) async => [
+  Future<List<Note>> fetch(Folder f) async => [
     if (f == inboxFolder)
       Note(1, 1, f, true, 'Claustro', DateTime.now(), const [
         Person('Uno', 'uno@educa.madrid.org', 'Remitente'),

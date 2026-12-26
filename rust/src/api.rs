@@ -1,5 +1,7 @@
 // FRB executes these blocking calls on its worker pool. No credentials in errors.
-use crate::server::educamadrid;
+use crate::{frb_generated::StreamSink, server::educamadrid};
+use flutter_rust_bridge::frb;
+use std::{path::Path, sync::Arc};
 
 /// Servidor de correo. Con `certificate` (en PEM) solo se confía en ese: es para las
 /// pruebas con un servidor local.
@@ -30,17 +32,34 @@ pub struct Folder {
     pub kind: FolderKind,
 }
 
-pub fn folders(user: String, password: String) -> Result<Vec<Folder>, String> {
-    crate::mail::folders(&educamadrid(), &user, &password)
+/// Persona de una cabecera.
+pub struct Address {
+    pub name: String,
+    pub email: String,
 }
-pub fn mailbox(
-    user: String,
-    password: String,
-    folder: String,
-    outgoing: bool,
-) -> Result<String, String> {
-    crate::mail::list(&educamadrid(), &user, &password, &folder, outgoing)
+
+/// Mensaje de una lista. `people` es quien lo envía o, en los propios, quien lo recibe.
+/// `time` son los segundos desde 1970 y `thread`, los identificadores de la conversación.
+pub struct Summary {
+    pub uid: u32,
+    pub seen: bool,
+    pub people: Vec<Address>,
+    pub reply_to: Vec<Address>,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub bcc: Vec<Address>,
+    pub thread: String,
+    pub time: i64,
+    pub subject: String,
 }
+
+/// Mensajes de una carpeta, del más nuevo al más antiguo. `validity` cambia si el
+/// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno.
+pub struct Listing {
+    pub validity: u32,
+    pub items: Vec<Summary>,
+}
+
 /// `data` llega vacío si el adjunto está dañado.
 pub struct Attachment {
     pub name: String,
@@ -62,42 +81,6 @@ pub struct Content {
     pub attachments: Vec<Attachment>,
 }
 
-pub fn read_message(
-    user: String,
-    password: String,
-    folder: String,
-    uid: u32,
-    validity: u32,
-) -> Result<Content, String> {
-    crate::mail::read(&educamadrid(), &user, &password, &folder, uid, validity)
-}
-pub fn mark_unread(
-    user: String,
-    password: String,
-    folder: String,
-    uid: u32,
-    validity: u32,
-) -> Result<(), String> {
-    crate::mail::mark_unread(&educamadrid(), &user, &password, &folder, uid, validity)
-}
-pub fn move_message(
-    user: String,
-    password: String,
-    folder: String,
-    uid: u32,
-    validity: u32,
-    to: String,
-) -> Result<(), String> {
-    crate::mail::move_message(
-        &educamadrid(),
-        &user,
-        &password,
-        &folder,
-        uid,
-        validity,
-        &to,
-    )
-}
 /// Mensaje por enviar. `thread` son los identificadores de la conversación a la que se
 /// responde.
 pub struct Draft {
@@ -110,6 +93,106 @@ pub struct Draft {
     pub attachments: Vec<Attachment>,
 }
 
-pub fn send_message(user: String, password: String, draft: Draft) -> Result<bool, String> {
-    crate::mail::send(&educamadrid(), &user, &password, draft)
+/// Archivo de la copia cifrada y su clave: 32 bytes en hexadecimal.
+pub struct LocalCopy {
+    pub path: String,
+    pub key: String,
+}
+
+/// Lo que cuenta el motor sin que se le pregunte. `Mail`: ha cambiado la copia de
+/// `folder`. `Online` y `Offline`: se ha recuperado o perdido la conexión. `Denied`: el
+/// servidor rechaza la contraseña.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewsKind {
+    Mail,
+    Folders,
+    Online,
+    Offline,
+    Denied,
+}
+
+pub struct News {
+    pub kind: NewsKind,
+    pub folder: String,
+}
+
+/// Cuenta abierta. `folders` y `listing` leen la copia local, sin red; `sync` y
+/// `sync_folders` la ponen al día. `asked`: lo ha pedido quien usa la aplicación.
+#[frb(opaque)]
+pub struct Engine(Arc<crate::engine::Engine>);
+
+impl Engine {
+    /// Sin `server` se usa EducaMadrid. Sin `copy` no se guarda nada en disco.
+    pub fn open(
+        server: Option<Server>,
+        user: String,
+        password: String,
+        copy: Option<LocalCopy>,
+    ) -> Result<Engine, String> {
+        let server = server.unwrap_or_else(educamadrid);
+        let copy = copy.as_ref().map(|c| (Path::new(&c.path), c.key.as_str()));
+        crate::engine::Engine::open(server, user, password, copy).map(Engine)
+    }
+
+    /// Guarda desde ahora la copia en este equipo, cifrada.
+    pub fn keep(&self, copy: LocalCopy) -> Result<(), String> {
+        self.0.keep(Path::new(&copy.path), &copy.key)
+    }
+
+    /// Desde aquí se espera también el correo nuevo.
+    pub fn news(&self, sink: StreamSink<News>) {
+        self.0.listen(move |news| {
+            let _ = sink.add(news);
+        });
+    }
+
+    pub fn folders(&self) -> Result<Vec<Folder>, String> {
+        self.0.folders()
+    }
+
+    pub fn sync_folders(&self, asked: bool) -> Result<(), String> {
+        self.0.sync_folders(asked)
+    }
+
+    pub fn listing(&self, folder: String) -> Result<Listing, String> {
+        self.0.listing(&folder)
+    }
+
+    pub fn sync(&self, folder: String, asked: bool) -> Result<(), String> {
+        self.0.sync(&folder, asked)
+    }
+
+    pub fn read(&self, folder: String, uid: u32, validity: u32) -> Result<Content, String> {
+        self.0.read(&folder, uid, validity)
+    }
+
+    /// Marca como leído o no leído. Sin red, el servidor se entera más tarde.
+    pub fn mark(&self, folder: String, uid: u32, validity: u32, seen: bool) -> Result<(), String> {
+        self.0.mark(&folder, uid, validity, seen)
+    }
+
+    pub fn move_message(
+        &self,
+        folder: String,
+        uid: u32,
+        validity: u32,
+        to: String,
+    ) -> Result<(), String> {
+        self.0.move_message(&folder, uid, validity, &to)
+    }
+
+    /// Dice si la copia ha quedado en Enviados.
+    pub fn send(&self, draft: Draft) -> Result<bool, String> {
+        self.0.send(draft)
+    }
+
+    /// En segundo plano no se espera correo.
+    pub fn rest(&self, resting: bool) {
+        self.0.rest(resting);
+    }
+
+    /// Cierra las conexiones. Con `erase` borra también la copia local.
+    pub fn close(&self, erase: bool) {
+        self.0.close(erase);
+    }
 }

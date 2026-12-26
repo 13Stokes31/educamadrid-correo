@@ -6,11 +6,13 @@ import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_account.dart';
+
 const _sent = Folder(path: 'Sent', name: 'Sent', kind: FolderKind.sent);
 const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
 
 // Cuenta real sin red: responde lo que se le diga para cada carpeta.
-class _Fake extends Account {
+class _Fake extends FakeAccount {
   _Fake() : super('ficticio', '');
   final asked = <String>[];
   Folder inbox = inboxFolder;
@@ -23,18 +25,18 @@ class _Fake extends Account {
   }
 
   @override
-  Future<void> loadFolders() async {
+  Future<void> loadFolders({bool asked = false}) async {
     _login();
     folders = [inbox, _sent, _trash];
   }
 
   @override
-  Future<void> refresh(Folder f) async {
+  Future<List<Note>> fetch(Folder f) async {
     asked.add(f.path);
     _login();
     await wait?.future;
     if (f == _trash) throw 'Fallo de prueba';
-    mail[f.path] = [
+    return [
       Note(1, 1, f, true, 'En ${f.path}', DateTime.now(), const [
         Person('Uno', 'uno@educa.madrid.org', 'Remitente'),
       ]),

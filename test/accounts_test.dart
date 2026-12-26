@@ -7,11 +7,13 @@ import 'package:buzon/widgets.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_account.dart';
+
 const _sent = Folder(path: 'Sent', name: 'Sent', kind: FolderKind.sent);
 const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
 
 // Cuenta real sin red. Todas numeran igual sus mensajes, como puede pasar en el servidor.
-class _Fake extends Account {
+class _Fake extends FakeAccount {
   final int minutes;
   _Fake(String user, this.minutes) : super(user, '');
   final log = <String>[];
@@ -23,13 +25,13 @@ class _Fake extends Account {
   }
 
   @override
-  Future<void> loadFolders() async {
+  Future<void> loadFolders({bool asked = false}) async {
     _login();
     folders = const [inboxFolder, _sent, _trash];
   }
 
   @override
-  Future<List<Note>> list(Folder f) async {
+  Future<List<Note>> fetch(Folder f) async {
     _login();
     return [
       Note(

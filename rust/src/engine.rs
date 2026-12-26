@@ -1,0 +1,817 @@
+// Motor de una cuenta. Mantiene una sesión abierta para las órdenes y otra a la espera de
+// correo nuevo, y guarda lo descargado en la copia local, que es lo único que lee la
+// interfaz. Cuando la copia cambia, avisa.
+use std::{
+    collections::VecDeque,
+    net::{Shutdown, TcpStream},
+    path::Path,
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
+    thread,
+    time::{Duration, Instant},
+};
+
+use crate::{
+    api::{Content, Draft, Folder, Listing, News, NewsKind, Server},
+    mail::{self, CHANGED, HEADERS},
+    server::{enter, reach, validate, Line, Open, DENIED, NETWORK},
+    store::Store,
+};
+
+// Mensajes de cada carpeta que se tienen a mano.
+const WINDOW: u32 = 200;
+// Cabeceras que se piden de una vez. Cada tanda queda guardada aunque luego se corte.
+const BATCH: usize = 50;
+// Como mucho, estas entradas en este tiempo. Los servidores bloquean a quien abusa. La
+// aplicación sola se queda antes, para no gastar las de quien la usa.
+const LOGINS: usize = 12;
+const ALONE: usize = 8;
+const PERIOD: Duration = Duration::from_secs(600);
+// Con la contraseña rechazada solo se prueba si se pide, y no antes de este tiempo.
+const PENANCE: Duration = Duration::from_secs(30);
+// Sin usarla durante este tiempo, antes de una orden se comprueba que sigue viva.
+const STALE: Duration = Duration::from_secs(60);
+// Cada cuánto se renueva la espera de correo nuevo: así se descubre pronto un corte.
+const WATCH: Duration = Duration::from_secs(120);
+// Tras un corte, cuánto se espera para volver a escuchar. Después se va doblando.
+const RETRY: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 5_000 });
+// Sin aviso del servidor, cada cuánto se mira.
+const POLL: Duration = Duration::from_secs(180);
+const BUSY: &str = "Demasiadas conexiones seguidas. Espera unos minutos.";
+const CLOSED: &str = "Esta cuenta ya está cerrada.";
+const BROKEN: &str = "No se puede usar la copia de los correos en este equipo.";
+
+type Session = imap::Session<Line>;
+
+// Decide si se puede entrar en el servidor.
+#[derive(Default)]
+struct Gate {
+    logins: VecDeque<Instant>,
+    denied: Option<Instant>,
+}
+
+impl Gate {
+    // `asked`: lo ha pedido quien usa la aplicación, no la aplicación sola.
+    fn check(&mut self, now: Instant, asked: bool) -> Result<(), &'static str> {
+        if self
+            .denied
+            .is_some_and(|t| !asked || now.duration_since(t) < PENANCE)
+        {
+            return Err(DENIED);
+        }
+        while self
+            .logins
+            .front()
+            .is_some_and(|t| now.duration_since(*t) >= PERIOD)
+        {
+            self.logins.pop_front();
+        }
+        if self.logins.len() >= if asked { LOGINS } else { ALONE } {
+            return Err(BUSY);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Awake,
+    // En segundo plano: no hace falta esperar correo.
+    Resting,
+    Closed,
+}
+
+pub struct Engine {
+    server: Server,
+    user: String,
+    password: String,
+    // Vacía cuando la cuenta se ha cerrado.
+    store: Mutex<Option<Store>>,
+    // Sesión para las órdenes. Falta si todavía no se ha abierto o si se ha cortado.
+    session: Mutex<Option<Open>>,
+    gate: Mutex<Gate>,
+    // De una en una: si la contraseña es mala, la otra sesión ya no la prueba.
+    door: Mutex<()>,
+    mode: Mutex<Mode>,
+    awake: Condvar,
+    // Conexiones abiertas, para poder cortarlas al cerrar.
+    sockets: Mutex<Vec<Weak<TcpStream>>>,
+    news: Mutex<Option<Box<dyn Fn(News) + Send>>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Engine {
+    // `copy`: archivo y clave de la copia cifrada. Sin ella no se guarda nada en disco.
+    pub fn open(
+        server: Server,
+        user: String,
+        password: String,
+        copy: Option<(&Path, &str)>,
+    ) -> Result<Arc<Engine>, String> {
+        validate(&user, &password)?;
+        let store = match copy {
+            Some((place, key)) => Store::on_disk(place, key),
+            None => Store::in_memory(),
+        }
+        .map_err(|_| BROKEN)?;
+        Ok(Arc::new(Engine {
+            server,
+            user,
+            password,
+            store: Mutex::new(Some(store)),
+            session: Mutex::default(),
+            gate: Mutex::default(),
+            door: Mutex::default(),
+            mode: Mutex::new(Mode::Awake),
+            awake: Condvar::new(),
+            sockets: Mutex::default(),
+            news: Mutex::default(),
+        }))
+    }
+
+    // Empieza a avisar de los cambios y a esperar correo nuevo.
+    pub fn listen(self: &Arc<Self>, news: impl Fn(News) + Send + 'static) {
+        if lock(&self.news).replace(Box::new(news)).is_none() {
+            let me = self.clone();
+            thread::spawn(move || me.watch());
+        }
+    }
+
+    fn tell(&self, kind: NewsKind, folder: &str) {
+        if let Some(news) = &*lock(&self.news) {
+            news(News {
+                kind,
+                folder: folder.into(),
+            });
+        }
+    }
+
+    fn with_store<R>(
+        &self,
+        work: impl FnOnce(&mut Store) -> rusqlite::Result<R>,
+    ) -> Result<R, String> {
+        let mut store = lock(&self.store);
+        work(store.as_mut().ok_or(CLOSED)?).map_err(|_| BROKEN.into())
+    }
+
+    fn mode(&self) -> Mode {
+        *lock(&self.mode)
+    }
+
+    pub fn close(&self, erase: bool) {
+        *lock(&self.mode) = Mode::Closed;
+        self.awake.notify_all();
+        lock(&self.news).take();
+        for socket in lock(&self.sockets).drain(..).filter_map(|s| s.upgrade()) {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+        if let Some(store) = lock(&self.store).take().filter(|_| erase) {
+            store.erase();
+        }
+    }
+
+    // En el móvil, al dejar la aplicación en segundo plano y al volver.
+    pub fn rest(&self, resting: bool) {
+        let mut mode = lock(&self.mode);
+        if *mode != Mode::Closed {
+            *mode = if resting { Mode::Resting } else { Mode::Awake };
+        }
+        drop(mode);
+        self.awake.notify_all();
+    }
+
+    fn enter(&self, asked: bool) -> Result<Open, String> {
+        let _alone = lock(&self.door);
+        lock(&self.gate).check(Instant::now(), asked)?;
+        // Lo que falla antes de dar la contraseña no cuenta como una entrada.
+        let line = reach(&self.server)?;
+        lock(&self.gate).logins.push_back(Instant::now());
+        let open = match enter(line, &self.user, &self.password) {
+            Ok(open) => open,
+            Err(e) => {
+                if e == DENIED {
+                    lock(&self.gate).denied = Some(Instant::now());
+                    self.tell(NewsKind::Denied, "");
+                }
+                return Err(e);
+            }
+        };
+        lock(&self.gate).denied = None;
+        let mut sockets = lock(&self.sockets);
+        sockets.retain(|s| s.strong_count() > 0);
+        sockets.push(Arc::downgrade(&open.socket));
+        drop(sockets);
+        if self.mode() == Mode::Closed {
+            let _ = open.socket.shutdown(Shutdown::Both);
+            return Err(CLOSED.into());
+        }
+        Ok(open)
+    }
+
+    // Hace un trabajo en la sesión abierta y, si hace falta, la abre. `again`: se puede
+    // repetir sin peligro si la conexión se corta a la mitad.
+    fn with_session<R>(
+        &self,
+        asked: bool,
+        again: bool,
+        mut work: impl FnMut(&mut Session) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut place = lock(&self.session);
+        // Fuera de su sitio mientras se usa: si algo falla, no se reutiliza.
+        let mut old = place.take().filter(|o| !o.broken());
+        if let Some(open) = &mut old {
+            if (!again || open.used.elapsed() > STALE) && !open.alive() {
+                old = None;
+            }
+        }
+        let reused = old.is_some();
+        let mut open = match old {
+            Some(open) => open,
+            None => self.enter(asked)?,
+        };
+        let mut result = work(&mut open.session);
+        if result.is_err() && open.broken() && reused && again {
+            open = self.enter(asked)?;
+            result = work(&mut open.session);
+        }
+        while open.session.unsolicited_responses.try_recv().is_ok() {}
+        if !open.broken() {
+            open.used = Instant::now();
+            *place = Some(open);
+        }
+        result
+    }
+
+    // Guarda desde ahora la copia en este equipo, cifrada.
+    pub fn keep(&self, place: &Path, key: &str) -> Result<(), String> {
+        self.with_store(|s| s.settle(place, key))
+    }
+
+    pub fn folders(&self) -> Result<Vec<Folder>, String> {
+        self.with_store(|s| s.folders())
+    }
+
+    pub fn sync_folders(&self, asked: bool) -> Result<(), String> {
+        let all = self.with_session(asked, true, mail::folders_in)?;
+        if self.with_store(|s| s.set_folders(&all))? {
+            self.tell(NewsKind::Folders, "");
+        }
+        Ok(())
+    }
+
+    pub fn listing(&self, folder: &str) -> Result<Listing, String> {
+        self.with_store(|s| s.listing(folder))
+    }
+
+    // Deja la copia de una carpeta como está en el servidor: lo nuevo, lo que se ha ido
+    // y lo leído. Lo descargado queda guardado aunque la conexión se corte después.
+    pub fn sync(&self, folder: &str, asked: bool) -> Result<(), String> {
+        self.with_session(asked, true, |s| self.sync_in(s, folder))
+    }
+
+    fn sync_in(&self, s: &mut Session, folder: &str) -> Result<(), String> {
+        let waiting = !self.with_store(|c| c.pending(folder))?.is_empty();
+        let info = if waiting {
+            s.select(folder)
+        } else {
+            s.examine(folder)
+        }
+        .map_err(|_| NETWORK)?;
+        let validity = info.uid_validity.ok_or(CHANGED)?;
+        if waiting && self.with_store(|c| c.validity(folder))? == Some(validity) {
+            self.tell_server(s, folder)?;
+        }
+        let rows: Vec<(u32, bool)> = if info.exists == 0 {
+            vec![]
+        } else {
+            let first = info.exists.saturating_sub(WINDOW - 1).max(1);
+            let rows = s
+                .fetch(format!("{first}:{}", info.exists), "(UID FLAGS)")
+                .map_err(|_| NETWORK)?;
+            rows.iter()
+                .filter_map(|r| Some((r.uid?, r.flags().contains(&imap::types::Flag::Seen))))
+                .collect()
+        };
+        let update = self.with_store(|c| c.update(folder, validity, &rows))?;
+        if update.changed {
+            self.tell(NewsKind::Mail, folder);
+        }
+        let mut added = 0;
+        for part in update.missing.chunks(BATCH) {
+            let set: Vec<_> = part.iter().map(u32::to_string).collect();
+            let rows = s.uid_fetch(set.join(","), HEADERS).map_err(|_| NETWORK)?;
+            let rows: Vec<_> = rows
+                .iter()
+                .filter_map(|r| {
+                    let seen = r.flags().contains(&imap::types::Flag::Seen);
+                    Some((r.uid?, seen, r.header()?))
+                })
+                .collect();
+            added += rows.len();
+            self.with_store(|c| c.add(folder, &rows))?;
+            self.tell(NewsKind::Mail, folder);
+        }
+        if added == 0 && !update.missing.is_empty() {
+            return Err("No se pudieron leer las cabeceras.".into());
+        }
+        Ok(())
+    }
+
+    // Cuenta al servidor lo que se ha marcado aquí. La carpeta ya está abierta.
+    fn tell_server(&self, s: &mut Session, folder: &str) -> Result<(), String> {
+        for (uid, seen) in self.with_store(|c| c.pending(folder))? {
+            let sign = if seen { '+' } else { '-' };
+            s.uid_store(uid.to_string(), format!("{sign}FLAGS.SILENT (\\Seen)"))
+                .map_err(|_| NETWORK)?;
+            self.with_store(|c| c.told(folder, uid, seen))?;
+        }
+        Ok(())
+    }
+
+    fn check(&self, folder: &str, validity: u32) -> Result<(), String> {
+        match self.with_store(|c| c.validity(folder))? {
+            Some(v) if v == validity => Ok(()),
+            _ => Err(CHANGED.into()),
+        }
+    }
+
+    // Marca aquí y, en cuanto se pueda, en el servidor. Sin red queda pendiente.
+    pub fn mark(&self, folder: &str, uid: u32, validity: u32, seen: bool) -> Result<(), String> {
+        self.check(folder, validity)?;
+        self.with_store(|c| c.mark(folder, uid, seen, false))?;
+        self.tell(NewsKind::Mail, folder);
+        let _ = self.with_session(false, true, |s| {
+            if s.select(folder).map_err(|_| NETWORK)?.uid_validity == Some(validity) {
+                self.tell_server(s, folder)?;
+            }
+            Ok(())
+        });
+        Ok(())
+    }
+
+    // Un mensaje ya abierto se lee de la copia, sin esperar al servidor.
+    pub fn read(
+        self: &Arc<Self>,
+        folder: &str,
+        uid: u32,
+        validity: u32,
+    ) -> Result<Content, String> {
+        self.check(folder, validity)?;
+        if let Some(raw) = self.with_store(|c| c.body(folder, uid))? {
+            let content = mail::content(&raw)?;
+            if self.with_store(|c| c.seen(folder, uid))? == Some(false) {
+                let (me, folder) = (self.clone(), folder.to_owned());
+                thread::spawn(move || me.mark(&folder, uid, validity, true));
+            }
+            return Ok(content);
+        }
+        let (raw, content) =
+            self.with_session(false, true, |s| mail::read_in(s, folder, uid, validity))?;
+        self.with_store(|c| {
+            c.mark(folder, uid, true, true)?;
+            c.keep(folder, uid, &raw)
+        })?;
+        self.tell(NewsKind::Mail, folder);
+        Ok(content)
+    }
+
+    pub fn move_message(
+        &self,
+        folder: &str,
+        uid: u32,
+        validity: u32,
+        to: &str,
+    ) -> Result<(), String> {
+        self.check(folder, validity)?;
+        // Sin repetir: no se sabría si el primer intento llegó a mover o a copiar.
+        self.with_session(false, false, |s| {
+            if !self.with_store(|c| c.pending(folder))?.is_empty() {
+                s.select(folder).map_err(|_| NETWORK)?;
+                self.tell_server(s, folder)?;
+            }
+            mail::move_in(s, folder, uid, validity, to)
+        })?;
+        self.with_store(|c| c.remove(folder, uid))?;
+        self.tell(NewsKind::Mail, folder);
+        Ok(())
+    }
+
+    // Dice si la copia ha quedado en Enviados.
+    pub fn send(&self, draft: Draft) -> Result<bool, String> {
+        let copy = mail::send(&self.server, &self.user, &self.password, draft)?;
+        // El mensaje ya ha salido: un fallo desde aquí no debe invitar a repetirlo.
+        let saved = self.with_session(false, false, |s| mail::save_sent(s, &copy));
+        Ok(saved.unwrap_or(false))
+    }
+
+    // Hilo que espera correo nuevo mientras la cuenta está abierta.
+    fn watch(&self) {
+        let mut pause = RETRY;
+        let mut online = true;
+        loop {
+            match self.mode() {
+                Mode::Closed => return,
+                Mode::Resting => {
+                    self.sleep(PERIOD, true);
+                    continue;
+                }
+                Mode::Awake => {}
+            }
+            let started = Instant::now();
+            let result = self.watch_inbox(&mut online);
+            if self.mode() == Mode::Closed {
+                return;
+            }
+            if started.elapsed() > WATCH {
+                pause = RETRY;
+            }
+            if let Err(e) = result {
+                if online && e != DENIED && e != BUSY {
+                    online = false;
+                    self.tell(NewsKind::Offline, "");
+                }
+                self.sleep(pause, false);
+                pause = (pause * 2).min(Duration::from_secs(60));
+            }
+        }
+    }
+
+    // Se despierta antes si cambia el modo. `resting`: solo mientras siga en reposo.
+    fn sleep(&self, time: Duration, resting: bool) {
+        let mode = lock(&self.mode);
+        let before = *mode;
+        if resting && before != Mode::Resting {
+            return;
+        }
+        let _ = self
+            .awake
+            .wait_timeout_while(mode, time, |now| *now == before);
+    }
+
+    fn watch_inbox(&self, online: &mut bool) -> Result<(), String> {
+        let mut open = self.enter(false)?;
+        if !*online {
+            *online = true;
+            self.tell(NewsKind::Online, "");
+        }
+        let s = &mut open.session;
+        let known = s.capabilities().map_err(|_| NETWORK)?;
+        if !known.has_str("IDLE") {
+            drop(known);
+            let _ = s.logout();
+            while self.mode() == Mode::Awake {
+                self.sleep(POLL, false);
+                if self.mode() == Mode::Awake {
+                    self.sync("INBOX", false)?;
+                }
+            }
+            return Ok(());
+        }
+        s.examine("INBOX").map_err(|_| NETWORK)?;
+        // Lo que haya llegado mientras no se escuchaba.
+        self.sync("INBOX", false)?;
+        while self.mode() == Mode::Awake {
+            let wait = s.idle().map_err(|_| NETWORK)?;
+            let news = wait.wait_with_timeout(WATCH).map_err(|_| NETWORK)?;
+            // Si se ha cortado durante la espera, se descubre aquí.
+            s.noop().map_err(|_| NETWORK)?;
+            while s.unsolicited_responses.try_recv().is_ok() {}
+            if news == imap::extensions::idle::WaitOutcome::MailboxChanged {
+                self.sync("INBOX", false)?;
+            }
+        }
+        let _ = s.logout();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::{letter, Fake};
+    use std::{path::PathBuf, sync::mpsc};
+
+    const KEY: &str = "2dd29ca851e7b56e4697b0e1f08507293d761a05ce4d1b628663f411a8086d99";
+
+    // Servidor falso con tantos mensajes en Entrada: «m1», «m2»…
+    fn server(mails: usize) -> Fake {
+        let fake = Fake::start("127.0.0.1", 0, 0);
+        fake.change(|s| {
+            for i in 1..=mails {
+                s.mailbox("INBOX").add(letter(&format!("m{i}")), false);
+            }
+        });
+        fake
+    }
+    fn open(fake: &Fake, copy: Option<(&Path, &str)>) -> Arc<Engine> {
+        Engine::open(fake.server(), "ficticio".into(), "ficticia".into(), copy).unwrap()
+    }
+    fn subjects(e: &Engine) -> Vec<String> {
+        let list = e.listing("INBOX").unwrap();
+        list.items.into_iter().map(|m| m.subject).collect()
+    }
+    fn place(name: &str) -> PathBuf {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        dir.join("target/pruebas").join(name).join("copia.db")
+    }
+    fn until(what: &str, mut done: impl FnMut() -> bool) {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed() < Duration::from_secs(5), "no llega: {what}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn se_ponen_al_dia_altas_bajas_y_leidos_sin_repetir_descargas() {
+        let fake = server(3);
+        let e = open(&fake, None);
+        e.sync("INBOX", true).unwrap();
+        assert_eq!(subjects(&e), ["m3", "m2", "m1"]);
+        fake.change(|s| {
+            let inbox = s.mailbox("INBOX");
+            inbox.mails.retain(|m| m.uid != 2);
+            inbox.mails[0].seen = true;
+            inbox.add(letter("m4"), false);
+            s.orders.clear();
+        });
+        e.sync("INBOX", true).unwrap();
+        assert_eq!(subjects(&e), ["m4", "m3", "m1"]);
+        let seen: Vec<_> = e.listing("INBOX").unwrap().items;
+        assert_eq!(
+            seen.iter().map(|m| m.seen).collect::<Vec<_>>(),
+            [false, false, true]
+        );
+        // Solo se ha pedido la cabecera nueva.
+        assert_eq!(fake.state().count("HEADER.FIELDS"), 1);
+        assert_eq!(fake.state().count("UID FETCH 4 "), 1);
+        fake.change(|s| s.mailbox("INBOX").mails.clear());
+        e.sync("INBOX", true).unwrap();
+        assert!(subjects(&e).is_empty());
+    }
+    #[test]
+    fn un_corte_a_mitad_de_la_descarga_conserva_lo_descargado() {
+        let fake = server(120);
+        let e = open(&fake, None);
+        // La segunda tanda llega a medias.
+        fake.state().cut = Some(("UID FETCH 70,", 900));
+        assert!(e.sync("INBOX", true).is_err());
+        assert_eq!(subjects(&e).len(), 50);
+        assert_eq!(subjects(&e)[0], "m120");
+        fake.state().orders.clear();
+        e.sync("INBOX", true).unwrap();
+        assert_eq!(subjects(&e).len(), 120);
+        assert_eq!(subjects(&e)[119], "m1");
+        // Sigue por donde iba: lo que ya estaba no se vuelve a pedir.
+        assert_eq!(fake.state().count("UID FETCH 120,"), 0);
+        assert_eq!(fake.state().count("HEADER.FIELDS"), 2);
+    }
+    #[test]
+    fn solo_se_tienen_a_mano_los_ultimos() {
+        let fake = server(WINDOW as usize + 5);
+        let e = open(&fake, None);
+        e.sync("INBOX", true).unwrap();
+        let all = subjects(&e);
+        assert_eq!(all.len(), WINDOW as usize);
+        assert_eq!((all[0].as_str(), all[199].as_str()), ("m205", "m6"));
+    }
+    #[test]
+    fn todo_va_por_la_misma_sesion() {
+        let fake = server(2);
+        let e = open(&fake, None);
+        e.sync("INBOX", true).unwrap();
+        e.sync_folders(true).unwrap();
+        assert_eq!(e.folders().unwrap().len(), 4);
+        assert_eq!(e.read("INBOX", 1, 7).unwrap().text.trim(), "Texto de m1");
+        e.mark("INBOX", 1, 7, false).unwrap();
+        e.move_message("INBOX", 2, 7, "Archivo").unwrap();
+        assert_eq!(subjects(&e), ["m1"]);
+        let mut state = fake.state();
+        assert_eq!(state.logins, 1);
+        assert!(!state.mailbox("INBOX").mails[0].seen);
+        assert_eq!(state.mailbox("Archivo").mails.len(), 1);
+    }
+    #[test]
+    fn si_se_corta_la_sesion_se_abre_otra_y_se_repite() {
+        let fake = server(1);
+        let e = open(&fake, None);
+        e.sync("INBOX", true).unwrap();
+        fake.state().cut = Some(("EXAMINE", 0));
+        fake.change(|s| s.mailbox("INBOX").add(letter("m2"), false));
+        e.sync("INBOX", false).unwrap();
+        assert_eq!(subjects(&e), ["m2", "m1"]);
+        assert_eq!(fake.state().logins, 2);
+    }
+    #[test]
+    fn mover_no_se_repite_si_no_se_sabe_que_ha_pasado() {
+        let fake = server(1);
+        let e = open(&fake, None);
+        e.sync("INBOX", true).unwrap();
+        // El servidor lo mueve, pero la respuesta no llega.
+        fake.state().cut = Some(("UID MOVE", 0));
+        assert!(e.move_message("INBOX", 1, 7, "Papelera").is_err());
+        assert_eq!(fake.state().count("UID MOVE"), 1);
+        assert_eq!(subjects(&e), ["m1"]);
+        // Al actualizar se ve lo que ha pasado de verdad.
+        e.sync("INBOX", true).unwrap();
+        assert!(subjects(&e).is_empty());
+        assert_eq!(fake.state().mailbox("Papelera").mails.len(), 1);
+    }
+    #[test]
+    fn sin_red_se_abre_lo_ultimo_descargado_y_se_releen_los_mensajes() {
+        let fake = server(2);
+        let place = place("sin-red");
+        let e = open(&fake, Some((&place, KEY)));
+        e.sync("INBOX", true).unwrap();
+        e.sync_folders(true).unwrap();
+        e.read("INBOX", 1, 7).unwrap();
+        e.close(false);
+        assert!(e.listing("INBOX").is_err());
+
+        fake.state().down = true;
+        let e = open(&fake, Some((&place, KEY)));
+        assert_eq!(e.folders().unwrap().len(), 4);
+        assert_eq!(subjects(&e), ["m2", "m1"]);
+        assert_eq!(e.read("INBOX", 1, 7).unwrap().text.trim(), "Texto de m1");
+        // El que nunca se abrió no está, y se dice por qué.
+        assert!(e.read("INBOX", 2, 7).is_err());
+        assert!(e.sync("INBOX", true).is_err());
+        assert_eq!(subjects(&e), ["m2", "m1"]);
+        // Al quitar la cuenta se borra entera.
+        e.close(true);
+        assert!(!place.exists());
+    }
+    #[test]
+    fn lo_marcado_sin_red_llega_despues_al_servidor() {
+        let fake = server(2);
+        let e = open(&fake, None);
+        e.sync("INBOX", true).unwrap();
+        e.read("INBOX", 1, 7).unwrap();
+        assert!(fake.state().mailbox("INBOX").mails[0].seen);
+        fake.state().down = true;
+        e.mark("INBOX", 1, 7, false).unwrap();
+        assert!(!e.listing("INBOX").unwrap().items[1].seen);
+        fake.state().down = false;
+        e.sync("INBOX", true).unwrap();
+        assert!(!e.listing("INBOX").unwrap().items[1].seen);
+        assert!(!fake.state().mailbox("INBOX").mails[0].seen);
+        // Ya no está pendiente: lo que se marque después en otro sitio manda.
+        fake.change(|s| s.mailbox("INBOX").mails[0].seen = true);
+        e.sync("INBOX", true).unwrap();
+        assert!(e.listing("INBOX").unwrap().items[1].seen);
+        assert!(fake.state().mailbox("INBOX").mails[0].seen);
+    }
+    #[test]
+    fn si_el_servidor_cierra_la_sesion_la_orden_siguiente_funciona() {
+        let fake = server(2);
+        let e = open(&fake, None);
+        e.sync("INBOX", true).unwrap();
+        let close = || {
+            fake.state().down = true;
+            thread::sleep(Duration::from_millis(60));
+            fake.state().down = false;
+        };
+        close();
+        e.sync("INBOX", false).unwrap();
+        assert_eq!(fake.state().logins, 2);
+        // Mover no se repite, así que antes se comprueba que la sesión sigue viva.
+        close();
+        e.move_message("INBOX", 1, 7, "Archivo").unwrap();
+        assert_eq!(fake.state().logins, 3);
+        assert_eq!(fake.state().mailbox("Archivo").mails.len(), 1);
+    }
+    #[test]
+    fn si_el_servidor_vuelve_a_numerar_se_empieza_de_nuevo() {
+        let fake = server(2);
+        let e = open(&fake, None);
+        e.sync("INBOX", true).unwrap();
+        e.read("INBOX", 1, 7).unwrap();
+        fake.change(|s| {
+            let inbox = s.mailbox("INBOX");
+            inbox.validity = 8;
+            inbox.mails.remove(0);
+            inbox.mails[0].uid = 1;
+        });
+        e.sync("INBOX", true).unwrap();
+        assert_eq!(subjects(&e), ["m2"]);
+        // El 1 de antes era otro mensaje.
+        assert_eq!(e.read("INBOX", 1, 7).err().as_deref(), Some(CHANGED));
+        assert_eq!(e.read("INBOX", 1, 8).unwrap().text.trim(), "Texto de m2");
+    }
+    #[test]
+    fn el_correo_nuevo_aparece_sin_pedirlo() {
+        let fake = server(1);
+        let e = open(&fake, None);
+        let (tx, rx) = mpsc::channel();
+        e.listen(move |n| drop(tx.send((n.kind, n.folder))));
+        until("espera", || fake.state().count("IDLE") > 0);
+        assert_eq!(subjects(&e), ["m1"]);
+        while rx.try_recv().is_ok() {}
+        fake.change(|s| s.mailbox("INBOX").add(letter("m2"), false));
+        until("correo nuevo", || subjects(&e).len() == 2);
+        assert!(rx.iter().any(|n| n == (NewsKind::Mail, "INBOX".into())));
+        // Una sesión para las órdenes y otra a la espera.
+        assert_eq!(fake.state().logins, 2);
+
+        fake.state().down = true;
+        assert!(rx.iter().any(|n| n.0 == NewsKind::Offline));
+        fake.change(|s| s.mailbox("INBOX").add(letter("m3"), false));
+        fake.state().down = false;
+        assert!(rx.iter().any(|n| n.0 == NewsKind::Online));
+        until("lo que llegó sin red", || subjects(&e).len() == 3);
+        e.close(false);
+    }
+    #[test]
+    fn al_cerrar_se_cortan_las_conexiones() {
+        let fake = server(1);
+        let e = open(&fake, None);
+        e.listen(|_| {});
+        until("espera", || fake.state().count("IDLE") > 0);
+        let weak = Arc::downgrade(&e);
+        e.close(false);
+        drop(e);
+        until("el hilo termina", || weak.strong_count() == 0);
+    }
+    #[test]
+    fn con_la_contrasena_rechazada_no_se_insiste() {
+        let fake = server(1);
+        fake.state().password = "otra".into();
+        let e = open(&fake, None);
+        assert_eq!(e.sync("INBOX", true), Err(DENIED.into()));
+        e.listen(|_| {});
+        for _ in 0..5 {
+            assert_eq!(e.sync("INBOX", false), Err(DENIED.into()));
+            assert_eq!(e.sync("INBOX", true), Err(DENIED.into()));
+        }
+        thread::sleep(RETRY * 5);
+        assert_eq!(fake.state().logins, 1);
+        e.close(false);
+    }
+    #[test]
+    fn dos_sesiones_no_prueban_a_la_vez_una_contrasena_mala() {
+        let fake = server(1);
+        fake.state().password = "otra".into();
+        let e = open(&fake, None);
+        e.listen(|_| {});
+        let _ = e.sync("INBOX", true);
+        thread::sleep(RETRY * 5);
+        assert_eq!(fake.state().logins, 1);
+        e.close(false);
+    }
+    #[test]
+    fn hay_un_tope_de_entradas_y_un_castigo_por_contrasena() {
+        let start = Instant::now();
+        let after = |s| start + Duration::from_secs(s);
+        let mut gate = Gate::default();
+        for i in 0..LOGINS as u64 {
+            let alone = gate.check(after(i), false);
+            assert_eq!(alone.is_ok(), i < ALONE as u64);
+            assert_eq!(gate.check(after(i), true), Ok(()));
+            gate.logins.push_back(after(i));
+        }
+        assert_eq!(gate.check(after(20), true), Err(BUSY));
+        assert_eq!(gate.check(after(620), true), Ok(()));
+        gate.denied = Some(after(700));
+        assert_eq!(gate.check(after(710), true), Err(DENIED));
+        assert_eq!(gate.check(after(740), true), Ok(()));
+        assert_eq!(gate.check(after(99_999), false), Err(DENIED));
+    }
+    #[test]
+    fn un_mensaje_enviado_queda_en_enviados() {
+        let fake = server(0);
+        let e = open(&fake, None);
+        let draft = Draft {
+            to: vec!["b@example.org".into()],
+            cc: vec![],
+            bcc: vec!["oculta@example.org".into()],
+            subject: "Prueba".into(),
+            body: "hola".into(),
+            thread: String::new(),
+            attachments: vec![],
+        };
+        assert_eq!(e.send(draft), Ok(true));
+        let mut state = fake.state();
+        let (to, text) = state.delivered[0].clone();
+        assert_eq!(to, ["b@example.org", "oculta@example.org"]);
+        assert!(!text.contains("oculta"), "{text}");
+        let copy = state.mailbox("Enviados").mails[0].raw.clone();
+        assert!(String::from_utf8(copy)
+            .unwrap()
+            .contains("Bcc: oculta@example.org"));
+    }
+    #[test]
+    fn no_se_habla_con_un_servidor_que_no_demuestra_quien_es() {
+        let fake = server(1);
+        let server = Server {
+            certificate: None,
+            ..fake.server()
+        };
+        let e = Engine::open(server, "ficticio".into(), "ficticia".into(), None).unwrap();
+        assert!(e.sync("INBOX", true).is_err());
+        // La contraseña no ha llegado a salir.
+        assert_eq!(fake.state().logins, 0);
+        assert!(fake.state().orders.is_empty());
+    }
+}

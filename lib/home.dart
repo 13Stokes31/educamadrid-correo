@@ -87,11 +87,19 @@ class _Home extends State<Home> {
     every = Timer.periodic(const Duration(minutes: 3), (_) => autoRefresh());
     lifecycle = AppLifecycleListener(
       onResume: () {
+        for (final a in accounts) {
+          a.rest(false);
+        }
         if (!(recent?.isActive ?? false)) autoRefresh();
       },
       // Android puede cerrar después la aplicación sin avisar. En el ordenador esto no
       // ocurre al minimizar, solo se usa lo de abajo.
-      onPause: commitMove,
+      onPause: () {
+        commitMove();
+        for (final a in accounts) {
+          a.rest(true);
+        }
+      },
       onExitRequested: () async {
         attachmentFiles.clear();
         commitMove();
@@ -116,8 +124,43 @@ class _Home extends State<Home> {
     } else {
       a.loaded = loadBook(a);
       // Las cuentas guardadas llegan sin haberse conectado todavía.
-      a.mail.isEmpty ? update(a, inboxFolder) : loadRest(a);
+      a.mail.isEmpty ? reopen(a) : loadRest(a, asked: true);
+      // Si el motor no se abre, ya lo dice la lista.
+      a.listen((news) => hear(a, news)).ignore();
     }
+  }
+
+  // Primero lo último descargado, que está aquí aunque no haya red, y luego lo nuevo.
+  Future<void> reopen(Account a) async {
+    setState(() => loading[(a, inboxFolder.path)] = true);
+    try {
+      await a.openCopy();
+    } catch (_) {
+      // Sin copia se empieza de cero.
+    }
+    loading.remove((a, inboxFolder.path));
+    if (mounted) await update(a, inboxFolder);
+  }
+
+  // El motor avisa de que ha cambiado la copia, la conexión o la contraseña.
+  Future<void> hear(Account a, News news) async {
+    if (!mounted || !accounts.contains(a)) return;
+    switch (news.kind) {
+      case NewsKind.mail:
+        final f = a.folders.where((f) => f.path == news.folder).firstOrNull;
+        // Las que no se han abierto se leerán al abrirlas.
+        if (f != null && a.mail.containsKey(f.path)) await a.reload(f);
+      case NewsKind.folders:
+        await a.readFolders();
+      case NewsKind.denied:
+        a.denied = true;
+      case NewsKind.online || NewsKind.offline:
+        // Al volver la red se pone al día. Al perderla, la lista pasa a decirlo.
+        for (final (b, f) in boxes) {
+          if (b == a) load(a, f, quiet: true);
+        }
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -263,7 +306,12 @@ class _Home extends State<Home> {
     if (!running || !quiet) setState(() => loading[box] = !quiet);
     if (running) return;
     try {
-      await a.refresh(f);
+      if (!a.mail.containsKey(f.path)) {
+        // Lo que ya estaba descargado se ve sin esperar.
+        await a.reload(f);
+        if (mounted) setState(() {});
+      }
+      await a.refresh(f, asked: !quiet);
       errors.remove(box);
       a.denied = false;
     } catch (e) {
@@ -296,9 +344,9 @@ class _Home extends State<Home> {
   }
 
   // Las carpetas y Enviados, que hace falta para las sugerencias al redactar.
-  Future<void> loadRest(Account a) async {
+  Future<void> loadRest(Account a, {bool asked = false}) async {
     try {
-      await a.loadFolders();
+      await a.loadFolders(asked: asked);
     } catch (e) {
       final error = failure(e);
       a.denied = error.contains(deniedText);
@@ -317,7 +365,7 @@ class _Home extends State<Home> {
   Future<void> update(Account a, Folder f) async {
     await load(a, f);
     // Con la contraseña rechazada, seguir probando podría bloquear la cuenta.
-    if (mounted && !a.denied) await loadRest(a);
+    if (mounted && !a.denied) await loadRest(a, asked: true);
   }
 
   Future<void> readExport(Account a) async {
@@ -751,6 +799,8 @@ class _Home extends State<Home> {
     final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (!a.demo) {
       Future.wait([
+        // Sus correos se van de este equipo aunque falle el almacén.
+        a.close(),
         a.forget(),
         // La agenda traída de la web se va con la cuenta.
         if (a.synced != null) ...[

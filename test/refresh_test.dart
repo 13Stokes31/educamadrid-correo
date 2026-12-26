@@ -6,6 +6,8 @@ import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_account.dart';
+
 Note _note(int uid, String subject, {bool seen = true}) => Note(
   uid,
   1,
@@ -17,20 +19,33 @@ Note _note(int uid, String subject, {bool seen = true}) => Note(
 );
 
 // Cuenta real sin red: cada petición devuelve la lista del momento o un error.
-class _Fake extends Account {
+class _Fake extends FakeAccount {
   _Fake() : super('ficticio', '');
   int asked = 0;
   List<Note> server = [];
   String? error;
   Completer<void>? wait;
   @override
-  Future<void> loadFolders() async {}
+  Future<void> loadFolders({bool asked = false}) async {}
   @override
-  Future<List<Note>> list(Folder f) async {
+  Future<List<Note>> fetch(Folder f) async {
     asked++;
     final rows = [...server];
     await wait?.future;
     if (error != null) throw error!;
+    return rows;
+  }
+}
+
+// Tarda en leer la copia.
+class _Slow extends FakeAccount {
+  int asked = 0;
+  Completer<void>? wait;
+  @override
+  Future<List<Note>> list(Folder f) async {
+    asked++;
+    final rows = await super.list(f);
+    await wait?.future;
     return rows;
   }
 }
@@ -91,17 +106,75 @@ void main() {
     expect(a.asked, 1);
   });
   test('Una lista antigua no pisa lo que se acaba de marcar', () async {
-    final a = _Fake()..server = [_note(1, 'Primero', seen: false)];
-    await a.refresh(inboxFolder);
+    final a = _Slow()..copy['INBOX'] = [_note(1, 'Primero', seen: false)];
+    await a.reload(inboxFolder);
     final n = a.notes(inboxFolder).single;
     a.asked = 0;
     a.wait = Completer();
-    final refreshing = a.refresh(inboxFolder);
+    final refreshing = a.reload(inboxFolder);
     a.setSeen(n, true);
-    a.server = [_note(1, 'Primero')];
+    a.copy['INBOX'] = [_note(1, 'Primero')];
     a.wait!.complete();
     await refreshing;
     expect(a.asked, 2);
     expect(a.notes(inboxFolder).single.seen, isTrue);
+  });
+  testWidgets('Al abrir se ve lo descargado sin esperar a la red', (t) async {
+    final a = _Fake()
+      ..copy['INBOX'] = [_note(1, 'De ayer')]
+      ..wait = Completer();
+    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pump();
+    await t.pump();
+    expect(find.text('De ayer'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    // Sin red se queda lo que había, y se dice.
+    a.error = 'Sin red';
+    a.wait!.complete();
+    await t.pumpAndSettle();
+    expect(find.text('De ayer'), findsOneWidget);
+    expect(find.textContaining('Sin actualizar · Sin red'), findsOneWidget);
+  });
+  testWidgets('El motor avisa y la lista cambia sin pedir nada', (t) async {
+    final a = await open(t);
+    a.copy['INBOX'] = [_note(2, 'Recién llegado'), _note(1, 'Primero')];
+    a.tell!(const News(kind: NewsKind.mail, folder: 'INBOX'));
+    await t.pumpAndSettle();
+    expect(find.text('Recién llegado'), findsOneWidget);
+    expect(a.asked, 0);
+  });
+  testWidgets('Se dice que no hay red, y al volver se pone al día', (t) async {
+    final a = await open(t);
+    a.error = 'Sin red';
+    a.tell!(const News(kind: NewsKind.offline, folder: ''));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Sin red'), findsOneWidget);
+    expect(find.text('Primero'), findsOneWidget);
+    a.error = null;
+    a.server = [_note(2, 'De mientras'), ...a.server];
+    a.tell!(const News(kind: NewsKind.online, folder: ''));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Sin red'), findsNothing);
+    expect(find.text('De mientras'), findsOneWidget);
+  });
+  testWidgets('En segundo plano no se espera correo', (t) async {
+    final a = await open(t);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(state);
+    }
+    expect(a.resting, isTrue);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(state);
+    }
+    expect(a.resting, isFalse);
+    await t.pumpAndSettle();
   });
 }

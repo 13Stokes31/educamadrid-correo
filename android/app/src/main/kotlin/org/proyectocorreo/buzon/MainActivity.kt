@@ -39,6 +39,9 @@ class MainActivity : FlutterActivity() {
                             browse(Uri.parse(call.argument("url")!!))
                             result.success(null)
                         }
+                        // Para la copia cifrada de los correos. Android no la incluye en
+                        // sus copias de seguridad.
+                        "carpeta" -> result.success(noBackupFilesDir.path)
                         "limpiar" -> result.success(copies.deleteRecursively())
                         else -> result.notImplemented()
                     }

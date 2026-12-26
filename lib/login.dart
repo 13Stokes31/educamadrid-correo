@@ -84,6 +84,7 @@ class _Login extends State<Login> {
         nav.pushReplacement(MaterialPageRoute(builder: (_) => Home([a])));
       }
     } catch (e) {
+      a.close().ignore();
       if (mounted) {
         setState(() {
           error = failure(e);
@@ -205,7 +206,7 @@ class _Login extends State<Login> {
                         ),
                       Text(
                         // Siempre el mismo texto: si cambiara de largo, la ficha se movería.
-                        'Si recuerdas la contraseña, se guarda en el almacén seguro del sistema hasta que uses «Cerrar sesión». Si no, solo hasta que cierres Buzón. No la recuerdes en un equipo compartido.',
+                        'Si lo marcas, la contraseña se guarda en el almacén seguro del sistema, y tus correos, cifrados en este equipo, hasta que uses «Cerrar sesión». Si no, al cerrar Buzón no queda nada. No lo marques en un equipo compartido.',
                         style: TextStyle(
                           fontSize: 13,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
