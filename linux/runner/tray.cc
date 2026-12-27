@@ -226,7 +226,7 @@ const GDBusInterfaceVTable kMenu = {menu_call, menu_get, nullptr, {nullptr}};
 
 void registered(GObject* bus, GAsyncResult* result, gpointer) {
   g_autoptr(GError) error = nullptr;
-  g_autoptr(GVariant) reply =
+  [[maybe_unused]] g_autoptr(GVariant) reply =
       g_dbus_connection_call_finish(G_DBUS_CONNECTION(bus), result, &error);
   // Sin icono no habría forma de volver a la ventana.
   if (error != nullptr && tray.item != 0) open_window();

@@ -287,8 +287,9 @@ MyApplication* my_application_new() {
   // El nombre que llevan los avisos.
   g_set_application_name("Buzón");
 
-  // Una sola a la vez: abrirla de nuevo enseña la que estaba en segundo plano.
+  // Una sola a la vez: abrirla de nuevo enseña la que estaba en segundo plano. Sin opciones: su
+  // nombre, G_APPLICATION_DEFAULT_FLAGS, no existe en GLib anterior a la 2.74.
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_DEFAULT_FLAGS, nullptr));
+                                     static_cast<GApplicationFlags>(0), nullptr));
 }
