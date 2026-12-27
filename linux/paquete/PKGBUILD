@@ -1,0 +1,30 @@
+# Paquete de Arch con lo que deja ./compilar.sh linux. Se crea así, desde esta carpeta:
+#   makepkg -f
+# Cuando el repositorio sea público, `source` apuntará a la versión de GitHub, para AUR.
+pkgname=educamadrid-correo
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Buzón: cliente de correo para EducaMadrid, no oficial"
+arch=('x86_64')
+url="https://github.com/13Stokes31/educamadrid-correo"
+license=('custom')
+depends=('gtk3' 'libsecret' 'glibc' 'libgcc' 'libstdc++' 'zlib')
+optdepends=('org.freedesktop.secrets: recordar la sesión (KWallet o GNOME Keyring)'
+            'xdg-desktop-portal: ventanas de archivos del escritorio')
+options=('!strip' '!debug')
+_bundle="$startdir/../../build/linux/x64/release/bundle"
+
+pkgver() {
+    sed -n 's/^version: \([0-9.]*\).*/\1/p' "$startdir/../../pubspec.yaml"
+}
+
+package() {
+    # El programa busca sus carpetas al lado, también si se abre por el enlace de /usr/bin.
+    install -d "$pkgdir/usr/lib/$pkgname" "$pkgdir/usr/bin"
+    cp -r "$_bundle"/{buzon,data,lib} "$pkgdir/usr/lib/$pkgname/"
+    cp -r "$_bundle/share" "$pkgdir/usr/"
+    ln -s "../lib/$pkgname/buzon" "$pkgdir/usr/bin/buzon"
+    install -Dm644 "$startdir/../../assets/letra/OFL.txt" \
+        "$pkgdir/usr/share/licenses/$pkgname/letra-OFL.txt"
+    chmod -R u=rwX,go=rX "$pkgdir"
+}

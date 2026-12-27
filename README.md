@@ -2,9 +2,14 @@
 
 Prototipo independiente para EducaMadrid. Interfaz adaptativa en Flutter, motor de correo en Rust y enlace mediante flutter_rust_bridge. El nombre es provisional. No existe un servidor intermedio del proyecto.
 
-## Primer recorrido
+## Instalar
 
-En Linux x86-64, descomprime el paquete binario completo y abre la carpeta desde un terminal. Ejecuta `./buzon`. Conserva las carpetas `lib` y `data` junto al programa. Se necesitan GTK 3, libsecret y las bibliotecas habituales de escritorio.
+- **Arch y derivados:** `sudo pacman -U educamadrid-correo-1.0.0-1-x86_64.pkg.tar.zst`. Queda en el menú de aplicaciones y como `buzon` en el terminal. Se quita con `sudo pacman -R educamadrid-correo`.
+- **Otro Linux x86-64:** descomprime `buzon-1.0.0-linux-x86_64.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.38 o posterior.
+- **Android 7 o posterior, de 64 bits:** abre `buzon-1.0.0.apk` en el móvil. Para actualizar, instálalo encima, sin desinstalar: así no se pierden las cuentas.
+- **Windows:** está preparado, pero aún no se ha compilado ni probado.
+
+## Primer recorrido
 
 1. Pulsa **Probar con datos ficticios**. Este modo funciona sin red y nunca envía mensajes.
    En la lista hay un ejemplo de suplantación: se muestra la dirección real y la etiqueta «Externo», que aparece cuando el remitente no es del dominio de tu cuenta. La etiqueta orienta, pero no garantiza que un remitente interno sea auténtico.
@@ -189,7 +194,7 @@ Dos cosas las decide el sistema y no son idénticas: al guardar un adjunto suelt
 
 Se ha usado Flutter 3.50.4, Dart 3.14.4 y Rust estable con Cargo. El código generado del puente se incluye. Comprueba los requisitos locales con `flutter doctor -v`.
 
-- Linux x86-64. Instala el entorno Flutter para Linux, Clang, CMake, Ninja, pkg-config y las cabeceras GTK 3 y libsecret. Ejecuta `./compilar.sh linux`. El paquete queda en `build/linux/x64/release/bundle/`.
+- Linux x86-64. Instala el entorno Flutter para Linux, Clang, CMake, Ninja, pkg-config y las cabeceras GTK 3 y libsecret. Ejecuta `./compilar.sh linux`. El programa queda en `build/linux/x64/release/bundle/`. Para el paquete de Arch, ejecuta después `makepkg -f` en `linux/paquete/`.
 - Android ARM64. Requiere el SDK de Android, NDK, JDK y Flutter configurados. Define ANDROID_NDK_HOME con la ruta del NDK instalado. Instala cargo-ndk mediante `cargo install cargo-ndk --locked` y ejecuta `./compilar.sh android`. Se usa la firma de pruebas de la plantilla. No distribuyas esta compilación como versión oficial.
 - Windows x64. Usa el entorno de Visual Studio con desarrollo de escritorio de C++, Rust MSVC y Flutter para Windows. Desde PowerShell ejecuta `.\compilar.ps1`. Conserva el directorio Release completo.
 
