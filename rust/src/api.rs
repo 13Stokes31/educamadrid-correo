@@ -189,6 +189,12 @@ pub struct News {
     pub folder: String,
 }
 
+/// El texto de un HTML corto, como el de una firma, sin formato.
+#[frb(sync)]
+pub fn plain_text(html: String) -> String {
+    crate::mail::signature(&html)
+}
+
 /// Cuenta abierta. `folders` y `listing` leen la copia local, sin red; `sync` y
 /// `sync_folders` la ponen al día. `asked`: lo ha pedido quien usa la aplicación.
 #[frb(opaque)]

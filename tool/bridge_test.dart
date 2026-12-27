@@ -41,6 +41,8 @@ Future<void> main() async {
   );
   final folder = await Directory.systemTemp.createTemp('buzon-prueba-');
   try {
+    check(plainText(html: '<p>Ana<br>Ruiz</p>') == 'Ana\nRuiz', 'el texto');
+
     // Un usuario imposible se rechaza antes de tocar la red.
     await fails('un usuario vacío', () => Engine.open(user: '', password: ''));
 

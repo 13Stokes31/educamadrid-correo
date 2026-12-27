@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/web_contacts.dart';
+import 'package:buzon/web_signature.dart';
 import 'package:buzon/webmail.dart';
 
 const _card =
@@ -13,6 +14,8 @@ class _Web {
   late final HttpServer server;
   final log = <String>[];
   String book = _card;
+  // La página de redactar.
+  String page = '';
   bool odd = false;
   // Cookies de la última petición.
   String last = '';
@@ -83,6 +86,8 @@ class _Web {
         answer.write(
           'rcmail.set_env({"task":"addressbook","request_token":"dos"});',
         );
+      } else if (step == 'compose') {
+        answer.write(page);
       } else if (step != 'logout') {
         answer.statusCode = 403;
       }
@@ -111,6 +116,40 @@ void main() {
       return e;
     }
   }
+
+  test('La firma es la de la identidad que usaría la web', () async {
+    Future<({String text, String html})> ask(String options, String all) {
+      web.page =
+          '<select name="_from" id="_from">$options</select>'
+          'rcmail.set_env({"task":"mail","request_token":"dos","signatures":$all,"show_sig":true});';
+      return downloadSignature('ficticia', _password, web: web.uri);
+    }
+
+    const all =
+        r'{"3":{"text":"-- \nAna {1}","html":"<p>Ana \"{1}\"<\/p>"},'
+        r'"8":{"text":"Otra","html":""}}';
+    const three = '<option value="3">a</option>';
+    final own = await ask('$three<option value="8" selected>b</option>', all);
+    expect(own, (text: 'Otra', html: ''));
+    expect(web.log.sublist(2), ['GET compose', 'GET logout']);
+    // Sin ninguna elegida, la primera.
+    final first = await ask(three, all);
+    expect(first, (text: '-- \nAna {1}', html: '<p>Ana "{1}"</p>'));
+    expect(withoutDashes(first.text), 'Ana {1}');
+    expect(withoutDashes('--\n\nAna\n-- \nRuiz\n'), 'Ana\n-- \nRuiz');
+    // Sin firma en esa identidad, o en ninguna.
+    expect(await ask('<option value="5">a</option>', all), (
+      text: '',
+      html: '',
+    ));
+    expect(await ask(three, '[]'), (text: '', html: ''));
+    // Si no es la página de redactar, no se da por hecho que no haya firma.
+    web.page = 'Mantenimiento';
+    expect(
+      downloadSignature('ficticia', _password, web: web.uri),
+      throwsA(isA<String>()),
+    );
+  });
 
   test('Descarga la libreta, solo leyendo, y cierra la sesión', () async {
     final book = await downloadBook('ficticia', _password, web: web.uri);

@@ -461,6 +461,19 @@ fn html_text(html: &str, links: bool) -> Option<String> {
         .ok()
 }
 
+// La firma de la web, como texto. Cada renglón acaba donde acaba, sin espacios detrás, y
+// nunca hay dos seguidos en blanco.
+pub fn signature(html: &str) -> String {
+    let text = html_text(html, false).unwrap_or_default();
+    let mut lines: Vec<&str> = Vec::new();
+    for line in text.lines().map(str::trim_end) {
+        if !line.is_empty() || lines.last().is_some_and(|l| !l.is_empty()) {
+            lines.push(line);
+        }
+    }
+    lines.join("\n").trim().into()
+}
+
 // Lo justo para saber si un HTML se puede dibujar, sin interpretarlo.
 #[derive(Default)]
 struct Shape {
@@ -1276,6 +1289,17 @@ mod tests {
             "uno@example.org"
         );
     }
+    #[test]
+    fn la_firma_de_la_web_queda_como_texto() {
+        let html = "<p><strong>Ana Ruiz</strong><br>Departamento de <em>Física</em></p>\
+            <p>&nbsp;</p><p><a href=\"https://ies.example.org\">IES de Prueba</a></p>";
+        assert_eq!(
+            signature(html),
+            "Ana Ruiz\nDepartamento de Física\n\nIES de Prueba"
+        );
+        assert_eq!(signature(""), "");
+    }
+
     #[test]
     fn html_se_convierte_en_texto_legible() {
         let raw = b"Content-Type: text/html; charset=iso-8859-1\r\n\r\n<style>p{color:red}</style><script>alert(1)</script><p>La reuni\xf3n es el <b>jueves</b></p><img src='https://example.org/espia.png'><table><tr><td>Aula<td>Hora</table><a href='https://example.org/acta'>Acta</a>";

@@ -9,11 +9,12 @@ import 'theme.dart';
 import 'widgets.dart';
 
 // La misma que en pubspec.yaml: una prueba lo comprueba.
-const version = '0.1.4';
+const version = '0.1.5';
 
 class SettingsPage extends StatefulWidget {
   final List<Account> accounts;
   final void Function(Account a) onAccount;
+  final void Function(Account a) onSign;
   final VoidCallback? onAdd;
   // Si este equipo es de quien lo usa. Es nulo si aquí no se elige.
   final bool? mine;
@@ -32,6 +33,7 @@ class SettingsPage extends StatefulWidget {
   const SettingsPage({
     required this.accounts,
     required this.onAccount,
+    required this.onSign,
     required this.onAdd,
     required this.mine,
     required this.onMine,
@@ -150,6 +152,20 @@ class _SettingsPage extends State<SettingsPage> {
             () => w.onRecent(recent),
           ),
       ]),
+      _Card('Firma', [
+        for (final a in w.accounts)
+          _Line(
+            face: Avatar.account(a, size: 34),
+            a.label,
+            sub: (a.sign ?? '').isEmpty
+                ? 'Sin firma'
+                : a.signs
+                ? a.sign!.split('\n').first
+                : 'No se pone',
+            end: Ico(Glyph.right, size: 16, color: t.soft, weight: 1.9),
+            onTap: () => w.onSign(a),
+          ),
+      ]),
       _Card('Ayuda', [
         if (!touch)
           _Line(
@@ -171,7 +187,8 @@ class _SettingsPage extends State<SettingsPage> {
       ]),
     ];
     // En dos columnas, a la izquierda lo del equipo y a la derecha lo que se elige.
-    bool right(_Card c) => c.title == 'Avisos' || c.title == 'Al redactar';
+    bool right(_Card c) =>
+        const {'Avisos', 'Al redactar', 'Firma'}.contains(c.title);
     Widget column(Iterable<_Card> some) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: big ? 9 : 12,
@@ -442,13 +459,14 @@ class _Switch extends StatelessWidget {
   }
 }
 
-// La ficha de una cuenta: cómo se llama aquí y cerrar su sesión. En el ordenador es una
-// ventana y en el móvil, una pantalla. Devuelve lo que se haya elegido.
-typedef AccountChoice = ({String? name, bool leave});
-
-Future<AccountChoice?> showAccount(BuildContext context, Account a) =>
-    roomy(context)
-    ? Navigator.push<AccountChoice>(
+// Un ajuste con su propia ficha: en el ordenador es una ventana y en el móvil, una pantalla.
+Future<T?> _ask<T>(
+  BuildContext context,
+  String title,
+  Widget card, {
+  double width = 420,
+}) => roomy(context)
+    ? Navigator.push<T>(
         context,
         MaterialPageRoute(
           builder: (ctx) => Scaffold(
@@ -458,7 +476,7 @@ Future<AccountChoice?> showAccount(BuildContext context, Account a) =>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Header(
-                    'Cuenta',
+                    title,
                     first: RoundButton(
                       Glyph.back,
                       'Volver',
@@ -472,7 +490,7 @@ Future<AccountChoice?> showAccount(BuildContext context, Account a) =>
                       padding: const EdgeInsets.all(10),
                       child: Panel(
                         padding: const EdgeInsets.all(18),
-                        child: _AccountCard(a),
+                        child: card,
                       ),
                     ),
                   ),
@@ -482,19 +500,155 @@ Future<AccountChoice?> showAccount(BuildContext context, Account a) =>
           ),
         ),
       )
-    : showDialog<AccountChoice>(
+    : showDialog<T>(
         context: context,
         animationStyle: Pace.box,
         builder: (_) => Dialog(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
+            constraints: BoxConstraints(maxWidth: width),
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-              child: _AccountCard(a),
+              child: card,
             ),
           ),
         ),
       );
+
+// La ficha de una cuenta: cómo se llama aquí y cerrar su sesión. Devuelve lo elegido.
+typedef AccountChoice = ({String? name, bool leave});
+
+Future<AccountChoice?> showAccount(BuildContext context, Account a) =>
+    _ask(context, 'Cuenta', _AccountCard(a));
+
+// La firma de una cuenta. Devuelve la nueva, si se guarda.
+typedef SignChoice = ({String text, bool on});
+
+Future<SignChoice?> showSignature(BuildContext context, Account a) =>
+    _ask(context, 'Firma', _SignCard(a), width: 520);
+
+class _SignCard extends StatefulWidget {
+  final Account a;
+  const _SignCard(this.a);
+  @override
+  State<_SignCard> createState() => _SignCardState();
+}
+
+class _SignCardState extends State<_SignCard> {
+  late final text = TextEditingController(text: widget.a.sign);
+  late bool on = widget.a.signs;
+  bool asking = false;
+  String? wrong;
+
+  @override
+  void dispose() {
+    text.dispose();
+    super.dispose();
+  }
+
+  Future<void> bring() async {
+    setState(() {
+      asking = true;
+      wrong = null;
+    });
+    String? sign, error;
+    try {
+      sign = await widget.a.webSignature();
+      if (sign.isEmpty) error = 'En la web no tienes ninguna firma.';
+    } catch (e) {
+      error = failure(e);
+    }
+    if (!mounted) return;
+    setState(() {
+      asking = false;
+      wrong = error;
+      if (error == null) text.text = sign!;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final a = widget.a;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Avatar.account(a, size: 34),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Text(
+                big ? a.label : 'Firma de ${a.label}',
+                style: TextStyle(
+                  fontSize: big ? 19 : 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Semantics(
+          label: 'Texto de la firma',
+          child: TextField(
+            controller: text,
+            minLines: 5,
+            maxLines: 12,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              hintText: 'Tu nombre, tu cargo, tu centro…',
+              contentPadding: const EdgeInsets.all(14),
+              border: _edge(t.line),
+              enabledBorder: _edge(t.line),
+              focusedBorder: _edge(t.blue),
+            ),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          wrong ?? 'Va sin negritas, enlaces ni imágenes. La de la web no se cambia.',
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.45,
+            color: wrong == null ? t.soft : t.red,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _Line(
+          'Ponerla en lo que escriba',
+          end: _Switch(
+            on,
+            'Ponerla en lo que escriba',
+            (x) => setState(() => on = x),
+          ),
+          onTap: () => setState(() => on = !on),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Pill(
+              asking ? 'Mirando…' : 'Traer la de la web',
+              asking ? null : bring,
+              look: Look.soft,
+            ),
+            Pill('Guardar', () {
+              Navigator.pop<SignChoice>(context, (text: text.text, on: on));
+            }),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static OutlineInputBorder _edge(Color c) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide(color: c),
+  );
+}
 
 class _AccountCard extends StatefulWidget {
   final Account a;

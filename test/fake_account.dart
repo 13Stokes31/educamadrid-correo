@@ -90,6 +90,11 @@ class FakeAccount extends Account {
   // Se pide sola al entrar: aquí no puede llegar a la web de verdad.
   @override
   Future<List<Person>> webBook() async => book;
+  // La firma de la web. Sin decir nada, no tiene.
+  String webSign = '';
+  @override
+  Future<String> webSignature() async =>
+      webError == null ? webSign : throw webError!;
   // Los borradores del servidor, y lo que se le ha ido pidiendo con ellos.
   final drafts = <String, Draft>{}, done = <String>[];
   // Si no es nulo, el servidor no contesta y este es el motivo.

@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 406800810;
+  int get rustContentHash => 611377845;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -239,6 +239,8 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<PlatformInt64> crateApiEngineUsed({required Engine that});
+
+  String crateApiPlainText({required String html});
 
   RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_Engine;
 
@@ -1419,6 +1421,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiEngineUsedConstMeta =>
       const TaskConstMeta(debugName: "Engine_used", argNames: ["that"]);
+
+  @override
+  String crateApiPlainText({required String html}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(html, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiPlainTextConstMeta,
+        argValues: [html],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPlainTextConstMeta =>
+      const TaskConstMeta(debugName: "plain_text", argNames: ["html"]);
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_Engine => wire

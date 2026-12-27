@@ -78,10 +78,14 @@ class ComposeState extends State<Compose> {
   // Se empieza a escribir por delante de lo que ya haya.
   late final body = TextEditingController.fromValue(
     TextEditingValue(
-      text: opened?.body ?? widget.body,
+      text: opened?.body ?? '${widget.body}$sign',
       selection: const TextSelection.collapsed(offset: 0),
     ),
   );
+  // La firma tal como se ha puesto. Un borrador ya trae la suya.
+  late String sign = widget.draft == null ? a.signature : '';
+  // Lo escrito, sin contar la firma.
+  String get said => body.text.replaceFirst(sign, '').trim();
   late List<Attachment> files = opened?.attachments ?? widget.files;
   late bool copies = cc.chosen.isNotEmpty || bcc.chosen.isNotEmpty;
   // Lo que se añade al reenviar, mientras no se pase al texto para cambiarlo.
@@ -390,7 +394,10 @@ class ComposeState extends State<Compose> {
       return null;
     }
     // Puede faltar el asunto o el texto, pero algo tiene que decir.
-    if (draft.subject.isEmpty && draft.body.trim().isEmpty && files.isEmpty) {
+    if (draft.subject.isEmpty &&
+        said.isEmpty &&
+        quote.isEmpty &&
+        files.isEmpty) {
       toast(
         context,
         'El mensaje está vacío: falta el asunto, el texto o algún archivo.',
@@ -479,7 +486,7 @@ class ComposeState extends State<Compose> {
   // Se dice al enviar, por si es un descuido: aún se puede deshacer.
   String missing(Draft d) => d.subject.isEmpty
       ? ' sin el asunto'
-      : d.body.trim().isEmpty && files.isEmpty
+      : said.isEmpty && quote.isEmpty && files.isEmpty
       ? ' sin el texto'
       : '';
 
@@ -503,12 +510,33 @@ class ComposeState extends State<Compose> {
   );
 
   void change(Account x) => setState(() {
+    final clean = written == saved && kept.isEmpty;
     a = x;
+    resign();
+    // Cambiar solo la firma no es haber escrito nada.
+    if (clean) saved = written;
     recent = recentFor(a);
     for (final f in [to, cc, bcc]) {
       f.names = a.names;
     }
   });
+
+  // Pone la firma de la cuenta que envía, salvo que la otra se haya tocado o borrado.
+  void resign() {
+    if (widget.draft != null) return;
+    final next = a.signature, at = body.text.indexOf(sign);
+    if (next == sign || at < 0) return;
+    // Sin ninguna, va al final de lo escrito.
+    final from = sign.isEmpty ? body.text.length : at;
+    final cursor = body.selection;
+    body.value = TextEditingValue(
+      text: body.text.replaceRange(from, from + sign.length, next),
+      selection: cursor.isValid && cursor.end <= from
+          ? cursor
+          : TextSelection.collapsed(offset: from),
+    );
+    sign = next;
+  }
 
   // Quién envía. Con varias cuentas, se elige.
   Widget sender() {

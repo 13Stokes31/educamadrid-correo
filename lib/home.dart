@@ -140,6 +140,7 @@ class _Home extends State<Home> {
   String bookKey(Account a) => 'buzon.web.v2.${a.user}';
   String prefKey(Account a) => 'buzon.recent.v1.${a.user}';
   String syncKey(Account a) => 'buzon.sync.v1.${a.user}';
+  String signKey(Account a) => 'buzon.sign.v1.${a.user}';
   String nameKey(Account a) => 'buzon.name.v1.${a.user}';
   late final AppLifecycleListener lifecycle;
   // Cuentas que este equipo no mantiene: se cierran con la ventana o sin uso.
@@ -474,6 +475,7 @@ class _Home extends State<Home> {
     a.tint = tint;
     if (a.demo) {
       weigh(a);
+      a.sign = Account.demoSign;
       a.book = const [
         Person('Biblioteca', 'biblioteca@example.org', 'Libreta'),
         Person('Departamento de Matemáticas', 'mates@example.org', 'Libreta'),
@@ -488,8 +490,12 @@ class _Home extends State<Home> {
       // Si el motor no se abre, ya lo dice la lista.
       a.listen((news) => hear(a, news)).then((_) => a.stock()).ignore();
       sendWaiting(a).ignore();
-      // Las dos cosas las da la web. De una en una: con la contraseña mal, un solo intento.
-      a.loaded.then((_) => syncBooks()).then((_) => loadDue(a)).ignore();
+      // Esto lo da la web. De una en una: con la contraseña mal, un solo intento.
+      a.loaded
+          .then((_) => syncBooks())
+          .then((_) => fetchSign(a))
+          .then((_) => loadDue(a))
+          .ignore();
     }
   }
 
@@ -562,12 +568,18 @@ class _Home extends State<Home> {
       final enabled = await store.read(key: prefKey(a));
       final raw = await store.read(key: bookKey(a));
       final synced = await store.read(key: syncKey(a));
+      final sign = await store.read(key: signKey(a));
       if (!mounted) return;
       setState(() {
         a.synced = DateTime.tryParse(synced ?? '');
         a.label = name ?? a.label;
         a.suggestRecent = enabled != 'off';
         if (raw != null) a.book = storedBook(raw);
+        if (sign != null) {
+          final {'on': bool on, 'text': String text} = jsonDecode(sign) as Map;
+          a.signs = on;
+          a.sign = text;
+        }
       });
     } catch (_) {
       if (mounted) {
@@ -664,6 +676,26 @@ class _Home extends State<Home> {
     }
   }
 
+  // La primera vez, la firma es la de la web. Después manda la de aquí.
+  Future<void> fetchSign(Account a) async {
+    if (a.sign != null || a.denied || a.webRefused) return;
+    final String sign;
+    try {
+      sign = await a.webSignature();
+    } catch (e) {
+      // Se volverá a mirar al abrir Buzón, y en Ajustes se puede pedir o escribir.
+      if (e == webDenied) a.webRefused = true;
+      return;
+    }
+    // Se puede haber escrito otra mientras tanto.
+    if (!mounted || a.sign != null || !accounts.contains(a)) return;
+    setState(() => a.sign = sign);
+    await rememberSign(a);
+  }
+
+  Future<void> rememberSign(Account a) =>
+      remember(a, signKey(a), jsonEncode({'on': a.signs, 'text': a.sign}));
+
   // Guarda un ajuste de una cuenta, si este equipo la mantiene.
   Future<void> remember(Account a, String key, String value) async {
     if (!a.remembered) return;
@@ -729,6 +761,7 @@ class _Home extends State<Home> {
     await a.save();
     await remember(a, nameKey(a), a.label);
     await remember(a, prefKey(a), a.suggestRecent ? 'on' : 'off');
+    if (a.sign != null) await rememberSign(a);
     if (a.synced case final t?) {
       await remember(a, bookKey(a), jsonEncode(a.book));
       await remember(a, syncKey(a), t.toIso8601String());
@@ -740,7 +773,13 @@ class _Home extends State<Home> {
 
   // Su agenda y sus ajustes, que llevan su usuario.
   List<Future<void>> forgetSettings(Account a) => [
-    for (final key in [bookKey(a), syncKey(a), nameKey(a), prefKey(a)])
+    for (final key in [
+      bookKey(a),
+      syncKey(a),
+      nameKey(a),
+      prefKey(a),
+      signKey(a),
+    ])
       store.delete(key: key),
   ];
 
@@ -2352,9 +2391,20 @@ class _Home extends State<Home> {
     );
   }
 
+  Future<void> signing(Account a) async {
+    final choice = await showSignature(context, a);
+    if (choice == null || !mounted) return;
+    setState(() {
+      a.sign = choice.text.trim();
+      a.signs = choice.on;
+    });
+    await rememberSign(a);
+  }
+
   Widget settings(Widget? first, {required bool wide}) => SettingsPage(
     accounts: accounts,
     onAccount: account,
+    onSign: signing,
     // La demo solo trae dos cuentas.
     onAdd: !demo || !several ? addAccount : null,
     mine: demo || alwaysShared ? null : accounts.every((a) => a.remembered),

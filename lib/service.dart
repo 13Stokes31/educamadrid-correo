@@ -27,6 +27,7 @@ import 'src/rust/api.dart'
 import 'src/rust/frb_generated.dart';
 import 'web_contacts.dart';
 import 'web_schedule.dart' as web;
+import 'web_signature.dart';
 
 export 'src/rust/api.dart'
     show
@@ -321,6 +322,20 @@ class Account {
   // Guardada en este equipo: su agenda también se puede guardar.
   bool remembered = false;
   Future<List<Person>> webBook() => downloadBook(user, _password);
+  // La firma que se pone al redactar. Es nula mientras no se sepa cuál hay en la web.
+  String? sign;
+  bool signs = true;
+  // Lo que se añade al texto: la raya hace que otros programas sepan que es una firma.
+  String get signature =>
+      !signs || (sign ?? '').isEmpty ? '' : '\n\n-- \n$sign';
+  // La de la web, sin su formato: Buzón escribe texto sencillo.
+  Future<String> webSignature() async {
+    if (demo) return demoSign;
+    final (:text, :html) = await downloadSignature(user, _password);
+    return withoutDashes(html.isEmpty ? text : rust.plainText(html: html));
+  }
+
+  static const demoSign = 'Usuario de ejemplo\nIES de Ejemplo';
   // Termina cuando se han leído la agenda y los ajustes guardados.
   Future<void> loaded = Future.value();
   // El servidor ha rechazado la contraseña: insistir podría bloquear la cuenta.
