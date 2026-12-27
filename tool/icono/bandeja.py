@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Dibuja los iconos del panel: un sobre de línea fina y, arriba a la derecha, una
 circunferencia con los mensajes sin leer, de 1 a 99 y «99+». Nada va relleno, así que se ve el
-color del panel, sea claro u oscuro. Plasma pinta las líneas con el color de su texto.
+color del panel, sea claro u oscuro. El sobre es siempre el mismo y está en el mismo sitio: el
+número solo se le pone encima. Plasma pinta las líneas con el color de su texto.
 
 Van hechos de antemano porque los paneles piden un archivo, no un dibujo. Necesita fontTools
 y skia-pathops (paquetes python-fonttools y python-skia-pathops)."""
@@ -45,15 +46,8 @@ def sobre():
     a, b, c, d = IZQUIERDA + m, ARRIBA + m, DERECHA - m, ABAJO - m
     borde = linea([(a, b), (c, b), (c, d), (a, d), (a, b)])
     # Empieza dentro del borde: si no, las puntas asoman por las esquinas.
-    cierre = linea([(a + 0.6, b + 0.75), ((a + c) / 2, 12.6), (c - 0.6, b + 0.75)])
+    cierre = linea([(a + 0.6, b + 0.75), ((a + c) / 2, 11.8), (c - 0.6, b + 0.75)])
     return pathops.op(borde, cierre, pathops.PathOp.UNION)
-
-
-def encogido(camino):
-    # Con número, algo más pequeño y hacia abajo a la izquierda, para que la circunferencia asome.
-    otro = pathops.Path()
-    camino.draw(TransformPen(otro.getPen(), (0.93, 0, 0, 0.93, -0.53, 2.58)))
-    return otro
 
 
 def circulo(x, y, r):
@@ -94,7 +88,7 @@ def guarda(nombre, texto):
     pluma = SVGPathPen(dibujos, ntos=lambda n: f"{n:.2f}".rstrip("0").rstrip("."))
     dibujo = sobre()
     if texto:
-        dibujo = pathops.op(encogido(dibujo), circulo(X, Y, RADIO + HUECO), pathops.PathOp.DIFFERENCE)
+        dibujo = pathops.op(dibujo, circulo(X, Y, RADIO + HUECO), pathops.PathOp.DIFFERENCE)
         aro = pathops.op(circulo(X, Y, RADIO), circulo(X, Y, RADIO - GROSOR), pathops.PathOp.DIFFERENCE)
         dibujo = pathops.op(dibujo, aro, pathops.PathOp.UNION)
         numero(pluma, texto, X, Y, *MEDIDAS[len(texto)])

@@ -66,7 +66,7 @@ Un sobre azul oscuro sobre un cuadrado blanco de esquinas redondeadas, el mismo 
 - **Originales:** `tool/icono/buzon.svg` y `buzon-pequeno.svg`, con menos margen para tamaños de menos de 40 píxeles. `tool/icono/generar.sh` crea los demás archivos.
 - **Android:** la forma del fondo la pone cada móvil. En la barra de estado, el sobre va de un solo color, como pide el sistema.
 - **Linux:** el azul sale en la barra de ventanas, el menú y los avisos. El de la barra de ventanas lleva encima los mensajes sin leer.
-- **Junto al reloj (pedido por el autor):** un sobre de línea fina, sin fondo y solo con la raya del cierre, como los demás iconos del panel. Arriba a la derecha, una circunferencia, sin rellenar, con los mensajes sin leer de Entrada, sumando todas las cuentas: el número exacto hasta 99 y después «99+». Dentro se ve el color de la barra, y el escritorio pinta las líneas y el número claros u oscuros. Los dibuja `tool/icono/bandeja.py`. En Windows irá el mismo.
+- **Junto al reloj (pedido por el autor):** un sobre de línea fina, sin fondo y solo con la raya del cierre, como los demás iconos del panel. Arriba a la derecha, una circunferencia, sin rellenar, con los mensajes sin leer de Entrada, sumando todas las cuentas: el número exacto hasta 99 y después «99+». El sobre no cambia de sitio ni de tamaño: el número solo se le pone encima. Dentro se ve el color de la barra, y el escritorio pinta las líneas y el número claros u oscuros. Los dibuja `tool/icono/bandeja.py`. En Windows irá el mismo.
 
 ## Pantallas
 
