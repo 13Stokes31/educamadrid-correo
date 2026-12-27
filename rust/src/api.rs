@@ -41,9 +41,15 @@ pub struct Address {
 
 /// Mensaje de una lista. `people` es quien lo envía o, en los propios, quien lo recibe.
 /// `time` son los segundos desde 1970 y `thread`, los identificadores de la conversación.
+/// `clip`: lleva adjuntos. `glimpse`: cómo empieza el texto; vacío si no se sabe.
+#[derive(Clone)]
 pub struct Summary {
     pub uid: u32,
     pub seen: bool,
+    pub answered: bool,
+    pub flagged: bool,
+    pub clip: bool,
+    pub glimpse: String,
     pub people: Vec<Address>,
     pub reply_to: Vec<Address>,
     pub to: Vec<Address>,
@@ -62,6 +68,23 @@ pub struct Listing {
     pub items: Vec<Summary>,
     pub older: bool,
     pub unread: u32,
+}
+
+/// Mensaje con la carpeta en la que está, para juntar los de varias.
+#[derive(Clone)]
+pub struct Found {
+    pub folder: String,
+    pub validity: u32,
+    pub item: Summary,
+}
+
+/// Cuántos mensajes hay en una carpeta de la copia.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tally {
+    pub folder: String,
+    pub all: u32,
+    pub unread: u32,
+    pub flagged: u32,
 }
 
 /// `data` llega vacío si el adjunto está dañado.
@@ -238,6 +261,37 @@ impl Engine {
         seen: bool,
     ) -> Result<(), String> {
         self.0.mark(&folder, &uids, validity, seen)
+    }
+
+    /// Pone o quita la bandera. Sin red, el servidor se entera más tarde.
+    pub fn flag(
+        &self,
+        folder: String,
+        uids: Vec<u32>,
+        validity: u32,
+        on: bool,
+    ) -> Result<(), String> {
+        self.0.flag(&folder, &uids, validity, on)
+    }
+
+    /// Los mensajes sin leer de todas las carpetas, salvo lo no deseado y la papelera. Con
+    /// `flagged`, los que tienen bandera. Del más nuevo al más antiguo.
+    pub fn gather(&self, flagged: bool, most: u32) -> Result<Vec<Found>, String> {
+        self.0.gather(flagged, most)
+    }
+
+    /// La conversación de un mensaje, contándolo a él, del más antiguo al más nuevo.
+    pub fn talk(&self, folder: String, uid: u32) -> Result<Vec<Found>, String> {
+        self.0.talk(&folder, uid)
+    }
+
+    pub fn tally(&self) -> Result<Vec<Tally>, String> {
+        self.0.tally()
+    }
+
+    /// Lo que ocupan los mensajes guardados enteros, en bytes.
+    pub fn used(&self) -> Result<i64, String> {
+        self.0.used()
     }
 
     pub fn move_messages(

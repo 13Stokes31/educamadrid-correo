@@ -13,18 +13,20 @@ use std::{
 };
 
 use crate::{
-    api::{Folder, FolderKind, Listing, Outgoing, SendState},
-    mail::{summary, whole},
+    api::{Folder, FolderKind, Found, Listing, Outgoing, SendState, Summary, Tally},
+    mail::{gist, place, summary, whole, Head, Mark, Marks},
 };
 
-// Si cambian las tablas, se sube y la copia se vuelve a descargar.
-const VERSION: i64 = 1;
+// Si cambian las tablas, se sube y la copia se vuelve a descargar, menos la bandeja de salida.
+const VERSION: i64 = 2;
 // Lo que ocupan como mucho los mensajes guardados para leerlos sin conexión, salvo que se
 // pida más.
 const ROOM: i64 = 200 * 1024 * 1024;
 // Segundos que tiene una ventana de Buzón para entregar un mensaje. Si pasan sin decir nada,
 // es que se cerró a medias.
 const LEASE: i64 = 300;
+// Identificadores que se siguen como mucho para juntar una conversación.
+const TALK: usize = 100;
 const KINDS: [FolderKind; 7] = [
     FolderKind::Inbox,
     FolderKind::Sent,
@@ -40,16 +42,24 @@ const TABLES: &str = "
         position INTEGER NOT NULL, validity INTEGER);
     CREATE TABLE messages(
         folder TEXT NOT NULL REFERENCES folders(path) ON DELETE CASCADE,
-        uid INTEGER NOT NULL, seen INTEGER NOT NULL, header BLOB NOT NULL,
+        uid INTEGER NOT NULL, seen INTEGER NOT NULL, answered INTEGER NOT NULL,
+        flagged INTEGER NOT NULL, header BLOB NOT NULL,
+        -- Sacado de la cabecera: cuándo se escribió, su identificador y el del primero de su
+        -- conversación.
+        time INTEGER NOT NULL, own TEXT NOT NULL, root TEXT NOT NULL,
+        -- Si lleva adjuntos y cómo empieza el texto.
+        clip INTEGER NOT NULL, glimpse TEXT NOT NULL,
         opened INTEGER, body BLOB, PRIMARY KEY(folder, uid));
-    -- Marcas de leído puestas aquí que el servidor todavía no conoce.
+    CREATE INDEX by_own ON messages(own);
+    CREATE INDEX by_root ON messages(root);
+    -- Marcas puestas aquí que el servidor todavía no conoce. `mark`: posición en `Mark::ALL`.
     CREATE TABLE pending(
-        folder TEXT NOT NULL, uid INTEGER NOT NULL, seen INTEGER NOT NULL,
-        PRIMARY KEY(folder, uid),
+        folder TEXT NOT NULL, uid INTEGER NOT NULL, mark INTEGER NOT NULL, value INTEGER NOT NULL,
+        PRIMARY KEY(folder, uid, mark),
         FOREIGN KEY(folder, uid) REFERENCES messages(folder, uid) ON DELETE CASCADE);
 ";
-// Bandeja de salida: lo que falta por enviar. Es lo único que no está en el servidor. Si
-// algún día hay que cambiar de `VERSION`, antes hay que salvarla. `moment`: hasta cuándo se
+// Bandeja de salida: lo que falta por enviar. Es lo único que no está en el servidor, así
+// que se conserva aunque cambie `VERSION`. `moment`: hasta cuándo se
 // puede deshacer o, mientras se entrega, hasta cuándo se espera a quien lo está haciendo.
 const OUTBOX: &str = "CREATE TABLE IF NOT EXISTS outbox(
     id TEXT PRIMARY KEY, letter BLOB NOT NULL, bcc TEXT NOT NULL,
@@ -80,6 +90,31 @@ type Result<T> = rusqlite::Result<T>;
 fn kind(number: u8) -> FolderKind {
     let found = KINDS.get(usize::from(number)).copied();
     found.unwrap_or(FolderKind::Other)
+}
+
+// Columnas de lo que se enseña en una lista, en el orden que espera `item`.
+const ITEM: &str = "m.uid, m.seen, m.answered, m.flagged, m.clip, m.glimpse, m.header";
+
+fn item(r: &rusqlite::Row<'_>, outgoing: bool) -> Result<Option<Summary>> {
+    let found = summary(r.get_ref(6)?.as_blob()?, r.get(0)?, r.get(1)?, outgoing);
+    let Some(found) = found else {
+        return Ok(None);
+    };
+    Ok(Some(Summary {
+        answered: r.get(2)?,
+        flagged: r.get(3)?,
+        clip: r.get(4)?,
+        glimpse: r.get(5)?,
+        ..found
+    }))
+}
+
+fn column(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Seen => "seen",
+        Mark::Answered => "answered",
+        Mark::Flagged => "flagged",
+    }
 }
 
 fn erase(place: &Path) {
@@ -128,11 +163,21 @@ impl Store {
             let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
             let tables: i64 =
                 db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))?;
-            if tables > 0 && version != VERSION {
-                return Ok(None);
+            let old = tables > 0 && version != VERSION;
+            if old {
+                db.execute_batch(OUTBOX)?;
+                let left: i64 = db.query_row("SELECT count(*) FROM outbox", [], |r| r.get(0))?;
+                if left == 0 {
+                    return Ok(None);
+                }
+                // Con algo por enviar no se tira el archivo: solo lo que está en el servidor.
+                db.execute_batch(
+                    "BEGIN; DROP TABLE IF EXISTS pending; DROP TABLE IF EXISTS messages;
+                     DROP TABLE IF EXISTS folders; COMMIT",
+                )?;
             }
             db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL")?;
-            if tables == 0 {
+            if tables == 0 || old {
                 Self::prepare(&db)?;
             } else {
                 db.execute_batch("PRAGMA foreign_keys = ON")?;
@@ -200,8 +245,9 @@ impl Store {
             "BEGIN;
              DELETE FROM {to}.folders;
              INSERT INTO {to}.folders SELECT * FROM {from}.folders;
-             INSERT INTO {to}.messages SELECT folder, uid, seen, header, opened,
-               CASE WHEN opened > 0 THEN body END FROM {from}.messages;
+             INSERT INTO {to}.messages SELECT folder, uid, seen, answered, flagged, header, time,
+               own, root, clip, glimpse, opened, CASE WHEN opened > 0 THEN body END
+               FROM {from}.messages;
              INSERT OR REPLACE INTO {to}.outbox SELECT * FROM {from}.outbox;
              INSERT INTO {to}.pending SELECT * FROM {from}.pending;
              COMMIT"
@@ -283,9 +329,9 @@ impl Store {
     // Los `most` mensajes más nuevos de una carpeta.
     pub fn listing(&self, folder: &str, most: u32) -> Result<Listing> {
         let outgoing = self.outgoing(folder)?;
-        let mut q = self.db.prepare_cached(
-            "SELECT uid, seen, header FROM messages WHERE folder = ?1 ORDER BY uid DESC LIMIT ?2",
-        )?;
+        let mut q = self.db.prepare_cached(&format!(
+            "SELECT {ITEM} FROM messages m WHERE folder = ?1 ORDER BY uid DESC LIMIT ?2"
+        ))?;
         let mut rows = q.query(params![folder, i64::from(most) + 1])?;
         let (mut items, mut count) = (vec![], 0);
         while let Some(r) = rows.next()? {
@@ -293,8 +339,7 @@ impl Store {
             if count > most {
                 break;
             }
-            let header = r.get_ref(2)?.as_blob()?;
-            items.extend(summary(header, r.get(0)?, r.get(1)?, outgoing));
+            items.extend(item(r, outgoing)?);
         }
         Ok(Listing {
             validity: self.validity(folder)?.unwrap_or_default(),
@@ -308,13 +353,110 @@ impl Store {
         })
     }
 
-    // Quita lo que ya no está en el servidor y pone al día lo leído. `rows` es lo que hay
-    // allí entre los UID de `span`: el UID y si está leído.
+    // Mensajes de varias carpetas. `which` es lo que va detrás de `WHERE`.
+    fn across(&self, which: &str, values: impl rusqlite::Params) -> Result<Vec<Found>> {
+        let mut q = self.db.prepare_cached(&format!(
+            "SELECT {ITEM}, m.folder, f.validity, f.kind FROM messages m
+             JOIN folders f ON f.path = m.folder WHERE f.validity IS NOT NULL AND {which}"
+        ))?;
+        let mut rows = q.query(values)?;
+        let mut all = vec![];
+        while let Some(r) = rows.next()? {
+            let own = matches!(kind(r.get(9)?), FolderKind::Sent | FolderKind::Drafts);
+            if let Some(item) = item(r, own)? {
+                all.push(Found {
+                    folder: r.get(7)?,
+                    validity: r.get(8)?,
+                    item,
+                });
+            }
+        }
+        Ok(all)
+    }
+
+    // Los que están sin leer, o los que tienen bandera, sin lo no deseado ni la papelera. Los
+    // propios no cuentan como pendientes de leer.
+    pub fn gather(&self, flagged: bool, most: u32) -> Result<Vec<Found>> {
+        let which = if flagged {
+            "m.flagged AND f.kind NOT IN (5, 6)"
+        } else {
+            "NOT m.seen AND f.kind IN (0, 3, 4)"
+        };
+        self.across(&format!("{which} ORDER BY m.time DESC LIMIT ?1"), [most])
+    }
+
+    // La conversación de un mensaje, del más antiguo al más nuevo. Se siguen los
+    // identificadores de unos a otros, no el asunto. De los que están en dos carpetas, como lo
+    // que uno se envía a sí mismo, sale uno.
+    pub fn talk(&self, folder: &str, uid: u32) -> Result<Vec<Found>> {
+        let mut start = self
+            .db
+            .prepare_cached("SELECT own, root FROM messages WHERE folder = ?1 AND uid = ?2")?;
+        let ids = |r: &rusqlite::Row<'_>| Ok([r.get::<_, String>(0)?, r.get(1)?]);
+        let Some(first) = start.query_row(params![folder, uid], ids).optional()? else {
+            return Ok(vec![]);
+        };
+        let mut next = self
+            .db
+            .prepare_cached("SELECT own, root FROM messages WHERE own = ?1 OR root = ?1")?;
+        let mut known: Vec<String> = vec![];
+        let mut queue = first.to_vec();
+        while let Some(id) = queue.pop() {
+            if id.is_empty() || known.contains(&id) || known.len() >= TALK {
+                continue;
+            }
+            for pair in next.query_map([&id], ids)? {
+                queue.extend(pair?);
+            }
+            known.push(id);
+        }
+        let own = "m.folder = ?1 AND m.uid = ?2";
+        let mut all = self.across(own, params![folder, uid])?;
+        let mut taken: Vec<String> = first.into_iter().take(1).collect();
+        for id in known {
+            let which = "m.own = ?1 AND (f.kind NOT IN (2, 5, 6) OR m.folder = ?2)
+                 ORDER BY m.folder <> ?2, f.position";
+            if !taken.contains(&id) {
+                all.extend(self.across(which, params![id, folder])?.into_iter().take(1));
+                taken.push(id);
+            }
+        }
+        all.sort_by_key(|m| m.item.time);
+        Ok(all)
+    }
+
+    pub fn tally(&self) -> Result<Vec<Tally>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT folder, count(*), sum(NOT seen), sum(flagged) FROM messages GROUP BY folder",
+        )?;
+        let rows = q.query_map([], |r| {
+            Ok(Tally {
+                folder: r.get(0)?,
+                all: r.get(1)?,
+                unread: r.get(2)?,
+                flagged: r.get(3)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    // Dónde están los mensajes con ese identificador: carpeta, UID y número de serie.
+    pub fn whereabouts(&self, id: &str) -> Result<Vec<(String, u32, u32)>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT m.folder, m.uid, f.validity FROM messages m JOIN folders f ON f.path = m.folder
+             WHERE m.own = ?1 AND f.validity IS NOT NULL",
+        )?;
+        let rows = q.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
+    // Quita lo que ya no está en el servidor y pone al día las marcas. `rows` es lo que hay
+    // allí entre los UID de `span`: el UID y sus marcas.
     pub fn update(
         &mut self,
         folder: &str,
         validity: u32,
-        rows: &[(u32, bool)],
+        rows: &[(u32, Marks)],
         span: RangeInclusive<u32>,
     ) -> Result<Update> {
         let same = self.validity(folder)? == Some(validity);
@@ -330,32 +472,48 @@ impl Store {
         }
         let mut known = HashMap::new();
         {
-            // Lo que se ha marcado aquí manda hasta que se entere el servidor.
+            // `waiting`: un bit por cada marca puesta aquí que el servidor no conoce.
             let mut q = t.prepare_cached(
-                "SELECT m.uid, m.seen, p.uid IS NOT NULL FROM messages m
-                 LEFT JOIN pending p ON p.folder = m.folder AND p.uid = m.uid
-                 WHERE m.folder = ?1 AND m.uid BETWEEN ?2 AND ?3",
+                "SELECT m.uid, m.seen, m.answered, m.flagged, coalesce((SELECT sum(1 << p.mark)
+                   FROM pending p WHERE p.folder = m.folder AND p.uid = m.uid), 0)
+                 FROM messages m WHERE m.folder = ?1 AND m.uid BETWEEN ?2 AND ?3",
             )?;
             let mut all = q.query(params![folder, span.start(), span.end()])?;
             while let Some(r) = all.next()? {
-                known.insert(
-                    r.get::<_, u32>(0)?,
-                    (r.get::<_, bool>(1)?, r.get::<_, bool>(2)?),
-                );
+                let marks = Marks {
+                    seen: r.get(1)?,
+                    answered: r.get(2)?,
+                    flagged: r.get(3)?,
+                };
+                known.insert(r.get::<_, u32>(0)?, (marks, r.get::<_, u8>(4)?));
             }
         }
         let mut missing = vec![];
-        for (uid, seen) in rows {
-            match known.remove(uid) {
-                None => missing.push(*uid),
-                Some((was, waiting)) if was != *seen && !waiting => {
-                    changed = true;
-                    t.execute(
-                        "UPDATE messages SET seen = ?3 WHERE folder = ?1 AND uid = ?2",
-                        params![folder, uid, seen],
-                    )?;
+        for (uid, told) in rows {
+            let Some((was, waiting)) = known.remove(uid) else {
+                missing.push(*uid);
+                continue;
+            };
+            // Lo que se ha marcado aquí manda hasta que se entere el servidor.
+            let keep = |bit: u8, mine, theirs| {
+                if waiting >> bit & 1 == 1 {
+                    mine
+                } else {
+                    theirs
                 }
-                _ => {}
+            };
+            let now = Marks {
+                seen: keep(0, was.seen, told.seen),
+                answered: keep(1, was.answered, told.answered),
+                flagged: keep(2, was.flagged, told.flagged),
+            };
+            if now != was {
+                changed = true;
+                t.execute(
+                    "UPDATE messages SET seen = ?3, answered = ?4, flagged = ?5
+                     WHERE folder = ?1 AND uid = ?2",
+                    params![folder, uid, now.seen, now.answered, now.flagged],
+                )?;
             }
         }
         for uid in known.keys() {
@@ -371,12 +529,26 @@ impl Store {
         Ok(Update { missing, changed })
     }
 
-    pub fn add(&mut self, folder: &str, rows: &[(u32, bool, &[u8])]) -> Result<()> {
+    pub fn add(&mut self, folder: &str, rows: &[Head]) -> Result<()> {
         let t = self.write()?;
-        for (uid, seen, header) in rows {
+        for m in rows {
+            let (time, own, root) = place(&m.raw);
             t.execute(
-                "INSERT OR IGNORE INTO messages(folder, uid, seen, header) VALUES(?1, ?2, ?3, ?4)",
-                params![folder, uid, seen, header],
+                "INSERT OR IGNORE INTO messages(folder, uid, seen, answered, flagged, header, time,
+                   own, root, clip, glimpse) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    folder,
+                    m.uid,
+                    m.marks.seen,
+                    m.marks.answered,
+                    m.marks.flagged,
+                    m.raw,
+                    time,
+                    own,
+                    root,
+                    m.clip,
+                    m.glimpse
+                ],
             )?;
         }
         t.commit()
@@ -404,12 +576,13 @@ impl Store {
     }
 
     fn keep_within(&mut self, folder: &str, uid: u32, body: &[u8], room: i64) -> Result<()> {
+        let (glimpse, clip) = gist(body);
         let t = self.write()?;
         t.execute(
-            "UPDATE messages SET body = ?3,
+            "UPDATE messages SET body = ?3, glimpse = ?4, clip = ?5,
              opened = (SELECT coalesce(max(opened), 0) + 1 FROM messages)
              WHERE folder = ?1 AND uid = ?2",
-            params![folder, uid, body],
+            params![folder, uid, body, glimpse, clip],
         )?;
         t.execute(
             "UPDATE messages SET body = NULL, opened = NULL WHERE rowid IN (
@@ -431,11 +604,14 @@ impl Store {
     pub fn kept_on_disk(&self) -> bool {
         self.place.is_some()
     }
+    // Lo que ocupan los mensajes guardados enteros.
+    pub fn used(&self) -> Result<i64> {
+        let sum = "SELECT coalesce(sum(length(body)), 0) FROM messages";
+        self.db.query_row(sum, [], |r| r.get(0))
+    }
     // Sitio que queda para contenido.
     pub fn space(&self) -> Result<i64> {
-        let sum = "SELECT coalesce(sum(length(body)), 0) FROM messages";
-        let used: i64 = self.db.query_row(sum, [], |r| r.get(0))?;
-        Ok(self.room - used)
+        Ok(self.room - self.used()?)
     }
 
     // El siguiente mensaje que falta por descargar entero: carpeta, UID y número de serie.
@@ -454,10 +630,18 @@ impl Store {
     // Guarda un mensaje que nadie ha abierto: será de los primeros en irse. Sin contenido,
     // apunta que no hay que volver a pedirlo.
     pub fn stock(&self, folder: &str, uid: u32, body: Option<&[u8]>) -> Result<()> {
+        let Some(body) = body else {
+            self.db.execute(
+                "UPDATE messages SET opened = -1 WHERE folder = ?1 AND uid = ?2 AND body IS NULL",
+                params![folder, uid],
+            )?;
+            return Ok(());
+        };
+        let (glimpse, clip) = gist(body);
         self.db.execute(
-            "UPDATE messages SET body = ?3, opened = ?4
+            "UPDATE messages SET body = ?3, opened = 0, glimpse = ?4, clip = ?5
              WHERE folder = ?1 AND uid = ?2 AND body IS NULL",
-            params![folder, uid, body, if body.is_some() { 0 } else { -1 }],
+            params![folder, uid, body, glimpse, clip],
         )?;
         Ok(())
     }
@@ -565,32 +749,44 @@ impl Store {
     }
 
     // `told`: el servidor ya lo sabe. Dice si el mensaje está en la copia.
-    pub fn mark(&mut self, folder: &str, uid: u32, seen: bool, told: bool) -> Result<bool> {
+    pub fn mark(
+        &mut self,
+        folder: &str,
+        uid: u32,
+        (mark, on): (Mark, bool),
+        told: bool,
+    ) -> Result<bool> {
         let t = self.write()?;
         let found = t.execute(
-            "UPDATE messages SET seen = ?3 WHERE folder = ?1 AND uid = ?2",
-            params![folder, uid, seen],
+            &format!(
+                "UPDATE messages SET {} = ?3 WHERE folder = ?1 AND uid = ?2",
+                column(mark)
+            ),
+            params![folder, uid, on],
         )?;
         if told {
             t.execute(
-                "DELETE FROM pending WHERE folder = ?1 AND uid = ?2",
-                params![folder, uid],
+                "DELETE FROM pending WHERE folder = ?1 AND uid = ?2 AND mark = ?3",
+                params![folder, uid, mark as u8],
             )?;
         } else if found > 0 {
             t.execute(
-                "INSERT OR REPLACE INTO pending(folder, uid, seen) VALUES(?1, ?2, ?3)",
-                params![folder, uid, seen],
+                "INSERT OR REPLACE INTO pending(folder, uid, mark, value) VALUES(?1, ?2, ?3, ?4)",
+                params![folder, uid, mark as u8, on],
             )?;
         }
         t.commit()?;
         Ok(found > 0)
     }
 
-    pub fn pending(&self, folder: &str) -> Result<Vec<(u32, bool)>> {
-        let mut q = self
-            .db
-            .prepare_cached("SELECT uid, seen FROM pending WHERE folder = ?1 ORDER BY uid")?;
-        let rows = q.query_map([folder], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    pub fn pending(&self, folder: &str) -> Result<Vec<(u32, (Mark, bool))>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT uid, mark, value FROM pending WHERE folder = ?1 ORDER BY uid",
+        )?;
+        let rows = q.query_map([folder], |r| {
+            let mark = Mark::ALL.get(usize::from(r.get::<_, u8>(1)?));
+            Ok((r.get(0)?, (*mark.unwrap_or(&Mark::Seen), r.get(2)?)))
+        })?;
         rows.collect()
     }
 
@@ -604,10 +800,10 @@ impl Store {
     }
 
     // El servidor ya sabe esa marca. Si entretanto ha cambiado, sigue pendiente.
-    pub fn told(&self, folder: &str, uid: u32, seen: bool) -> Result<()> {
+    pub fn told(&self, folder: &str, uid: u32, (mark, on): (Mark, bool)) -> Result<()> {
         self.db.execute(
-            "DELETE FROM pending WHERE folder = ?1 AND uid = ?2 AND seen = ?3",
-            params![folder, uid, seen],
+            "DELETE FROM pending WHERE folder = ?1 AND uid = ?2 AND mark = ?3 AND value = ?4",
+            params![folder, uid, mark as u8, on],
         )?;
         Ok(())
     }
@@ -626,11 +822,26 @@ mod tests {
         erase(&file);
         file
     }
+    fn head(uid: u32, seen: bool, raw: &[u8]) -> Head {
+        Head {
+            uid,
+            marks: marks(seen),
+            raw: raw.into(),
+            glimpse: String::new(),
+            clip: false,
+        }
+    }
+    fn marks(seen: bool) -> Marks {
+        Marks {
+            seen,
+            ..Marks::default()
+        }
+    }
     fn fill(store: &mut Store) {
         store.update("INBOX", 7, &[], 0..=u32::MAX).unwrap();
         let header = b"From: Uno <uno@example.org>\r\nSubject: Claustro\r\n\r\n";
         store
-            .add("INBOX", &[(1, false, header), (2, true, header)])
+            .add("INBOX", &[head(1, false, header), head(2, true, header)])
             .unwrap();
     }
 
@@ -665,15 +876,15 @@ mod tests {
         // Lo que quedara de otra vez no se mezcla.
         let mut old = Store::on_disk(&place, KEY).unwrap();
         fill(&mut old);
-        old.add("INBOX", &[(9, true, b"Subject: viejo\r\n\r\n")])
+        old.add("INBOX", &[head(9, true, b"Subject: viejo\r\n\r\n")])
             .unwrap();
         drop(old);
         let mut store = Store::in_memory().unwrap();
         fill(&mut store);
         store.keep("INBOX", 1, b"cuerpo").unwrap();
-        store.mark("INBOX", 2, false, false).unwrap();
+        store.mark("INBOX", 2, (Mark::Seen, false), false).unwrap();
         store.settle(&place, KEY).unwrap();
-        store.mark("INBOX", 1, true, true).unwrap();
+        store.mark("INBOX", 1, (Mark::Seen, true), true).unwrap();
         drop(store);
         let store = Store::on_disk(&place, KEY).unwrap();
         // Cuenta también los que no caben en la lista.
@@ -685,7 +896,7 @@ mod tests {
         );
         assert_eq!(store.validity("INBOX").unwrap(), Some(7));
         assert_eq!(store.body("INBOX", 1).unwrap().unwrap(), b"cuerpo");
-        assert_eq!(store.pending("INBOX").unwrap(), [(2, false)]);
+        assert_eq!(store.pending("INBOX").unwrap(), [(2, (Mark::Seen, false))]);
     }
     #[test]
     fn lo_guardado_vuelve_a_la_memoria_y_el_archivo_se_borra() {
@@ -693,15 +904,15 @@ mod tests {
         let mut store = Store::on_disk(&place, KEY).unwrap();
         fill(&mut store);
         store.keep("INBOX", 1, b"cuerpo").unwrap();
-        store.mark("INBOX", 2, false, false).unwrap();
+        store.mark("INBOX", 2, (Mark::Seen, false), false).unwrap();
         store.lift(KEY);
         assert!(!place.exists());
         assert_eq!(store.listing("INBOX", 200).unwrap().items.len(), 2);
         assert_eq!(store.validity("INBOX").unwrap(), Some(7));
         assert_eq!(store.body("INBOX", 1).unwrap().unwrap(), b"cuerpo");
-        assert_eq!(store.pending("INBOX").unwrap(), [(2, false)]);
+        assert_eq!(store.pending("INBOX").unwrap(), [(2, (Mark::Seen, false))]);
         // Sigue sirviendo, y no vuelve a escribir en el disco.
-        store.mark("INBOX", 1, true, true).unwrap();
+        store.mark("INBOX", 1, (Mark::Seen, true), true).unwrap();
         assert!(!place.exists());
         // En la memoria no hay nada que mover.
         store.lift(KEY);
@@ -733,9 +944,11 @@ mod tests {
             let mut store = Store::on_disk(&place, KEY).unwrap();
             ready.wait();
             for i in 0..500 {
-                let rows = [(1, i % 2 == odd), (2, i % 2 != odd)];
+                let rows = [(1, marks(i % 2 == odd)), (2, marks(i % 2 != odd))];
                 store.update("INBOX", 7, &rows, 0..=u32::MAX).unwrap();
-                store.mark("INBOX", 1, i % 2 == odd, true).unwrap();
+                store
+                    .mark("INBOX", 1, (Mark::Seen, i % 2 == odd), true)
+                    .unwrap();
             }
         };
         std::thread::scope(|s| {
@@ -761,19 +974,189 @@ mod tests {
         assert_eq!(store.listing("INBOX", 200).unwrap().items.len(), 2);
     }
     #[test]
+    fn al_cambiar_las_tablas_se_conserva_lo_que_falta_por_enviar() {
+        let place = place("version-anterior");
+        for left in [true, false] {
+            let mut old = Store::on_disk(&place, KEY).unwrap();
+            fill(&mut old);
+            if left {
+                old.post("<a@b>", b"Subject: sale\r\n\r\n", "", 0).unwrap();
+            } else {
+                old.delivered("<a@b>").unwrap();
+            }
+            old.db
+                .execute_batch(&format!("PRAGMA user_version = {}", VERSION - 1))
+                .unwrap();
+            drop(old);
+            let store = Store::on_disk(&place, KEY).unwrap();
+            assert!(store.listing("INBOX", 9).unwrap().items.is_empty());
+            assert_eq!(store.outbox(1).unwrap().len(), usize::from(left));
+        }
+    }
+    // Varias carpetas con sus mensajes: UID, si está leído y cabeceras.
+    fn folders(all: &[(&str, FolderKind, &[(u32, bool, &str)])]) -> Store {
+        let mut store = Store::in_memory().unwrap();
+        let folder = |(path, kind, _): &(&str, FolderKind, _)| Folder {
+            path: (*path).into(),
+            name: (*path).into(),
+            kind: *kind,
+        };
+        let known: Vec<_> = all.iter().map(folder).collect();
+        store.set_folders(&known).unwrap();
+        for (path, _, mails) in all {
+            store.update(path, 7, &[], 0..=u32::MAX).unwrap();
+            let rows: Vec<_> = mails
+                .iter()
+                .map(|(uid, seen, raw)| head(*uid, *seen, format!("{raw}\r\n\r\n").as_bytes()))
+                .collect();
+            store.add(path, &rows).unwrap();
+        }
+        store
+    }
+    fn places(all: Vec<Found>) -> Vec<(String, u32)> {
+        all.into_iter().map(|m| (m.folder, m.item.uid)).collect()
+    }
+    fn at(folder: &str, uid: u32) -> (String, u32) {
+        (folder.into(), uid)
+    }
+    #[test]
+    fn se_juntan_los_que_estan_sin_leer_y_los_que_tienen_bandera() {
+        let day = |d: u32| format!("Date: {d} Dec 2026 10:00:00 +0100");
+        let (one, two, three, four) = (day(1), day(2), day(3), day(4));
+        let mut store = folders(&[
+            (
+                "INBOX",
+                FolderKind::Inbox,
+                &[(1, false, &one), (2, true, &four)],
+            ),
+            ("Enviados", FolderKind::Sent, &[(1, false, &one)]),
+            (
+                "Viaje",
+                FolderKind::Other,
+                &[(5, false, &three), (6, true, &two)],
+            ),
+            ("Spam", FolderKind::Junk, &[(1, false, &one)]),
+            ("Papelera", FolderKind::Trash, &[(1, false, &one)]),
+        ]);
+        let flag = |store: &mut Store, folder, uid| {
+            store
+                .mark(folder, uid, (Mark::Flagged, true), true)
+                .unwrap()
+        };
+        assert!(flag(&mut store, "INBOX", 1));
+        assert!(flag(&mut store, "Viaje", 6));
+        assert!(flag(&mut store, "Papelera", 1));
+        let unread = places(store.gather(false, 99).unwrap());
+        assert_eq!(unread, [at("Viaje", 5), at("INBOX", 1)]);
+        let flagged = store.gather(true, 99).unwrap();
+        assert!(flagged.iter().all(|m| m.item.flagged && m.validity == 7));
+        assert_eq!(places(flagged), [at("Viaje", 6), at("INBOX", 1)]);
+        assert_eq!(places(store.gather(false, 1).unwrap()), [at("Viaje", 5)]);
+        let tally = store.tally().unwrap();
+        let inbox = tally.iter().find(|t| t.folder == "INBOX").unwrap();
+        assert_eq!((inbox.all, inbox.unread, inbox.flagged), (2, 1, 1));
+    }
+    #[test]
+    fn la_conversacion_se_junta_por_identificadores_y_no_por_asunto() {
+        let store = folders(&[
+            (
+                "INBOX",
+                FolderKind::Inbox,
+                &[
+                    (1, true, "Date: 1 Dec 2026 10:00:00 +0100\r\nSubject: Claustro\r\nMessage-ID: <a@x>"),
+                    (2, true, "Date: 3 Dec 2026 10:00:00 +0100\r\nSubject: Otro asunto\r\nMessage-ID: <c@x>\r\nReferences: <a@x> <b@x>"),
+                    // Mismo asunto, pero otra conversación.
+                    (3, true, "Date: 2 Dec 2026 11:00:00 +0100\r\nSubject: Claustro\r\nMessage-ID: <z@x>"),
+                    // Lo que uno se envía a sí mismo está dos veces.
+                    (4, true, "Date: 2 Dec 2026 10:00:00 +0100\r\nMessage-ID: <b@x>\r\nIn-Reply-To: <a@x>"),
+                    (5, true, "Subject: Sin identificador"),
+                ],
+            ),
+            (
+                "Enviados",
+                FolderKind::Sent,
+                &[
+                    (8, true, "Date: 2 Dec 2026 10:00:00 +0100\r\nTo: ana@example.org\r\nMessage-ID: <b@x>\r\nIn-Reply-To: <a@x>"),
+                    // Contesta solo al último, sin nombrar al primero.
+                    (9, true, "Date: 4 Dec 2026 10:00:00 +0100\r\nTo: ana@example.org\r\nMessage-ID: <d@x>\r\nIn-Reply-To: <c@x>"),
+                ],
+            ),
+            (
+                "Papelera",
+                FolderKind::Trash,
+                &[(1, true, "Date: 5 Dec 2026 10:00:00 +0100\r\nMessage-ID: <e@x>\r\nReferences: <a@x>")],
+            ),
+        ]);
+        let talk = |folder: &str, uid| places(store.talk(folder, uid).unwrap());
+        let whole = [
+            at("INBOX", 1),
+            at("INBOX", 4),
+            at("INBOX", 2),
+            at("Enviados", 9),
+        ];
+        assert_eq!(talk("INBOX", 1), whole);
+        assert_eq!(talk("INBOX", 2), whole);
+        let own = [
+            at("INBOX", 1),
+            at("Enviados", 8),
+            at("INBOX", 2),
+            at("Enviados", 9),
+        ];
+        assert_eq!(talk("Enviados", 8), own);
+        // En lo propio se ve a quién va, no de quién es.
+        let sent = store.talk("INBOX", 1).unwrap().pop().unwrap();
+        assert_eq!(sent.item.people[0].email, "ana@example.org");
+        assert_eq!(talk("INBOX", 3), [at("INBOX", 3)]);
+        assert_eq!(talk("INBOX", 5), [at("INBOX", 5)]);
+        assert!(talk("INBOX", 77).is_empty());
+        // Lo tirado solo sale desde la papelera.
+        assert_eq!(talk("Papelera", 1).last(), Some(&at("Papelera", 1)));
+    }
+    #[test]
+    fn cada_marca_pendiente_manda_sin_tapar_a_las_demas() {
+        let mut store = Store::in_memory().unwrap();
+        fill(&mut store);
+        store
+            .mark("INBOX", 1, (Mark::Flagged, true), false)
+            .unwrap();
+        // El servidor dice que está leído y todavía no sabe lo de la bandera.
+        let told = [(1, marks(true)), (2, marks(true))];
+        assert!(
+            store
+                .update("INBOX", 7, &told, 0..=u32::MAX)
+                .unwrap()
+                .changed
+        );
+        let items = store.listing("INBOX", 9).unwrap().items;
+        assert!(items[1].seen && items[1].flagged);
+        assert_eq!(
+            store.pending("INBOX").unwrap(),
+            [(1, (Mark::Flagged, true))]
+        );
+        store.told("INBOX", 1, (Mark::Flagged, true)).unwrap();
+        // Quitada desde otro sitio.
+        store.update("INBOX", 7, &told, 0..=u32::MAX).unwrap();
+        assert!(!store.listing("INBOX", 9).unwrap().items[1].flagged);
+    }
+    #[test]
     fn una_marca_que_cambia_mientras_se_avisa_sigue_pendiente() {
         let mut store = Store::in_memory().unwrap();
         fill(&mut store);
-        store.mark("INBOX", 1, true, false).unwrap();
+        store.mark("INBOX", 1, (Mark::Seen, true), false).unwrap();
         // Una lista pedida antes no la pisa.
         store
-            .update("INBOX", 7, &[(1, false), (2, true)], 0..=u32::MAX)
+            .update(
+                "INBOX",
+                7,
+                &[(1, marks(false)), (2, marks(true))],
+                0..=u32::MAX,
+            )
             .unwrap();
         assert_eq!(store.seen("INBOX", 1).unwrap(), Some(true));
-        store.mark("INBOX", 1, false, false).unwrap();
-        store.told("INBOX", 1, true).unwrap();
-        assert_eq!(store.pending("INBOX").unwrap(), [(1, false)]);
-        store.told("INBOX", 1, false).unwrap();
+        store.mark("INBOX", 1, (Mark::Seen, false), false).unwrap();
+        store.told("INBOX", 1, (Mark::Seen, true)).unwrap();
+        assert_eq!(store.pending("INBOX").unwrap(), [(1, (Mark::Seen, false))]);
+        store.told("INBOX", 1, (Mark::Seen, false)).unwrap();
         assert!(store.pending("INBOX").unwrap().is_empty());
     }
     #[test]
@@ -791,7 +1174,7 @@ mod tests {
             .unwrap());
         store.update("Viaje", 3, &[], 0..=u32::MAX).unwrap();
         store
-            .add("Viaje", &[(1, true, b"Subject: x\r\n\r\n")])
+            .add("Viaje", &[head(1, true, b"Subject: x\r\n\r\n")])
             .unwrap();
         assert_eq!(store.listing("INBOX", 200).unwrap().items.len(), 2);
         let inbox = folder("INBOX", FolderKind::Inbox);

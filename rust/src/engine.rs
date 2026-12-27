@@ -13,10 +13,10 @@ use std::{
 
 use crate::{
     api::{
-        Content, Draft, Folder, FolderKind, Listing, News, NewsKind, OpenDraft, Outgoing,
-        SendState, Sent, Server,
+        Content, Draft, Folder, FolderKind, Found, Listing, News, NewsKind, OpenDraft, Outgoing,
+        SendState, Sent, Server, Tally,
     },
-    mail::{self, Fault, CHANGED, HEADERS},
+    mail::{self, Fault, Head, Mark, Marks, CHANGED, HEADERS},
     server::{enter, reach, validate, Line, Open, DENIED, NETWORK},
     store::Store,
 };
@@ -142,32 +142,35 @@ fn epoch() -> i64 {
     now.map_or(0, |t| t.as_secs() as i64)
 }
 
-// UID de los mensajes entre dos posiciones de la carpeta abierta, y si están leídos.
-fn states(s: &mut Session, first: u32, last: u32) -> Result<Vec<(u32, bool)>, String> {
+// UID y marcas de los mensajes entre dos posiciones de la carpeta abierta.
+fn states(s: &mut Session, first: u32, last: u32) -> Result<Vec<(u32, Marks)>, String> {
     if last < first {
         return Ok(vec![]);
     }
     let rows = s
         .fetch(format!("{first}:{last}"), "(UID FLAGS)")
         .map_err(|_| NETWORK)?;
-    let seen = |r: &imap::types::Fetch| r.flags().contains(&imap::types::Flag::Seen);
     Ok(rows
         .iter()
-        .filter_map(|r| Some((r.uid?, seen(r))))
+        .filter_map(|r| Some((r.uid?, Marks::of(r.flags()))))
         .collect())
 }
 
 // Desde qué UID cubren esas filas, si empiezan en la posición `first`.
-fn lowest(rows: &[(u32, bool)], first: u32, before: u32) -> u32 {
+fn lowest(rows: &[(u32, Marks)], first: u32, before: u32) -> u32 {
     if first <= 1 {
         return 0;
     }
     rows.iter().map(|r| r.0).min().unwrap_or(before)
 }
 
-fn flag(s: &mut Session, uids: &[u32], seen: bool) -> Result<(), String> {
-    let sign = if seen { '+' } else { '-' };
-    s.uid_store(mail::set(uids), format!("{sign}FLAGS.SILENT (\\Seen)"))
+fn put(s: &mut Session, uids: &[u32], (mark, on): (Mark, bool)) -> Result<(), String> {
+    let order = format!(
+        "{}FLAGS.SILENT ({})",
+        if on { '+' } else { '-' },
+        mark.name()
+    );
+    s.uid_store(mail::set(uids), order)
         .map(|_| ())
         .map_err(|_| NETWORK.into())
 }
@@ -350,6 +353,22 @@ impl Engine {
         Ok(list)
     }
 
+    pub fn gather(&self, flagged: bool, most: u32) -> Result<Vec<Found>, String> {
+        self.with_store(|s| s.gather(flagged, most))
+    }
+
+    pub fn talk(&self, folder: &str, uid: u32) -> Result<Vec<Found>, String> {
+        self.with_store(|s| s.talk(folder, uid))
+    }
+
+    pub fn tally(&self) -> Result<Vec<Tally>, String> {
+        self.with_store(|s| s.tally())
+    }
+
+    pub fn used(&self) -> Result<i64, String> {
+        self.with_store(|s| s.used())
+    }
+
     // Deja la copia de una carpeta como está en el servidor: lo nuevo, lo que se ha ido
     // y lo leído. Lo descargado queda guardado aunque la conexión se corte después. De lo
     // antiguo se encarga el repaso, que si se ha pedido actualizar empieza de nuevo.
@@ -409,13 +428,7 @@ impl Engine {
         let mut added = 0;
         for part in missing.chunks(BATCH) {
             let rows = s.uid_fetch(mail::set(part), HEADERS).map_err(|_| NETWORK)?;
-            let rows: Vec<_> = rows
-                .iter()
-                .filter_map(|r| {
-                    let seen = r.flags().contains(&imap::types::Flag::Seen);
-                    Some((r.uid?, seen, r.header()?))
-                })
-                .collect();
+            let rows: Vec<_> = rows.iter().filter_map(Head::of).collect();
             added += rows.len();
             self.with_store(|c| c.add(folder, &rows))?;
             if tell {
@@ -560,10 +573,8 @@ impl Engine {
         let outgoing = self.with_store(|c| c.outgoing(folder))?;
         let (validity, older, mut rows) =
             self.with_session(Who::Person, true, |s| mail::search_in(s, folder, text))?;
-        rows.sort_unstable_by_key(|r| std::cmp::Reverse(r.0));
-        let items = rows
-            .iter()
-            .filter_map(|(uid, seen, head)| mail::summary(head, *uid, *seen, outgoing));
+        rows.sort_unstable_by_key(|r| std::cmp::Reverse(r.uid));
+        let items = rows.iter().filter_map(|r| r.summary(outgoing));
         Ok(Listing {
             validity,
             items: items.collect(),
@@ -576,12 +587,12 @@ impl Engine {
     // Cuenta al servidor lo que se ha marcado aquí. La carpeta ya está abierta.
     fn tell_server(&self, s: &mut Session, folder: &str) -> Result<(), String> {
         let all = self.with_store(|c| c.pending(folder))?;
-        for seen in [true, false] {
-            let uids: Vec<u32> = all.iter().filter(|p| p.1 == seen).map(|p| p.0).collect();
+        for mark in Mark::ALL.into_iter().flat_map(|m| [(m, true), (m, false)]) {
+            let uids: Vec<u32> = all.iter().filter(|p| p.1 == mark).map(|p| p.0).collect();
             for part in uids.chunks(BATCH) {
-                flag(s, part, seen)?;
+                put(s, part, mark)?;
                 for uid in part {
-                    self.with_store(|c| c.told(folder, *uid, seen))?;
+                    self.with_store(|c| c.told(folder, *uid, mark))?;
                 }
             }
         }
@@ -605,10 +616,24 @@ impl Engine {
         validity: u32,
         seen: bool,
     ) -> Result<(), String> {
+        self.set(folder, uids, validity, (Mark::Seen, seen))
+    }
+
+    pub fn flag(&self, folder: &str, uids: &[u32], validity: u32, on: bool) -> Result<(), String> {
+        self.set(folder, uids, validity, (Mark::Flagged, on))
+    }
+
+    fn set(
+        &self,
+        folder: &str,
+        uids: &[u32],
+        validity: u32,
+        mark: (Mark, bool),
+    ) -> Result<(), String> {
         self.check(folder, validity)?;
         let mut away = vec![];
         for uid in uids {
-            if !self.with_store(|c| c.mark(folder, *uid, seen, false))? {
+            if !self.with_store(|c| c.mark(folder, *uid, mark, false))? {
                 away.push(*uid);
             }
         }
@@ -618,7 +643,7 @@ impl Engine {
                 return Err(CHANGED.into());
             }
             self.tell_server(s, folder)?;
-            away.chunks(BATCH).try_for_each(|part| flag(s, part, seen))
+            away.chunks(BATCH).try_for_each(|part| put(s, part, mark))
         });
         if away.is_empty() {
             Ok(())
@@ -647,7 +672,7 @@ impl Engine {
             mail::read_in(s, folder, uid, validity)
         })?;
         self.with_store(|c| {
-            c.mark(folder, uid, true, true)?;
+            c.mark(folder, uid, (Mark::Seen, true), true)?;
             c.keep(folder, uid, &raw)
         })?;
         self.tell(NewsKind::Mail, folder);
@@ -758,6 +783,7 @@ impl Engine {
                 let copy = mail::whole(&letter, &bcc);
                 let saved = self.with_session(Who::Person, false, |s| mail::save_sent(s, &copy));
                 let left = self.drop_draft(id, None).is_err();
+                self.answered(&letter);
                 let note = if !saved.unwrap_or(false) {
                     "Enviado, pero falta la copia en Enviados. No repitas el envío."
                 } else if left {
@@ -776,6 +802,16 @@ impl Engine {
         };
         self.with_store(|c| c.hold(id, state, epoch(), &note))?;
         Ok(Sent { state, note })
+    }
+
+    // Marca como respondido el mensaje al que contesta esa carta. Si no se puede, no importa.
+    fn answered(&self, letter: &[u8]) {
+        let Some(id) = mail::answers(letter) else {
+            return;
+        };
+        for (folder, uid, validity) in self.with_store(|c| c.whereabouts(&id)).unwrap_or_default() {
+            let _ = self.set(&folder, &[uid], validity, (Mark::Answered, true));
+        }
     }
 
     fn drafts(&self, s: &mut Session) -> Result<String, String> {
@@ -1143,8 +1179,20 @@ mod tests {
         e.prefetch(1).unwrap();
         // Lo mínimo son 200 MB, y se guarda margen para un mensaje grande.
         e.with_store(|c| {
-            c.update("INBOX", 7, &[(900, true)], 900..=900)?;
-            c.add("INBOX", &[(900, true, b"Subject: x\r\n\r\n")])?;
+            let marks = Marks::default();
+            c.update("INBOX", 7, &[(900, marks)], 900..=900)?;
+            let raw = b"Subject: x\r\n\r\n".to_vec();
+            let (uid, glimpse, clip) = (900, String::new(), false);
+            c.add(
+                "INBOX",
+                &[Head {
+                    uid,
+                    marks,
+                    raw,
+                    glimpse,
+                    clip,
+                }],
+            )?;
             c.stock("INBOX", 900, Some(&vec![0; 185 * 1024 * 1024]))
         })
         .unwrap();
@@ -1618,6 +1666,84 @@ mod tests {
         assert_eq!(bodies(&fake, "Borradores"), ["Texto de ajeno"]);
         assert_eq!(bodies(&fake, "Enviados"), ["entero"]);
         assert_eq!(fake.state().delivered.len(), 1);
+    }
+    #[test]
+    fn al_contestar_se_marca_el_mensaje_como_respondido() {
+        let fake = server(2);
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        let answer = Draft {
+            thread: "<viejo@example.org> <m1@example.org>".into(),
+            ..message("De acuerdo")
+        };
+        send(&e, answer);
+        let items = e.listing("INBOX", 9).unwrap().items;
+        assert!(items[1].answered && !items[0].answered);
+        assert!(fake.state().mailbox("INBOX").mails[0].answered);
+        // También se ve si se contesta desde la web, y si se le pone una bandera.
+        fake.change(|s| {
+            let m = &mut s.mailbox("INBOX").mails[1];
+            (m.answered, m.flagged) = (true, true);
+        });
+        e.sync("INBOX", Who::Retry).unwrap();
+        let items = e.listing("INBOX", 9).unwrap().items;
+        assert!(items[0].answered && items[0].flagged && !items[1].flagged);
+    }
+    #[test]
+    fn la_bandera_puesta_sin_red_llega_despues_y_se_ve_en_marcados() {
+        let fake = server(2);
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        fake.state().down = true;
+        e.flag("INBOX", &[1], 7, true).unwrap();
+        let flagged = e.gather(true, 9).unwrap();
+        assert_eq!((flagged.len(), flagged[0].item.uid), (1, 1));
+        fake.state().down = false;
+        e.sync("INBOX", Who::Retry).unwrap();
+        assert!(fake.state().mailbox("INBOX").mails[0].flagged);
+        // Leerlo no se la quita.
+        e.mark("INBOX", &[1], 7, true).unwrap();
+        e.flag("INBOX", &[1], 7, false).unwrap();
+        let state = fake.state().mailbox("INBOX").mails[0].clone();
+        assert!(state.seen && !state.flagged);
+        assert!(e.gather(true, 9).unwrap().is_empty());
+    }
+    #[test]
+    fn la_lista_dice_como_empieza_el_texto_y_si_lleva_adjuntos() {
+        let fake = server(1);
+        let filler = "A".repeat(4000);
+        let part =
+            |kind: &str, body: &str| format!("--f\r\nContent-Type: {kind}\r\n\r\n{body}\r\n");
+        let mail = |parts: String| {
+            format!("From: uno@example.org\r\nContent-Type: multipart/mixed; boundary=f\r\n\r\n{parts}--f--\r\n")
+        };
+        let clip = part("application/pdf; name=a.pdf", "x");
+        fake.change(|s| {
+            let inbox = s.mailbox("INBOX");
+            inbox.add(
+                mail(
+                    part(
+                        "text/plain; charset=utf-8",
+                        "Hola,\r\n\r\n  os paso el acta.",
+                    ) + &clip,
+                ),
+                true,
+            );
+            // El adjunto queda más allá de lo que se pide.
+            inbox.add(mail(part("text/plain", &filler) + &clip), true);
+            inbox.add(
+                mail(part("text/plain; charset=utf-8", "Sin nada más")),
+                true,
+            );
+        });
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        let items = e.listing("INBOX", 9).unwrap().items;
+        let clips: Vec<_> = items.iter().map(|m| m.clip).collect();
+        assert_eq!(clips, [false, true, true, false]);
+        assert_eq!(items[0].glimpse, "Sin nada más");
+        assert_eq!(items[2].glimpse, "Hola, os paso el acta.");
+        assert_eq!(items[3].glimpse, "Texto de m1");
     }
     #[test]
     fn sin_red_espera_en_la_salida_aunque_se_cierre_buzon() {

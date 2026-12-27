@@ -23,10 +23,15 @@ use crate::{
     },
     server::{NETWORK, WAIT},
 };
-use imap::types::NameAttribute;
+use imap::types::{Fetch, Flag, NameAttribute};
 
 pub const CHANGED: &str = "Ha cambiado la carpeta. Actualiza la lista.";
-pub const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC BCC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO)])";
+// Lo que se pide de cada mensaje para la lista: además de las cabeceras, el principio del
+// texto, para enseñar cómo empieza.
+pub const HEADERS: &str = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (DATE FROM SUBJECT TO CC BCC REPLY-TO MESSAGE-ID REFERENCES IN-REPLY-TO CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.3000>)";
+const START: usize = 3000;
+// Letras que se guardan de ese principio.
+const GLIMPSE: usize = 160;
 // Mensajes anteriores que se citan como mucho al responder.
 const THREAD: usize = 20;
 // Mensaje completo, con los adjuntos codificados.
@@ -251,6 +256,158 @@ fn thread(headers: &[MailHeader<'_>]) -> String {
     all[all.len().saturating_sub(THREAD)..].join(" ")
 }
 
+// Lo que el servidor apunta de cada mensaje.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub seen: bool,
+    pub answered: bool,
+    pub flagged: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Seen,
+    Answered,
+    Flagged,
+}
+
+impl Mark {
+    pub const ALL: [Mark; 3] = [Mark::Seen, Mark::Answered, Mark::Flagged];
+    // Cómo se llama en el servidor.
+    pub fn name(self) -> &'static str {
+        match self {
+            Mark::Seen => "\\Seen",
+            Mark::Answered => "\\Answered",
+            Mark::Flagged => "\\Flagged",
+        }
+    }
+}
+
+impl Marks {
+    pub fn of(flags: &[Flag<'_>]) -> Marks {
+        Marks {
+            seen: flags.contains(&Flag::Seen),
+            answered: flags.contains(&Flag::Answered),
+            flagged: flags.contains(&Flag::Flagged),
+        }
+    }
+}
+
+// Lo que se guarda de un mensaje para la lista.
+pub struct Head {
+    pub uid: u32,
+    pub marks: Marks,
+    pub raw: Vec<u8>,
+    pub glimpse: String,
+    pub clip: bool,
+}
+
+impl Head {
+    // De la respuesta a `HEADERS`.
+    pub fn of(r: &Fetch) -> Option<Head> {
+        let raw = r.header()?.to_vec();
+        let start = r.text().unwrap_or_default();
+        // Una línea a medias no se podría descifrar.
+        let cut = start.len() >= START;
+        let end = start.iter().rposition(|b| *b == b'\n').filter(|_| cut);
+        let known = [&raw[..], &start[..end.unwrap_or(start.len())]].concat();
+        let (glimpse, clip) = gist(&known);
+        // Si falta parte del mensaje, no se ven sus adjuntos: se mira si es de los que los
+        // llevan. Al descargarlo entero se corrige.
+        let mixed = cut
+            && mailparse::parse_headers(&raw)
+                .ok()
+                .and_then(|(h, _)| h.get_first_value("Content-Type"))
+                .is_some_and(|t| t.trim_start().to_lowercase().starts_with("multipart/mixed"));
+        Some(Head {
+            uid: r.uid?,
+            marks: Marks::of(r.flags()),
+            raw,
+            glimpse,
+            clip: clip || mixed,
+        })
+    }
+
+    pub fn summary(&self, outgoing: bool) -> Option<Summary> {
+        Some(Summary {
+            answered: self.marks.answered,
+            flagged: self.marks.flagged,
+            clip: self.clip,
+            glimpse: self.glimpse.clone(),
+            ..summary(&self.raw, self.uid, self.marks.seen, outgoing)?
+        })
+    }
+}
+
+// Cómo empieza el texto de un mensaje y si lleva adjuntos.
+pub fn gist(raw: &[u8]) -> (String, bool) {
+    let Ok(m) = mailparse::parse_mail(raw) else {
+        return (String::new(), false);
+    };
+    let text = plain(&m, false).unwrap_or_default();
+    // Los boletines rellenan el principio con letras que no se ven.
+    let shown = |c: &char| {
+        !matches!(
+            c,
+            '\u{ad}' | '\u{34f}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}' | '\u{fffd}'
+        ) && (c.is_whitespace() || !c.is_control())
+    };
+    let mut glimpse = String::new();
+    for word in text
+        .lines()
+        .filter(|l| !l.starts_with('>'))
+        .flat_map(str::split_whitespace)
+    {
+        let word: String = word.chars().filter(shown).collect();
+        // Rayas y adornos.
+        if word.is_empty() || word.len() > 3 && word.chars().all(|c| c.is_ascii_punctuation()) {
+            continue;
+        }
+        if !glimpse.is_empty() {
+            glimpse.push(' ');
+        }
+        glimpse.push_str(&word);
+        if glimpse.chars().count() >= GLIMPSE {
+            glimpse = glimpse.chars().take(GLIMPSE).collect();
+            break;
+        }
+    }
+    (glimpse, carries(&m, &rich(&m).unwrap_or_default()))
+}
+
+// Si hay algo que se enseñaría como adjunto.
+fn carries(m: &ParsedMail<'_>, html: &str) -> bool {
+    if m.ctype.mimetype.starts_with("multipart/") {
+        return m.subparts.iter().any(|part| carries(part, html));
+    }
+    let text = matches!(m.ctype.mimetype.as_str(), "text/plain" | "text/html");
+    (is_attachment(m) || !text) && !inside(m, html)
+}
+
+// Cuándo se escribió un mensaje, su identificador y el del primero de su conversación.
+pub fn place(raw: &[u8]) -> (i64, String, String) {
+    let Ok((headers, _)) = mailparse::parse_headers(raw) else {
+        return Default::default();
+    };
+    let own = header_ids(&headers, "Message-ID").pop().unwrap_or_default();
+    let root = earlier(&headers).into_iter().next();
+    let root = root.unwrap_or_else(|| own.clone());
+    (moment(&headers), own, root)
+}
+
+fn moment(headers: &[MailHeader<'_>]) -> i64 {
+    headers
+        .get_first_value("Date")
+        .and_then(|d| mailparse::dateparse(&d).ok())
+        .unwrap_or_default()
+}
+
+// El mensaje al que contesta este.
+pub fn answers(raw: &[u8]) -> Option<String> {
+    let (headers, _) = mailparse::parse_headers(raw).ok()?;
+    header_ids(&headers, "In-Reply-To").pop()
+}
+
 // `outgoing`: carpeta con mensajes propios, donde interesa a quién van y no de quién son.
 pub fn summary(raw: &[u8], uid: u32, seen: bool, outgoing: bool) -> Option<Summary> {
     let (headers, _) = mailparse::parse_headers(raw).ok()?;
@@ -258,16 +415,17 @@ pub fn summary(raw: &[u8], uid: u32, seen: bool, outgoing: bool) -> Option<Summa
     Some(Summary {
         uid,
         seen,
+        answered: false,
+        flagged: false,
+        clip: false,
+        glimpse: String::new(),
         people: people(&headers, shown),
         reply_to: people(&headers, &["Reply-To"]),
         to: people(&headers, &["To"]),
         cc: people(&headers, &["Cc"]),
         bcc: people(&headers, &["Bcc"]),
         thread: thread(&headers),
-        time: headers
-            .get_first_value("Date")
-            .and_then(|d| mailparse::dateparse(&d).ok())
-            .unwrap_or_default(),
+        time: moment(&headers),
         subject: headers.get_first_value("Subject").unwrap_or_default(),
     })
 }
@@ -280,16 +438,25 @@ fn is_attachment(m: &ParsedMail<'_>) -> bool {
         || m.ctype.params.contains_key("name")
 }
 
-// Solo extrae el texto: no ejecuta scripts ni pide imágenes. Los enlaces quedan
+// Solo extrae el texto: no ejecuta scripts ni pide imágenes. Con `links`, los enlaces quedan
 // numerados al final, para que se vea a dónde llevan de verdad.
-fn html_text(html: &str) -> Option<String> {
+fn html_text(html: &str, links: bool) -> Option<String> {
     if html.len() > HTML || Shape::of(html).depth > DEPTH {
         return None;
+    }
+    let empty = html2text::config::ImageRenderMode::IgnoreEmpty;
+    if !links {
+        // Sin señalarlos de ninguna forma.
+        return html2text::config::with_decorator(html2text::render::TrivialDecorator::new())
+            .raw_mode(true)
+            .empty_img_mode(empty)
+            .string_from_read(html.as_bytes(), LINE)
+            .ok();
     }
     html2text::config::plain_no_decorate()
         .raw_mode(true)
         .link_footnotes(true)
-        .empty_img_mode(html2text::config::ImageRenderMode::IgnoreEmpty)
+        .empty_img_mode(empty)
         .string_from_read(html.as_bytes(), LINE)
         .ok()
 }
@@ -382,7 +549,7 @@ fn rich(m: &ParsedMail<'_>) -> Option<String> {
                 .filter_map(|part| {
                     let html = rich(part);
                     found |= html.is_some();
-                    html.or_else(|| plain(part).map(|t| escape(t.trim_end())))
+                    html.or_else(|| plain(part, true).map(|t| escape(t.trim_end())))
                 })
                 .collect();
             found.then(|| parts.join("\n"))
@@ -401,15 +568,23 @@ fn escape(text: &str) -> String {
 // Imágenes que el HTML enseña dentro del texto, como el logo de una firma. Las demás
 // siguen siendo adjuntos.
 fn picture(m: &ParsedMail<'_>, html: &str) -> Option<Picture> {
+    inside(m, html).then(|| Picture {
+        id: content_id(m).unwrap_or_default(),
+        data: m.get_body_raw().unwrap_or_default(),
+    })
+}
+fn content_id(m: &ParsedMail<'_>) -> Option<String> {
     let id = m.headers.get_first_value("Content-ID")?;
     let id = id.trim().trim_matches(['<', '>']);
-    let used = html.match_indices("cid:").any(|(i, _)| {
+    (!id.is_empty()).then(|| id.into())
+}
+fn inside(m: &ParsedMail<'_>, html: &str) -> bool {
+    let Some(id) = content_id(m) else {
+        return false;
+    };
+    html.match_indices("cid:").any(|(i, _)| {
         let end = html[i + 4..].split(['"', '\'', ' ', '>', ')']).next();
         end.is_some_and(|e| e == id || e.replace("%40", "@") == id)
-    });
-    (used && !id.is_empty()).then(|| Picture {
-        id: id.into(),
-        data: m.get_body_raw().unwrap_or_default(),
     })
 }
 
@@ -443,7 +618,7 @@ fn unfold(text: &str, joined: bool) -> String {
     lines.join("\n")
 }
 
-fn plain(m: &ParsedMail<'_>) -> Option<String> {
+fn plain(m: &ParsedMail<'_>, links: bool) -> Option<String> {
     if is_attachment(m) {
         return None;
     }
@@ -460,10 +635,10 @@ fn plain(m: &ParsedMail<'_>) -> Option<String> {
                 text
             })
         }
-        "text/html" => html_text(&m.get_body().ok()?).filter(|t| !t.trim().is_empty()),
+        "text/html" => html_text(&m.get_body().ok()?, links).filter(|t| !t.trim().is_empty()),
         // Versiones del mismo contenido: basta la primera que tenga texto legible.
         "multipart/alternative" => {
-            let mut versions = m.subparts.iter().filter_map(plain);
+            let mut versions = m.subparts.iter().filter_map(|p| plain(p, links));
             let first = versions.next()?;
             let better = has_markup(&first)
                 .then(|| versions.find(|t| !has_markup(t)))
@@ -471,9 +646,9 @@ fn plain(m: &ParsedMail<'_>) -> Option<String> {
             Some(better.unwrap_or(first))
         }
         // La primera parte es el cuerpo; las demás son recursos suyos, como imágenes.
-        "multipart/related" => m.subparts.first().and_then(plain),
+        "multipart/related" => m.subparts.first().and_then(|p| plain(p, links)),
         t if t.starts_with("multipart/") => {
-            let parts: Vec<_> = m.subparts.iter().filter_map(plain).collect();
+            let parts: Vec<_> = m.subparts.iter().filter_map(|p| plain(p, links)).collect();
             (!parts.is_empty()).then(|| {
                 let parts: Vec<_> = parts.iter().map(|t| t.trim_end()).collect();
                 parts.join("\n\n")
@@ -571,7 +746,7 @@ pub fn open<T: Read + Write>(
 // Lo que se enseña de un mensaje completo.
 pub fn content(raw: &[u8]) -> Result<Content, String> {
     let parsed = mailparse::parse_mail(raw).map_err(|_| "Formato de mensaje desconocido.")?;
-    let text = plain(&parsed).unwrap_or_default();
+    let text = plain(&parsed, true).unwrap_or_default();
     let html = rich(&parsed).unwrap_or_default();
     let (mut pictures, mut attachments) = (vec![], vec![]);
     collect_attachments(&parsed, &html, &mut pictures, &mut attachments);
@@ -638,15 +813,14 @@ pub fn read_in<T: Read + Write>(
     Ok((raw, content))
 }
 
-// Lo que se encuentra en una carpeta: su número de serie, si hay más de lo que se devuelve y,
-// de cada mensaje, su UID, si está leído y sus cabeceras. Busca en todo el mensaje, y tienen
-// que salir todas las palabras.
-pub type Found = (u32, bool, Vec<(u32, bool, Vec<u8>)>);
+// Lo que se encuentra en una carpeta: su número de serie, si hay más de lo que se devuelve y
+// los mensajes. Busca en todo el mensaje, y tienen que salir todas las palabras.
+pub type Hits = (u32, bool, Vec<Head>);
 pub fn search_in<T: Read + Write>(
     s: &mut imap::Session<T>,
     folder: &str,
     text: &str,
-) -> Result<Found, String> {
+) -> Result<Hits, String> {
     let clean = |w: &str| w.replace(|c: char| c.is_control() || c == '"' || c == '\\', "");
     let words: Vec<String> = text
         .split_whitespace()
@@ -674,10 +848,7 @@ pub fn search_in<T: Read + Write>(
     let mut rows = vec![];
     if !uids.is_empty() {
         let all = s.uid_fetch(set(&uids), HEADERS).map_err(|_| NETWORK)?;
-        rows.extend(all.iter().filter_map(|r| {
-            let seen = r.flags().contains(&imap::types::Flag::Seen);
-            Some((r.uid?, seen, r.header()?.to_vec()))
-        }));
+        rows.extend(all.iter().filter_map(Head::of));
     }
     Ok((validity.ok_or(CHANGED)?, more, rows))
 }
@@ -859,7 +1030,9 @@ pub fn open_draft(raw: &[u8]) -> Result<OpenDraft, String> {
             cc: people(headers, &["Cc"]),
             bcc: people(headers, &["Bcc"]),
             subject: headers.get_first_value("Subject").unwrap_or_default(),
-            body: plain(&parsed).unwrap_or_default().replace("\r\n", "\n"),
+            body: plain(&parsed, true)
+                .unwrap_or_default()
+                .replace("\r\n", "\n"),
             thread: earlier(headers).join(" "),
             attachments,
         },
@@ -885,7 +1058,7 @@ pub fn add_draft_in<T: Read + Write>(
     folder: &str,
     letter: &[u8],
 ) -> Result<(), String> {
-    let flags = [imap::types::Flag::Seen, imap::types::Flag::Draft];
+    let flags = [Flag::Seen, Flag::Draft];
     s.append_with_flags(folder, letter, &flags)
         .map_err(|_| "No se ha podido guardar el borrador.".into())
 }
@@ -1057,7 +1230,7 @@ pub fn save_sent<T: Read + Write>(s: &mut imap::Session<T>, copy: &[u8]) -> Resu
     let Some(sent) = all.iter().find(|f| f.kind == FolderKind::Sent) else {
         return Ok(false);
     };
-    s.append_with_flags(&sent.path, copy, &[imap::types::Flag::Seen])
+    s.append_with_flags(&sent.path, copy, &[Flag::Seen])
         .map_err(|_| NETWORK)?;
     Ok(true)
 }
@@ -1071,6 +1244,27 @@ mod tests {
         net::{SocketAddr, TcpListener, TcpStream},
         thread::{self, JoinHandle},
     };
+    #[test]
+    fn el_principio_del_texto_no_lleva_adornos_ni_enlaces() {
+        let html =
+            |body: &str| format!("Content-Type: text/html; charset=utf-8\r\n\r\n<p>{body}</p>");
+        let start = |raw: String| gist(raw.as_bytes()).0;
+        assert_eq!(
+            start(html(
+                "&#8203;&#847; <a href='https://example.org/x'>Acta</a><br>-----<br>del claustro"
+            )),
+            "Acta del claustro"
+        );
+        assert_eq!(
+            start("Subject: x\r\n\r\n> lo de antes\r\nDe acuerdo\r\n".into()),
+            "De acuerdo"
+        );
+        assert_eq!(start(html(&"ñ ".repeat(500))).chars().count(), GLIMPSE);
+        // Una imagen de la firma no es un adjunto.
+        let logo = "Content-Type: multipart/related; boundary=f\r\n\r\n--f\r\nContent-Type: text/html\r\n\r\n<p>Hola</p><img src=\"cid:l@x\">\r\n--f\r\nContent-Type: image/png; name=l.png\r\nContent-ID: <l@x>\r\n\r\nx\r\n--f--\r\n";
+        assert_eq!(gist(logo.as_bytes()), ("Hola".into(), false));
+        assert!(gist(logo.replace("cid:l@x", "nada").as_bytes()).1);
+    }
     #[test]
     fn headers() {
         let raw=b"From: Uno <uno@example.org>\r\nTo: =?UTF-8?Q?Jos=C3=A9?= <dos@example.org>\r\nCc: a@example.org\r\nBcc: oculto@example.org\r\nSubject: Prueba\r\n\r\n";
@@ -1264,7 +1458,7 @@ mod tests {
         assert!(raw.split(|b| *b == b'\n').all(|l| l.len() < 998));
         let parsed = mailparse::parse_mail(&raw).unwrap();
         assert!(parsed.headers.get_first_value("Bcc").is_none());
-        assert!(plain(&parsed).unwrap().contains("Un saludo, Íñigo"));
+        assert!(plain(&parsed, true).unwrap().contains("Un saludo, Íñigo"));
         let mut read = vec![];
         collect_attachments(&parsed, "", &mut vec![], &mut read);
         assert_eq!(read.len(), 4);
@@ -1683,7 +1877,7 @@ mod tests {
         assert!(matches!(entregar("FIN", None), Err(Fault::Unsure(_))));
     }
     fn cuerpo(raw: &[u8]) -> Option<String> {
-        plain(&mailparse::parse_mail(raw).unwrap())
+        plain(&mailparse::parse_mail(raw).unwrap(), true)
     }
     #[test]
     fn txt_incrustado_no_es_el_cuerpo() {
@@ -1706,7 +1900,7 @@ mod tests {
             let plain = "Novedades <table><tr><td>Uno</td></tr></table><p>Dos</p>";
             format!("Content-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\n{plain}\r\n--x\r\nContent-Type: text/html\r\n\r\n{html}\r\n--x--\r\n")
         };
-        let text = |m: String| plain(&mailparse::parse_mail(m.as_bytes()).unwrap()).unwrap();
+        let text = |m: String| plain(&mailparse::parse_mail(m.as_bytes()).unwrap(), true).unwrap();
         assert_eq!(
             text(mail("<p>Novedades</p><p>Uno</p>")).trim(),
             "Novedades\n\nUno"

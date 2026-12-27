@@ -83,6 +83,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderKind dco_decode_folder_kind(dynamic raw);
 
   @protected
+  Found dco_decode_found(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -96,6 +99,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Folder> dco_decode_list_folder(dynamic raw);
+
+  @protected
+  List<Found> dco_decode_list_found(dynamic raw);
 
   @protected
   List<Outgoing> dco_decode_list_outgoing(dynamic raw);
@@ -114,6 +120,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Summary> dco_decode_list_summary(dynamic raw);
+
+  @protected
+  List<Tally> dco_decode_list_tally(dynamic raw);
 
   @protected
   Listing dco_decode_listing(dynamic raw);
@@ -156,6 +165,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Summary dco_decode_summary(dynamic raw);
+
+  @protected
+  Tally dco_decode_tally(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -232,6 +244,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderKind sse_decode_folder_kind(SseDeserializer deserializer);
 
   @protected
+  Found sse_decode_found(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -245,6 +260,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Folder> sse_decode_list_folder(SseDeserializer deserializer);
+
+  @protected
+  List<Found> sse_decode_list_found(SseDeserializer deserializer);
 
   @protected
   List<Outgoing> sse_decode_list_outgoing(SseDeserializer deserializer);
@@ -263,6 +281,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Summary> sse_decode_list_summary(SseDeserializer deserializer);
+
+  @protected
+  List<Tally> sse_decode_list_tally(SseDeserializer deserializer);
 
   @protected
   Listing sse_decode_listing(SseDeserializer deserializer);
@@ -307,6 +328,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Summary sse_decode_summary(SseDeserializer deserializer);
+
+  @protected
+  Tally sse_decode_tally(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -393,6 +417,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_folder_kind(FolderKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_found(Found self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -409,6 +436,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_folder(List<Folder> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_found(List<Found> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_outgoing(List<Outgoing> self, SseSerializer serializer);
@@ -436,6 +466,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_summary(List<Summary> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_tally(List<Tally> self, SseSerializer serializer);
 
   @protected
   void sse_encode_listing(Listing self, SseSerializer serializer);
@@ -484,6 +517,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_summary(Summary self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tally(Tally self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

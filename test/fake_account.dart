@@ -1,5 +1,6 @@
 import 'package:buzon/contacts.dart';
 import 'package:buzon/service.dart';
+import 'package:buzon/src/rust/api.dart' show Tally;
 
 // Direcciones sin nombre, y al revés.
 List<Address> to(List<String> emails) => [
@@ -24,14 +25,38 @@ class FakeAccount extends Account {
   Future<void> sync(Folder f, {required bool asked}) async =>
       copy[f.path] = await fetch(f);
   @override
-  Future<(List<Note>, bool, int)> list(Folder f, int most) async {
+  Future<(List<Note>, bool)> list(Folder f, int most) async {
     final all = copy[f.path] ?? const <Note>[];
     return (
       [...all.take(most)],
       all.length > most || (undone[f.path]?.isNotEmpty ?? false),
-      all.where((n) => !n.seen).length,
     );
   }
+
+  @override
+  Future<List<Tally>> tally() async => [
+    for (final MapEntry(:key, value: all) in copy.entries)
+      Tally(
+        folder: key,
+        all: all.length,
+        unread: all.where((n) => !n.seen).length,
+        flagged: all.where((n) => n.flagged).length,
+      ),
+  ];
+  @override
+  Future<List<Note>> gatherAll({required bool flagged}) async => [
+    for (final f in folders)
+      if (Account.gathers(f, flagged: flagged))
+        for (final n in copy[f.path] ?? const <Note>[])
+          if (flagged ? n.flagged : !n.seen) n,
+  ];
+  // Las conversaciones que tenga la prueba. Sin decir nada, el mensaje solo.
+  final talks = <List<Note>>[];
+  @override
+  Future<List<Note>> talk(Note n) async =>
+      talks.where((all) => all.any(n.same)).firstOrNull ?? [n];
+  @override
+  Future<int> used() async => 0;
 
   // Lo más antiguo de cada carpeta, que aún no se ha descargado.
   final undone = <String, List<Note>>{};
@@ -77,8 +102,20 @@ class FakeAccount extends Account {
   }
 
   @override
-  Future<void> moveOnServer(List<Note> all, Folder to) async =>
-      done.add('mover ${all.map((n) => n.uid).join(',')} a ${to.path}');
+  Future<void> moveOnServer(List<Note> all, Folder to) async {
+    done.add('mover ${all.map((n) => n.uid).join(',')} a ${to.path}');
+    final gone = {for (final n in all) n.key};
+    copy.updateAll(
+      (_, old) => [
+        for (final n in old)
+          if (!gone.contains(n.key)) n,
+      ],
+    );
+  }
+
+  @override
+  Future<void> flagOnServer(List<Note> all, bool on) async =>
+      done.add('bandera ${all.map((n) => n.uid).join(',')} $on');
   @override
   Future<void> markOnServer(List<Note> all, bool seen) async =>
       done.add('marcar ${all.map((n) => n.uid).join(',')} $seen');

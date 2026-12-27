@@ -21,6 +21,8 @@ const KEY: &str = include_str!("../pruebas/servidor.key");
 pub struct Stored {
     pub uid: u32,
     pub seen: bool,
+    pub answered: bool,
+    pub flagged: bool,
     pub deleted: bool,
     pub raw: Vec<u8>,
 }
@@ -40,6 +42,8 @@ impl Mailbox {
         self.mails.push(Stored {
             uid,
             seen,
+            answered: false,
+            flagged: false,
             deleted: false,
             raw: raw.into(),
         });
@@ -432,10 +436,18 @@ impl Client {
             }
             "FETCH" => {
                 for (i, m) in chosen {
-                    let flags = if m.seen { "\\Seen" } else { "" };
+                    let flags: Vec<_> = [
+                        (m.seen, "\\Seen"),
+                        (m.answered, "\\Answered"),
+                        (m.flagged, "\\Flagged"),
+                    ]
+                    .into_iter()
+                    .filter_map(|(on, name)| on.then_some(name))
+                    .collect();
+                    let flags = flags.join(" ");
                     let start = format!("* {} FETCH (UID {}", i + 1, m.uid);
                     let head = m.raw.windows(4).position(|w| w == b"\r\n\r\n");
-                    let head = &m.raw[..head.map_or(m.raw.len(), |i| i + 4)];
+                    let (head, text) = m.raw.split_at(head.map_or(m.raw.len(), |i| i + 4));
                     out.extend(start.bytes());
                     if what.contains("FLAGS") {
                         out.extend(format!(" FLAGS ({flags})").bytes());
@@ -447,6 +459,11 @@ impl Client {
                         let name = "BODY[HEADER.FIELDS (SUBJECT)]";
                         out.extend(format!(" {name} {{{}}}\r\n", head.len()).bytes());
                         out.extend(head);
+                    }
+                    if what.contains("BODY.PEEK[TEXT]<0.3000>") {
+                        let text = &text[..text.len().min(3000)];
+                        out.extend(format!(" BODY[TEXT]<0> {{{}}}\r\n", text.len()).bytes());
+                        out.extend(text);
                     }
                     if what.contains("BODY.PEEK[]") {
                         out.extend(format!(" BODY[] {{{}}}\r\n", m.raw.len()).bytes());
@@ -462,6 +479,12 @@ impl Client {
                         if what.contains("\\Seen") {
                             m.seen = on;
                         }
+                        if what.contains("\\Answered") {
+                            m.answered = on;
+                        }
+                        if what.contains("\\Flagged") {
+                            m.flagged = on;
+                        }
                         if what.contains("\\Deleted") {
                             m.deleted = on;
                         }
@@ -473,6 +496,8 @@ impl Client {
                 state.mailboxes.iter().find(|m| m.path == to)?;
                 for (_, m) in chosen {
                     state.mailbox(to).add(m.raw, m.seen);
+                    let copy = state.mailbox(to).mails.last_mut()?;
+                    (copy.answered, copy.flagged) = (m.answered, m.flagged);
                 }
                 if verb == "MOVE" {
                     state

@@ -72,9 +72,11 @@ void main() {
     // Cinco minutos antes ya es ayer, aunque ese día durase 23 horas.
     expect(group(DateTime(2026, 3, 29, 23, 59), now), 'Ayer');
     expect(group(DateTime(2026, 3, 29), now), 'Ayer');
-    expect(group(DateTime(2026, 3, 28, 23), now), 'Últimos 7 días');
-    expect(group(DateTime(2026, 3, 24), now), 'Últimos 7 días');
-    expect(group(DateTime(2026, 3, 23, 23), now), 'Anteriores');
+    // Es lunes: el sábado ya es de la semana pasada.
+    expect(group(DateTime(2026, 3, 28, 23), now), 'Este mes');
+    expect(group(DateTime(2026, 3, 1), now), 'Este mes');
+    expect(group(DateTime(2026, 2, 28, 23), now), 'Febrero');
+    expect(group(DateTime(2025, 12, 31), now), 'Diciembre de 2025');
   });
   // La letra de las pruebas es mucho más ancha que la de verdad.
   setUpAll(() async {

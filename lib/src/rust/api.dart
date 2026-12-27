@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `who`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `partial_cmp`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `partial_cmp`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Engine>>
 abstract class Engine implements RustOpaqueInterface {
@@ -32,11 +32,23 @@ abstract class Engine implements RustOpaqueInterface {
     required int validity,
   });
 
+  /// Pone o quita la bandera. Sin red, el servidor se entera más tarde.
+  Future<void> flag({
+    required String folder,
+    required List<int> uids,
+    required int validity,
+    required bool on_,
+  });
+
   /// Entrega un mensaje de la salida. `asked`: lo pide quien usa la aplicación. Si no, solo
   /// sale lo que se puede repetir sin peligro.
   Future<Sent> flush({required String id, required bool asked});
 
   Future<List<Folder>> folders();
+
+  /// Los mensajes sin leer de todas las carpetas, salvo lo no deseado y la papelera. Con
+  /// `flagged`, los que tienen bandera. Del más nuevo al más antiguo.
+  Future<List<Found>> gather({required bool flagged, required int most});
 
   /// Guarda desde ahora la copia en este equipo, cifrada.
   Future<void> keep({required LocalCopy copy});
@@ -125,8 +137,16 @@ abstract class Engine implements RustOpaqueInterface {
 
   Future<void> syncFolders({required bool asked});
 
+  /// La conversación de un mensaje, contándolo a él, del más antiguo al más nuevo.
+  Future<List<Found>> talk({required String folder, required int uid});
+
+  Future<List<Tally>> tally();
+
   /// Saca un mensaje de la salida para seguir escribiéndolo.
   Future<OpenDraft> unpost({required String id});
+
+  /// Lo que ocupan los mensajes guardados enteros, en bytes.
+  Future<PlatformInt64> used();
 }
 
 /// Persona de una cabecera. El nombre puede faltar.
@@ -270,6 +290,31 @@ class Folder {
 
 /// Para qué sirve cada carpeta, en el orden en que se enseñan.
 enum FolderKind { inbox, sent, drafts, archive, other, junk, trash }
+
+/// Mensaje con la carpeta en la que está, para juntar los de varias.
+class Found {
+  final String folder;
+  final int validity;
+  final Summary item;
+
+  const Found({
+    required this.folder,
+    required this.validity,
+    required this.item,
+  });
+
+  @override
+  int get hashCode => folder.hashCode ^ validity.hashCode ^ item.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Found &&
+          runtimeType == other.runtimeType &&
+          folder == other.folder &&
+          validity == other.validity &&
+          item == other.item;
+}
 
 /// Mensajes de una carpeta, del más nuevo al más antiguo. `validity` cambia si el
 /// servidor vuelve a numerarlos: hay que darlo al abrir o mover uno. `older`: hay más.
@@ -487,9 +532,14 @@ class Server {
 
 /// Mensaje de una lista. `people` es quien lo envía o, en los propios, quien lo recibe.
 /// `time` son los segundos desde 1970 y `thread`, los identificadores de la conversación.
+/// `clip`: lleva adjuntos. `glimpse`: cómo empieza el texto; vacío si no se sabe.
 class Summary {
   final int uid;
   final bool seen;
+  final bool answered;
+  final bool flagged;
+  final bool clip;
+  final String glimpse;
   final List<Address> people;
   final List<Address> replyTo;
   final List<Address> to;
@@ -502,6 +552,10 @@ class Summary {
   const Summary({
     required this.uid,
     required this.seen,
+    required this.answered,
+    required this.flagged,
+    required this.clip,
+    required this.glimpse,
     required this.people,
     required this.replyTo,
     required this.to,
@@ -516,6 +570,10 @@ class Summary {
   int get hashCode =>
       uid.hashCode ^
       seen.hashCode ^
+      answered.hashCode ^
+      flagged.hashCode ^
+      clip.hashCode ^
+      glimpse.hashCode ^
       people.hashCode ^
       replyTo.hashCode ^
       to.hashCode ^
@@ -532,6 +590,10 @@ class Summary {
           runtimeType == other.runtimeType &&
           uid == other.uid &&
           seen == other.seen &&
+          answered == other.answered &&
+          flagged == other.flagged &&
+          clip == other.clip &&
+          glimpse == other.glimpse &&
           people == other.people &&
           replyTo == other.replyTo &&
           to == other.to &&
@@ -540,4 +602,33 @@ class Summary {
           thread == other.thread &&
           time == other.time &&
           subject == other.subject;
+}
+
+/// Cuántos mensajes hay en una carpeta de la copia.
+class Tally {
+  final String folder;
+  final int all;
+  final int unread;
+  final int flagged;
+
+  const Tally({
+    required this.folder,
+    required this.all,
+    required this.unread,
+    required this.flagged,
+  });
+
+  @override
+  int get hashCode =>
+      folder.hashCode ^ all.hashCode ^ unread.hashCode ^ flagged.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Tally &&
+          runtimeType == other.runtimeType &&
+          folder == other.folder &&
+          all == other.all &&
+          unread == other.unread &&
+          flagged == other.flagged;
 }

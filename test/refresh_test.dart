@@ -50,7 +50,7 @@ class _Slow extends FakeAccount {
   int asked = 0;
   Completer<void>? wait;
   @override
-  Future<(List<Note>, bool, int)> list(Folder f, int most) async {
+  Future<(List<Note>, bool)> list(Folder f, int most) async {
     asked++;
     final rows = await super.list(f, most);
     await wait?.future;

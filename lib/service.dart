@@ -93,8 +93,22 @@ String when(DateTime d) => switch (_daysAgo(d, DateTime.now())) {
   1 => 'ayer a las ${clock(d)}',
   _ => fullDate(d),
 };
-String fullDate(DateTime d) =>
-    '${_pad(d.day)}/${_pad(d.month)}/${d.year} a las ${clock(d)}';
+String dayDate(DateTime d) => '${_pad(d.day)}/${_pad(d.month)}/${d.year}';
+String fullDate(DateTime d) => '${dayDate(d)} a las ${clock(d)}';
+const _months = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
 
 // El asunto, o que no lo tiene.
 String titled(String subject) => subject.isEmpty ? '(Sin asunto)' : subject;
@@ -102,7 +116,12 @@ String titled(String subject) => subject.isEmpty ? '(Sin asunto)' : subject;
 class Note {
   final int uid, validity;
   final Folder folder;
-  bool seen;
+  bool seen, flagged;
+  // Ya se ha contestado.
+  bool answered;
+  final bool clip;
+  // Cómo empieza el texto. Vacío si no se sabe todavía.
+  final String glimpse;
   final String subject;
   final DateTime date;
   final List<Person> people, replyTo, to, cc, bcc;
@@ -123,6 +142,10 @@ class Note {
     this.cc = const [],
     this.bcc = const [],
     this.thread = '',
+    this.answered = false,
+    this.flagged = false,
+    this.clip = false,
+    this.glimpse = '',
     this.sample,
   });
   // Como en el servidor: en la otra carpeta es otro mensaje, con otro número.
@@ -139,15 +162,17 @@ class Note {
     cc: cc,
     bcc: bcc,
     thread: thread,
+    answered: answered,
+    flagged: flagged,
+    clip: clip,
+    glimpse: glimpse,
     sample: sample,
   );
+  // Lo que lo distingue de cualquier otro de la cuenta.
+  (String, int, int) get key => (folder.path, validity, uid);
   bool get outgoing => folder.outgoing;
   // Al actualizar llegan objetos nuevos del mismo mensaje.
-  bool same(Note? n) =>
-      n != null &&
-      n.uid == uid &&
-      n.validity == validity &&
-      n.folder.path == folder.path;
+  bool same(Note? n) => n != null && n.key == key;
   // Quien escribe puede pedir que se le conteste en otra dirección (Reply-To).
   Person? get replyTarget => replyTo.firstOrNull ?? people.firstOrNull;
   bool get repliesElsewhere =>
@@ -197,16 +222,21 @@ class Note {
       ? 'Sin destinatario'
       : 'Sin dirección';
   int daysAgo(DateTime now) => _daysAgo(date, now);
-  String group(DateTime now) => switch (daysAgo(now)) {
-    <= 0 => 'Hoy',
-    1 => 'Ayer',
-    < 7 => 'Últimos 7 días',
-    _ => 'Anteriores',
-  };
+  // Título bajo el que va en la lista. La semana empieza el lunes.
+  String group(DateTime now) {
+    final days = daysAgo(now);
+    if (days <= 0) return 'Hoy';
+    if (days == 1) return 'Ayer';
+    if (days < now.weekday) return 'Esta semana';
+    if (date.year == now.year && date.month == now.month) return 'Este mes';
+    final month = _months[date.month - 1];
+    return date.year == now.year ? month : '$month de ${date.year}';
+  }
+
   String get shortDate => switch (daysAgo(DateTime.now())) {
     0 => clock(date),
     1 => 'Ayer',
-    _ => '${_pad(date.day)}/${_pad(date.month)}',
+    _ => dayDate(date),
   };
   String get longDate => when(date);
 }
@@ -489,12 +519,122 @@ class Account {
   final found = <String, List<Note>>{};
   List<Note> get hits => _visible(found.values.expand((all) => all));
   List<Note> _visible(Iterable<Note> all) {
-    final gone = {for (final n in hidden) (n.folder.path, n.validity, n.uid)};
+    final gone = {for (final n in hidden) n.key};
     return [
       for (final n in all)
-        if (!gone.contains((n.folder.path, n.validity, n.uid))) n,
+        if (!gone.contains(n.key)) n,
     ];
   }
+
+  // Los que están sin leer en todas las carpetas (`false`) y los que tienen bandera
+  // (`true`), para verlos juntos.
+  final gathered = <bool, List<Note>>{};
+  List<Note> marked({required bool flagged}) =>
+      _visible(gathered[flagged] ?? const []);
+  static const _own = {FolderKind.inbox, FolderKind.archive, FolderKind.other};
+  // Las carpetas que cuentan en cada una de esas dos listas. El motor hace lo mismo.
+  static bool gathers(Folder f, {required bool flagged}) => flagged
+      ? f.kind != FolderKind.junk && f.kind != FolderKind.trash
+      : _own.contains(f.kind);
+
+  // `keep`: lo que se acaba de leer sigue en la lista hasta que se cambia a otra.
+  Future<void> gather({required bool flagged, bool keep = false}) async {
+    for (var tries = 0; tries < 3; tries++) {
+      final before = _changes;
+      final now = await gatherAll(flagged: flagged);
+      if (before != _changes) continue;
+      final known = {for (final n in now) n.key};
+      gathered[flagged] = [
+        ...now,
+        if (keep)
+          for (final n in gathered[flagged] ?? const <Note>[])
+            if ((flagged ? !n.flagged : n.seen) && !known.contains(n.key)) n,
+      ]..sort((a, b) => b.date.compareTo(a.date));
+      return;
+    }
+  }
+
+  Future<List<Note>> gatherAll({required bool flagged}) async => demo
+      ? [
+          for (final f in folders)
+            if (gathers(f, flagged: flagged))
+              for (final n in mail[f.path] ?? const <Note>[])
+                if (flagged ? n.flagged : !n.seen) n,
+        ]
+      : _found(await (await engine).gather(flagged: flagged, most: 500));
+
+  // La conversación de un mensaje, contándolo a él, del más antiguo al más nuevo.
+  Future<List<Note>> talk(Note n) async {
+    if (!demo) {
+      return _found(
+        await (await engine).talk(folder: n.folder.path, uid: n.uid),
+      );
+    }
+    final root = n.thread.split(' ').first;
+    return [
+      for (final all in mail.values)
+        for (final m in all)
+          if (m == n ||
+              root.isNotEmpty &&
+                  m.folder.kind != FolderKind.trash &&
+                  m.thread.split(' ').first == root)
+            m,
+    ]..sort((a, b) => a.date.compareTo(b.date));
+  }
+
+  List<Note> _found(List<rust.Found> all) => [
+    for (final m in all)
+      if (folders.where((f) => f.path == m.folder).firstOrNull case final f?)
+        _note(f, m.validity, m.item),
+  ];
+
+  // Cuántos hay en la copia de cada carpeta, además de los que están en `mail`. Lo de la
+  // lista se cuenta en ella, para que los números cambien nada más abrir un mensaje.
+  final _rest = <String, ({int all, int unread, int flagged})>{};
+  Future<void> count() async {
+    for (var tries = 0; tries < 3; tries++) {
+      final before = _changes;
+      final all = await tally();
+      if (before != _changes) continue;
+      _rest.clear();
+      for (final t in all) {
+        final listed = mail[t.folder] ?? const <Note>[];
+        _rest[t.folder] = (
+          all: t.all - listed.length,
+          unread: t.unread - _unread(listed),
+          flagged: t.flagged - listed.where((n) => n.flagged).length,
+        );
+      }
+      return;
+    }
+  }
+
+  // Lo que hay en la copia. En la demo todo está ya en `mail`.
+  Future<List<rust.Tally>> tally() async =>
+      demo ? const [] : await (await engine).tally();
+
+  int _count(Folder f, int? rest, bool Function(Note) which) {
+    final listed = mail[f.path] ?? const <Note>[];
+    final own = {for (final n in listed) n.key};
+    return (rest ?? 0) +
+        _visible(listed).where(which).length -
+        hidden
+            .where((n) => n.folder.path == f.path && !own.contains(n.key))
+            .where(which)
+            .length;
+  }
+
+  int unreadIn(Folder f) => _count(f, _rest[f.path]?.unread, (n) => !n.seen);
+  int flaggedIn(Folder f) =>
+      _count(f, _rest[f.path]?.flagged, (n) => n.flagged);
+  int messagesIn(Folder f) => _count(f, _rest[f.path]?.all, (n) => true);
+  // Lo que dicen «Sin leer» y «Marcados».
+  int marks({required bool flagged}) => folders
+      .where((f) => gathers(f, flagged: flagged))
+      .fold(0, (sum, f) => sum + (flagged ? flaggedIn(f) : unreadIn(f)));
+
+  // Lo que ocupan en este equipo los mensajes guardados enteros, en bytes.
+  Future<int> used() async => demo ? 0 : await (await engine).used();
 
   // Busca en los mensajes enteros de una carpeta, también en los que no se han descargado.
   // El servidor distingue «reunion» de «reunión»: en quién escribe y el asunto se busca
@@ -552,10 +692,8 @@ class Account {
     ];
   }
 
-  // Los que están sin leer en Entrada. Los de la lista se cuentan aquí, para que el número
-  // cambie nada más abrir uno; `_deeper` son los más antiguos, que no están en ella.
-  int _deeper = 0;
-  int get unread => _deeper + _unread(notes(inbox));
+  // Los que están sin leer en Entrada.
+  int get unread => unreadIn(inbox);
   static int _unread(List<Note> all) => all.where((n) => !n.seen).length;
 
   List<Note> get outbox => notes(sentFolder);
@@ -602,12 +740,11 @@ class Account {
     if (demo) return;
     for (var tries = 0; tries < 3; tries++) {
       final before = _changes;
-      final (rows, more, unread) = await list(f, _most[f.path] ?? page);
+      final (rows, more) = await list(f, _most[f.path] ?? page);
       if (before == _changes) {
         mail[f.path] = rows;
-        if (f.path == inbox.path) _deeper = unread - _unread(rows);
         more ? older.add(f.path) : older.remove(f.path);
-        return;
+        return count();
       }
     }
   }
@@ -635,31 +772,33 @@ class Account {
     await reload(f);
   }
 
-  // Los `most` más nuevos de la copia, si hay más y cuántos hay sin leer en total.
-  Future<(List<Note>, bool, int)> list(Folder f, int most) async {
+  // Los `most` más nuevos de la copia, y si hay más.
+  Future<(List<Note>, bool)> list(Folder f, int most) async {
     final data = await (await engine).listing(folder: f.path, most: most);
-    return (_notes(f, data), data.older, data.unread);
+    return (_notes(f, data), data.older);
   }
 
-  List<Note> _notes(Folder f, rust.Listing data) {
-    return [
-      for (final m in data.items)
-        Note(
-          m.uid,
-          data.validity,
-          f,
-          m.seen,
-          m.subject,
-          DateTime.fromMillisecondsSinceEpoch(m.time * 1000),
-          people(m.people, f.outgoing ? 'Enviados' : 'Remitente'),
-          replyTo: people(m.replyTo, 'Remitente'),
-          to: people(m.to, 'Para'),
-          cc: people(m.cc, 'CC'),
-          bcc: people(m.bcc, 'CCO'),
-          thread: m.thread,
-        ),
-    ];
-  }
+  List<Note> _notes(Folder f, rust.Listing data) => [
+    for (final m in data.items) _note(f, data.validity, m),
+  ];
+  Note _note(Folder f, int validity, rust.Summary m) => Note(
+    m.uid,
+    validity,
+    f,
+    m.seen,
+    m.subject,
+    DateTime.fromMillisecondsSinceEpoch(m.time * 1000),
+    people(m.people, f.outgoing ? 'Enviados' : 'Remitente'),
+    replyTo: people(m.replyTo, 'Remitente'),
+    to: people(m.to, 'Para'),
+    cc: people(m.cc, 'CC'),
+    bcc: people(m.bcc, 'CCO'),
+    thread: m.thread,
+    answered: m.answered,
+    flagged: m.flagged,
+    clip: m.clip,
+    glimpse: m.glimpse,
+  );
 
   // Leer un mensaje también lo marca como leído. Si ya se había abierto, no hace falta red.
   Future<Content> read(Note n) async {
@@ -671,7 +810,14 @@ class Account {
             validity: n.validity,
           );
     setSeen([n], true);
+    await _counted();
     return content;
+  }
+
+  // La copia acaba de cambiar: una lista leída antes ya no vale, y los números tampoco.
+  Future<void> _counted() async {
+    _changes++;
+    await count().catchError((_) {});
   }
 
   // Lo que se hace con varios mensajes se pide carpeta por carpeta.
@@ -692,13 +838,39 @@ class Account {
       setSeen(part, seen);
       try {
         await markOnServer(part, seen);
-        // La copia acaba de cambiar: una lista leída antes ya no vale.
-        _changes++;
+        await _counted();
       } catch (_) {
         setSeen(part, !seen);
         rethrow;
       }
     }
+  }
+
+  // Poner o quitar la bandera. También vale sin red.
+  Future<void> flag(List<Note> all, {required bool on}) async {
+    for (final part in _together([
+      for (final n in all)
+        if (n.flagged != on) n,
+    ])) {
+      setFlag(part, on);
+      try {
+        await flagOnServer(part, on);
+        await _counted();
+      } catch (_) {
+        setFlag(part, !on);
+        rethrow;
+      }
+    }
+  }
+
+  Future<void> flagOnServer(List<Note> all, bool on) async {
+    if (demo) return;
+    await (await engine).flag(
+      folder: all.first.folder.path,
+      uids: _numbers(all),
+      validity: all.first.validity,
+      on_: on,
+    );
   }
 
   Future<void> markOnServer(List<Note> all, bool seen) async {
@@ -719,6 +891,7 @@ class Account {
       await moveOnServer(part, to);
       _changes++;
       _drop(part);
+      if (!demo) await _counted();
       if (demo) {
         mail[to.path] = [
           for (final n in part) n.copyTo(to, 1000 + ++_changes),
@@ -744,8 +917,8 @@ class Account {
     for (final part in _together(all)) {
       _changes++;
       await eraseOnServer(part);
-      _changes++;
       _drop(part);
+      await _counted();
     }
   }
 
@@ -763,19 +936,20 @@ class Account {
       for (final n in seen)
         if (n.uid <= last.uid) n,
     ]);
+    await _counted();
   }
 
   // Quita de la lista unos mensajes de la misma carpeta.
   void _drop(List<Note> gone) {
-    final path = gone.first.folder.path, all = {for (final n in gone) n.uid};
+    final path = gone.first.folder.path, all = {for (final n in gone) n.key};
+    List<Note> rest(List<Note> old) => [
+      for (final m in old)
+        if (!all.contains(m.key)) m,
+    ];
     for (final lists in [mail, found]) {
-      if (lists[path] case final old?) {
-        lists[path] = [
-          for (final m in old)
-            if (m.validity != gone.first.validity || !all.contains(m.uid)) m,
-        ];
-      }
+      if (lists[path] case final old?) lists[path] = rest(old);
     }
+    gathered.updateAll((_, old) => rest(old));
   }
 
   Future<void> eraseOnServer(List<Note> all) async {
@@ -798,15 +972,17 @@ class Account {
   }
 
   // Al actualizar llegan objetos nuevos: se cambian también los de la lista.
-  void setSeen(List<Note> all, bool seen) {
+  void setSeen(List<Note> all, bool seen) => _change(all, (n) => n.seen = seen);
+  void setFlag(List<Note> all, bool on) => _change(all, (n) => n.flagged = on);
+  void _change(List<Note> all, void Function(Note) set) {
     _changes++;
-    for (final n in all) {
-      n.seen = seen;
-      for (final lists in [mail, found]) {
-        for (final m in lists[n.folder.path] ?? const <Note>[]) {
-          if (n.same(m)) m.seen = seen;
-        }
-      }
+    all.forEach(set);
+    final keys = {for (final n in all) n.key};
+    for (final lists in [mail, found, gathered]) {
+      lists.values
+          .expand((all) => all)
+          .where((n) => keys.contains(n.key))
+          .forEach(set);
     }
   }
 
@@ -866,22 +1042,13 @@ class Account {
     final f = sentFolder!;
     mail
         .putIfAbsent(f.path, () => [])
-        .insert(
-          0,
-          Note(
-            100 + outbox.length,
-            1,
-            f,
-            true,
-            d.subject,
-            DateTime.now(),
-            people([...d.to, ...d.cc], 'Enviados'),
-            to: people(d.to, 'Para'),
-            cc: people(d.cc, 'CC'),
-            bcc: people(d.bcc, 'CCO'),
-            sample: plainContent(d.body, d.attachments),
-          ),
-        );
+        .insert(0, _written(d, 100 + outbox.length, f));
+    // Como en el servidor: el contestado queda señalado.
+    for (final n in mail.values.expand((all) => all)) {
+      if (!n.outgoing && d.thread.isNotEmpty && n.thread == d.thread) {
+        n.answered = true;
+      }
+    }
     return const Sent(state: SendState.sent, note: '');
   }
 
@@ -895,25 +1062,28 @@ class Account {
     final uid = 1 + _kept.keys.fold<int>(100, max);
     _forget(id);
     _kept[uid] = OpenDraft(id: id, draft: d, formatted: false);
-    mail
-        .putIfAbsent(f.path, () => [])
-        .insert(
-          0,
-          Note(
-            uid,
-            1,
-            f,
-            true,
-            d.subject,
-            DateTime.now(),
-            people([...d.to, ...d.cc], 'Enviados'),
-            to: people(d.to, 'Para'),
-            cc: people(d.cc, 'CC'),
-            bcc: people(d.bcc, 'CCO'),
-            sample: plainContent(d.body, d.attachments),
-          ),
-        );
+    mail.putIfAbsent(f.path, () => []).insert(0, _written(d, uid, f));
   }
+
+  // Un mensaje escrito en la demo, en Enviados o en Borradores.
+  Note _written(Draft d, int uid, Folder f) => Note(
+    uid,
+    1,
+    f,
+    true,
+    d.subject,
+    DateTime.now(),
+    people([...d.to, ...d.cc], 'Enviados'),
+    to: people(d.to, 'Para'),
+    cc: people(d.cc, 'CC'),
+    bcc: people(d.bcc, 'CCO'),
+    thread: d.thread,
+    clip: d.attachments.isNotEmpty,
+    glimpse: _glimpse(d.body),
+    sample: plainContent(d.body, d.attachments),
+  );
+  static String _glimpse(String text) =>
+      text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   void _forget(String id) {
     final old = _kept.keys.where((uid) => _kept[uid]!.id == id).toList();
@@ -977,6 +1147,9 @@ class Account {
       List<Person> cc = const [],
       List<Attachment> files = const [],
       Content? sample,
+      String? thread,
+      bool answered = false,
+      bool flagged = false,
     }) {
       mail
           .putIfAbsent(folder.path, () => [])
@@ -998,6 +1171,11 @@ class Account {
               replyTo: [if (replyTo != null) Person('', replyTo, 'Remitente')],
               to: to,
               cc: cc,
+              thread: thread ?? '<$user-${folder.path}-$i@example.org>',
+              answered: answered,
+              flagged: flagged,
+              clip: files.isNotEmpty,
+              glimpse: _glimpse(body),
               sample: sample ?? plainContent(body, files),
             ),
           );
@@ -1034,6 +1212,7 @@ class Account {
       return;
     }
     label = 'Docente';
+    const calendar = '<calendario@example.org>';
     example(
       1,
       'Jefatura de estudios',
@@ -1047,6 +1226,7 @@ class Account {
         const Person('Marcos Ruiz', 'marcos@example.org', 'Para'),
       ],
       cc: const [Person('Coordinación TIC', 'tic@example.org', 'CC')],
+      thread: calendar,
     );
     example(
       2,
@@ -1075,6 +1255,7 @@ class Account {
       'Aula de informática disponible',
       'La segunda aula vuelve a estar disponible a partir del lunes.',
       1480,
+      answered: true,
     );
     example(
       6,
@@ -1092,6 +1273,7 @@ class Account {
       'Recogida de material',
       'Tenéis el material preparado en conserjería. Va la lista adjunta.',
       2900,
+      flagged: true,
       files: [
         Attachment(
           name: 'Material.txt',
@@ -1129,6 +1311,7 @@ class Account {
       'El jueves me viene bien.',
       150,
       folder: sent,
+      thread: calendar,
     );
     example(
       1,

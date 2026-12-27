@@ -87,6 +87,23 @@ Future<void> main() async {
     });
     check(news.contains(NewsKind.mail), 'el aviso de correo nuevo');
 
+    // Lo que sigue sin leer, lo que tiene bandera, cuántos hay y la conversación.
+    await engine.flag(
+      folder: 'INBOX',
+      uids: [uid],
+      validity: validity,
+      on_: true,
+    );
+    final flagged = await engine.gather(flagged: true, most: 200);
+    check(flagged.single.item.uid == uid, 'los que tienen bandera');
+    final unread = await engine.gather(flagged: false, most: 200);
+    check(unread.first.item.subject == 'Recién llegado', 'los no leídos');
+    final count = (await engine.tally()).firstWhere((t) => t.folder == 'INBOX');
+    check(count.all == 4 && count.flagged == 1, 'los números');
+    final talk = await engine.talk(folder: 'INBOX', uid: uid);
+    check(talk.single.item.uid == uid, 'la conversación');
+    check(await engine.used() >= 0, 'lo que ocupa');
+
     // Un borrador se guarda, se sustituye, se vuelve a abrir y se quita.
     const id = '<b1@educa.madrid.org>';
     Future<void> keep(String body) => engine.saveDraft(
