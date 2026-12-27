@@ -2,12 +2,12 @@
 #   makepkg -f
 # Cuando el repositorio sea público, `source` apuntará a la versión de GitHub, para AUR.
 pkgname=educamadrid-correo
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc="Buzón: cliente de correo para EducaMadrid, no oficial"
 arch=('x86_64')
 url="https://github.com/13Stokes31/educamadrid-correo"
-license=('custom')
+license=('GPL-3.0-only' 'OFL-1.1')
 depends=('gtk3' 'libsecret' 'glibc' 'libgcc' 'libstdc++' 'zlib')
 optdepends=('org.freedesktop.secrets: recordar la sesión (KWallet o GNOME Keyring)'
             'xdg-desktop-portal: ventanas de archivos del escritorio')

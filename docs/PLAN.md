@@ -110,6 +110,6 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 
 ## Preguntas abiertas para el autor
 
-1. ¿Es para uso propio, para el centro o para cualquier docente?
-2. ¿Se añaden a las sugerencias las personas que te han escrito?
-3. ¿Qué licencia tendrá el proyecto?
+1. ¿Se añaden a las sugerencias las personas que te han escrito?
+
+Resueltas el 27-12-2026: es para cualquier docente, con el repositorio público y licencia GPL-3.0.

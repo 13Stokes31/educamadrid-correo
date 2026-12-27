@@ -1,10 +1,10 @@
 # Buzón · Guía para Claude Code
 
-Cliente de correo independiente para EducaMadrid. Interfaz en Flutter y motor en Rust, unidos con flutter_rust_bridge 2.12.0. Nombre provisional. Interfaz y comentarios en español.
+Cliente de correo independiente para EducaMadrid. Interfaz en Flutter y motor en Rust, unidos con flutter_rust_bridge 2.12.0. Interfaz y comentarios en español. Código libre con licencia GPL-3.0 y repositorio público: nada personal ni del centro en el código, los documentos ni los commits.
 
 Plataformas, por orden: Linux (Arch con KDE Plasma), Android y Windows. Buzón debe funcionar de forma idéntica en Linux y Android: cada cambio de interfaz o de archivos se comprueba también en el emulador.
 
-Responde siempre en español, de forma concisa y directa. El autor está aprendiendo a programar: explica en una o dos frases el porqué de cada cambio.
+Responde siempre en español, de forma concisa y directa. Explica en una o dos frases el porqué de cada cambio, sin dar nada por sabido.
 
 ## Documentos
 

@@ -1,12 +1,20 @@
-# Buzón · 1.0.0
+# Buzón · 1.0.1
 
-Prototipo independiente para EducaMadrid. Interfaz adaptativa en Flutter, motor de correo en Rust y enlace mediante flutter_rust_bridge. El nombre es provisional. No existe un servidor intermedio del proyecto.
+Cliente de correo libre para EducaMadrid, en Linux y Android. Junta varias cuentas, trae los contactos y los grupos de la web, programa envíos, avisa del correo nuevo y busca al instante, porque guarda una copia cifrada en el equipo.
+
+**No es una aplicación oficial de EducaMadrid ni de la Comunidad de Madrid.** Se conecta directamente al servicio de correo: no hay ningún servidor intermedio, y ni la contraseña ni los mensajes pasan por nadie más. Antes de usarlo con el correo del centro, comprueba que sus normas lo permiten.
+
+| Claro | Oscuro |
+|---|---|
+| ![Lista y lectura en modo claro](docs/diseno/ordenador-claro.png) | ![Lista y lectura en modo oscuro](docs/diseno/ordenador-oscuro.png) |
 
 ## Instalar
 
-- **Arch y derivados:** `sudo pacman -U educamadrid-correo-1.0.0-1-x86_64.pkg.tar.zst`. Queda en el menú de aplicaciones y como `buzon` en el terminal. Se quita con `sudo pacman -R educamadrid-correo`.
-- **Otro Linux x86-64:** descomprime `buzon-1.0.0-linux-x86_64.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.38 o posterior.
-- **Android 7 o posterior, de 64 bits:** abre `buzon-1.0.0.apk` en el móvil. Para actualizar, instálalo encima, sin desinstalar: así no se pierden las cuentas.
+Los archivos están en [la última versión](https://github.com/13Stokes31/educamadrid-correo/releases/latest).
+
+- **Arch y derivados:** `sudo pacman -U` con el archivo `.pkg.tar.zst`. Queda en el menú de aplicaciones y como `buzon` en el terminal. Se quita con `sudo pacman -R educamadrid-correo`.
+- **Otro Linux x86-64:** descomprime el `.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.38 o posterior.
+- **Android 7 o posterior, de 64 bits:** abre el `.apk` en el móvil. Para actualizar, instálalo encima, sin desinstalar: así no se pierden las cuentas.
 - **Windows:** está preparado, pero aún no se ha compilado ni probado.
 
 ## Primer recorrido
@@ -166,7 +174,7 @@ Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: den
 
 ## Conexión real y límites
 
-Esta versión es experimental. Se ha probado sin credenciales reales. Para una prueba piloto utiliza una cuenta autorizada de pruebas desde España, en un equipo personal y sin datos del alumnado. No compartas contraseñas ni archivos VCF reales con el desarrollador.
+El autor lo ha probado con sus cuentas, en Linux y en Android, pero es un programa joven: si algo importante no cuadra, mira en la web. EducaMadrid solo deja entrar con programas de correo desde España. Si informas de un fallo, no adjuntes contraseñas, contactos ni mensajes reales.
 
 Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión, salvo en un equipo marcado como propio. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera. Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestran mensajes que pesen como máximo 40 MiB en total, con sus adjuntos.
 
@@ -178,24 +186,24 @@ Un mensaje se puede archivar, mover a la papelera o a cualquier otra carpeta. Du
 
 Los adjuntos se pueden guardar y, en Linux y Android, abrir con el programa del sistema. Solo se abren documentos, imágenes, audio y vídeo de tipos conocidos; los programas y las páginas web solo se guardan. La copia que se abre es de solo lectura y se borra al cerrar la sesión o la aplicación: para modificar un documento, guárdalo antes. Si la aplicación se interrumpe de golpe, la copia queda en la carpeta temporal del sistema, donde solo puede leerla tu usuario.
 
-El envío va en texto plano. Admite varios destinatarios, CC y CCO: la copia oculta no aparece en el mensaje que reciben los demás, solo en tu copia de Enviados. Si el servidor rechaza una dirección, no se envía a nadie. Se pueden adjuntar archivos, hasta 10 MB en total: EducaMadrid admite 15 MB por mensaje, y al enviarlos los adjuntos ocupan un tercio más. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación, y «Responder a todos» añade a los demás de Para y CC, sin tu propia dirección. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío. Si el servidor crea su propia copia, comprueba si aparecen duplicados durante el piloto.
+El envío va en texto plano. Admite varios destinatarios, CC y CCO: la copia oculta no aparece en el mensaje que reciben los demás, solo en tu copia de Enviados. Si el servidor rechaza una dirección, no se envía a nadie. Se pueden adjuntar archivos, hasta 10 MB en total: EducaMadrid admite 15 MB por mensaje, y al enviarlos los adjuntos ocupan un tercio más. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación, y «Responder a todos» añade a los demás de Para y CC, sin tu propia dirección. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío.
 
-El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el envío y la copia en Enviados. Sigue sin comprobar el acceso con doble factor. No se editan contactos de la web.
+Sigue sin comprobar el acceso con doble factor. No se editan contactos de la web.
 
 [Clientes de correo](https://ayuda.educa.madrid.org/books/correo/page/clientes-de-correo) · [Exportación de contactos](https://ayuda.educa.madrid.org/books/correo/page/grupos-de-contactos)
 
 ## Android
 
-Buzón tiene que comportarse igual en Linux y en Android. El 25-12-2026 se recorrió la demo en un emulador con Android 16: dos cuentas, adjuntos, contactos, recordar la contraseña, modo oscuro y botón Atrás. El 26-12-2026 se comprobó en el emulador, con la cuenta del autor, la conexión con EducaMadrid: Entrada, contactos y lista de programados. El 27-12-2026 se recorrió la demo con la interfaz nueva: lista, carpetas, lectura, redactar, selección y su menú, deslizar, guardar todos los adjuntos, Ajustes, Contactos, modo oscuro y botón Atrás. En un móvil real, el autor ha probado hasta la 0.1.2.
+Buzón tiene que comportarse igual en Linux y en Android. El 25-12-2026 se recorrió la demo en un emulador con Android 16: dos cuentas, adjuntos, contactos, recordar la contraseña, modo oscuro y botón Atrás. El 26-12-2026 se comprobó en el emulador, con la cuenta del autor, la conexión con EducaMadrid: Entrada, contactos y lista de programados. El 27-12-2026 se recorrió la demo con la interfaz nueva: lista, carpetas, lectura, redactar, selección y su menú, deslizar, guardar todos los adjuntos, Ajustes, Contactos, modo oscuro y botón Atrás. En un móvil real, el autor dio el visto bueno a la 0.1.5.
 
 Dos cosas las decide el sistema y no son idénticas: al guardar un adjunto suelto se usa la pantalla de archivos de Android, y al salir de Buzón se confirma el movimiento que se pudiera deshacer, porque Android puede cerrar la aplicación sin avisar.
 
-## Compilar desde el paquete de fuentes
+## Compilar
 
-Se ha usado Flutter 3.50.4, Dart 3.14.4 y Rust estable con Cargo. El código generado del puente se incluye. Comprueba los requisitos locales con `flutter doctor -v`.
+Se ha usado Flutter 3.50.3, Dart 3.14.3 y Rust estable con Cargo. El código generado del puente se incluye. Comprueba los requisitos locales con `flutter doctor -v`.
 
 - Linux x86-64. Instala el entorno Flutter para Linux, Clang, CMake, Ninja, pkg-config y las cabeceras GTK 3 y libsecret. Ejecuta `./compilar.sh linux`. El programa queda en `build/linux/x64/release/bundle/`. Para el paquete de Arch, ejecuta después `makepkg -f` en `linux/paquete/`.
-- Android ARM64. Requiere el SDK de Android, NDK, JDK y Flutter configurados. Define ANDROID_NDK_HOME con la ruta del NDK instalado. Instala cargo-ndk mediante `cargo install cargo-ndk --locked` y ejecuta `./compilar.sh android`. Se usa la firma de pruebas de la plantilla. No distribuyas esta compilación como versión oficial.
+- Android ARM64. Requiere el SDK de Android, NDK, JDK y Flutter configurados. Define ANDROID_NDK_HOME con la ruta del NDK instalado. Instala cargo-ndk mediante `cargo install cargo-ndk --locked` y ejecuta `./compilar.sh android`. Si existe `android/key.properties`, firma con la clave que indica; si no, con la de pruebas de tu equipo, que no sirve para repartirla. Un APK con otra firma no se puede instalar encima.
 - Windows x64. Usa el entorno de Visual Studio con desarrollo de escritorio de C++, Rust MSVC y Flutter para Windows. Desde PowerShell ejecuta `.\compilar.ps1`. Conserva el directorio Release completo.
 
 El motor incluye SQLCipher y OpenSSL, que se compilan desde su código: la primera compilación tarda unos minutos más y necesita Perl y un compilador de C.
@@ -210,3 +218,9 @@ flutter test
 ```
 
 Para cambiar la API de Rust, regenera los enlaces desde la raíz con `flutter_rust_bridge_codegen generate` usando la versión 2.12.0. El registro de compilación de Rust advierte de una obsolescencia del proveedor ring y de incompatibilidad futura de imap-proto 0.10.2. Revisar dependencias y validar el servicio real antes de cualquier despliegue en el centro.
+
+## Licencia
+
+Buzón es software libre: puedes usarlo, estudiarlo, cambiarlo y repartirlo según la [GPL-3.0](LICENSE) (`GPL-3.0-only`). Si repartes una versión modificada, tienes que ofrecer también su código con la misma licencia. Se entrega sin ninguna garantía.
+
+La letra Geist y la Schibsted Grotesk del icono tienen licencia SIL OFL 1.1, incluida junto a cada una.
