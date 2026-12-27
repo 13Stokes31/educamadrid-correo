@@ -98,6 +98,20 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Al mover, explicar por qué un mensaje no puede ir a la carpeta de otra cuenta. Si se eligen de varias, van los que pueden y los demás siguen seleccionados (27-12-2026).
 - [x] Visto bueno del autor en el ordenador y en el móvil (27-12-2026). Con él, versión 1.0.0.
 
+## Siguiente versión: 1.1.0
+
+Pedida por el autor el 27-12-2026, mientras usa unos días la 1.0.2. Sobre todo, que Windows haga lo mismo que Linux.
+
+- [ ] Windows: abrir los enlaces de los mensajes en el navegador predeterminado (M20).
+- [ ] Windows: abrir los adjuntos con el programa del sistema, solo los tipos que ya se abren en Linux.
+- [ ] Windows: avisos de correo nuevo, al momento y con el mismo ajuste de cuánto enseñan.
+- [ ] Windows: icono junto al reloj, con el número de mensajes sin leer, para seguir en segundo plano al cerrar la ventana.
+- [ ] Windows: probarlo con una cuenta real, el instalador y la portable, también en un equipo que no deje instalar programas. Lo tiene que hacer el autor.
+- [ ] Linux: añadir `xdg-utils` a lo que necesita el paquete de AUR. Sin él no se abren enlaces ni adjuntos.
+- [ ] Corregir lo que el autor encuentre estos días con la 1.0.2.
+
+Terminada cuando la demo de Windows abra enlaces y adjuntos, avise y siga en segundo plano, y el autor la dé por buena.
+
 ## Fase 6. Lo que la diferencia
 
 - [ ] Modo proyector: una tecla oculta remitentes y textos.
@@ -106,7 +120,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [ ] Idea del autor (27-12-2026), sin decidir: preparar borradores de respuesta con un asistente de IA. Quien lo haga no recibiría la dirección de quien escribe; el resto del mensaje no sería anónimo. Apagado de serie, con el texto a la vista antes de que salga y sin poder enviar nada. Los mensajes del alumnado y las familias llevan datos personales: antes, consultarlo con protección de datos.
 - [x] Android: compilación y mismas funciones que en Linux, comprobadas en el emulador.
 - [x] Android: sincronización periódica y notificaciones, también con Buzón cerrado (lo espera el autor, 26-12-2026). Sin servidor propio no hay aviso inmediato: decidido mirar cada cierto tiempo, no quedarse siempre activo. Cada 15 minutos, el mínimo de Android, que puede retrasarlo con el móvil en reposo; solo con red y sin batería baja. Con un interruptor para apagarlo (aceptado por el autor).
-- [ ] Windows, en dos versiones (pedido por el autor el 26-12-2026): instalable y portable, una carpeta que se abre sin instalar nada. La portable le interesa para ordenadores donde no se pueden instalar programas. Las dos se compilan en GitHub desde la 1.0.1, con las bibliotecas de Visual C++ y un instalador que no pide administrador, y una prueba comprueba que se abren (27-12-2026). Falta probarlas en un equipo real con una cuenta, abrir adjuntos con el programa del sistema, el icono de segundo plano y las notificaciones, al momento como en Linux.
+- [x] Windows, en dos versiones (pedido por el autor el 26-12-2026): instalable y portable, una carpeta que se abre sin instalar nada. La portable le interesa para ordenadores donde no se pueden instalar programas. Las dos se compilan en GitHub desde la 1.0.1, con las bibliotecas de Visual C++ y un instalador que no pide administrador, y una prueba comprueba que se abren (27-12-2026). Lo que le falta para igualar a Linux está en «Siguiente versión».
 
 ## Preguntas abiertas para el autor
 
