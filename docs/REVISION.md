@@ -94,7 +94,7 @@ Cada hallazgo indica su base:
 |---|---|---|---|
 | M1 | `mail.rs:107` | Un correo sin fecha válida aparece como de 1970 | Reproducido |
 | M2 | `service.dart:29` | La fecha corta no muestra el año | Leído |
-| M3 | `main.dart:29` | Falta la localización: los textos propios de Flutter saldrán en inglés | Leído |
+| M3 | `main.dart:29` | Falta la localización: los textos propios de Flutter saldrán en inglés. Corregido el 27-12-2026 con las traducciones que ya trae `material_ui`, sin añadir dependencias | Leído |
 | M4 | `main.dart:524` | La hora tiene un contraste de 4,37 sobre blanco y 3,95 en la fila seleccionada. El mínimo recomendado es 4,5 | Calculado |
 | M5 | `main.dart:187` | El rojo de error tiene un contraste de 3,68 | Calculado |
 | M6 | `main.dart` | Solo hay tema claro y los colores están escritos en cada pantalla | Leído |

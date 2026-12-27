@@ -16,6 +16,9 @@ class Buzon extends StatelessWidget {
     builder: (_, mode, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Buzón',
+      // Los textos que pone Flutter, como el menú de copiar y pegar, siempre en español.
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('es')],
       theme: buzonTheme(Brightness.light),
       darkTheme: buzonTheme(Brightness.dark),
       themeMode: mode,
