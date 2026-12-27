@@ -8,18 +8,23 @@ final themeMode = ValueNotifier(ThemeMode.system);
 
 // Lo que duran las animaciones: acompañan, pero no hacen esperar.
 abstract final class Pace {
-  static const page = Duration(milliseconds: 200);
-  static const drawer = Duration(milliseconds: 170);
+  static const page = Duration(milliseconds: 280);
+  static const drawer = Duration(milliseconds: 230);
+  // Abrir y cerrar algo en el móvil, y en la tercera columna del ordenador.
+  static const view = Duration(milliseconds: 260);
+  static const column = Duration(milliseconds: 180);
+  // Otra carpeta u otra cuenta.
+  static const list = Duration(milliseconds: 160);
   // Preguntas, menús y avisos.
-  static const box = AnimationStyle(duration: Duration(milliseconds: 100));
-  static const pop = Duration(milliseconds: 70);
-  static const notice = AnimationStyle(duration: Duration(milliseconds: 150));
+  static const box = AnimationStyle(duration: Duration(milliseconds: 125));
+  static const pop = Duration(milliseconds: 85);
+  static const notice = AnimationStyle(duration: Duration(milliseconds: 200));
   // Un interruptor, y pasar de claro a oscuro.
-  static const flip = Duration(milliseconds: 90);
-  static const mode = AnimationStyle(duration: Duration(milliseconds: 120));
+  static const flip = Duration(milliseconds: 105);
+  static const mode = AnimationStyle(duration: Duration(milliseconds: 160));
   // Una tarjeta que se desliza, y las demás al ocupar su sitio.
-  static const swipe = Duration(milliseconds: 130);
-  static const shrink = Duration(milliseconds: 150);
+  static const swipe = Duration(milliseconds: 165);
+  static const shrink = Duration(milliseconds: 225);
 }
 
 // Cambiar de pantalla se ve como en cada sistema, solo que en menos tiempo.

@@ -5,6 +5,7 @@ import 'package:buzon/contacts.dart';
 import 'package:buzon/home.dart';
 import 'package:buzon/mail_card.dart';
 import 'package:buzon/service.dart';
+import 'package:buzon/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
@@ -122,6 +123,9 @@ void main() {
     final a = await open(t);
     a.error = 'Fallo de prueba';
     await t.tap(find.byTooltip('Mover a la papelera'));
+    await t.pump();
+    // El abierto tarda un momento en irse de la pantalla.
+    await t.pump(Pace.view);
     await t.pump();
     expect(find.text('Claustro'), findsNothing);
     await t.pump(undo);
@@ -294,6 +298,7 @@ void main() {
       // Sin la barra de sin leer, que va pegada al borde.
       a.setSeen(a.notes(a.inbox), true);
       await t.pumpWidget(app(Home([a])));
+      await t.pumpAndSettle();
       final row = t.getRect(find.byType(Dismissible).first);
       final c = Theme.of(t.element(find.byType(Dismissible).first)).colorScheme;
       final green = HSVColor.fromColor(c.tertiary).hue;

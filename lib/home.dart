@@ -14,6 +14,7 @@ import 'compose.dart';
 import 'contacts.dart';
 import 'contacts_page.dart';
 import 'icons.dart';
+import 'layers.dart';
 import 'idle.dart';
 import 'login.dart';
 import 'mail_card.dart';
@@ -1005,7 +1006,11 @@ class _Home extends State<Home> {
 
   void written(Ending end) {
     if (!mounted) return;
-    setState(() => editor = null);
+    setState(() {
+      editor = null;
+      // El que se cierra tarda un momento en irse: ya no es el que se está escribiendo.
+      writing = GlobalKey();
+    });
     if (end.planned) loadDue(end.a, asked: true).ignore();
     if (end.sent case final id?) {
       sending(end.a, id, end.status);
@@ -2203,11 +2208,17 @@ class _Home extends State<Home> {
             icon: wide ? 18 : 22,
           );
     final reading = detail(wide: wide);
-    final list = switch (place) {
-      Place.settings => settings(wide ? opener : null, wide: wide),
-      Place.contacts => contacts(wide ? opener : null, wide: wide),
-      _ => mails(opener, wide: wide),
-    };
+    final list = Arrive(
+      key: ValueKey(switch (place) {
+        Place.settings || Place.contacts => place,
+        _ => null,
+      }),
+      child: switch (place) {
+        Place.settings => settings(wide ? opener : null, wide: wide),
+        Place.contacts => contacts(wide ? opener : null, wide: wide),
+        _ => mails(opener, wide: wide),
+      },
+    );
     final sidebar = Sidebar(
       accounts: accounts,
       shown: shown,
@@ -2281,14 +2292,21 @@ class _Home extends State<Home> {
                                     ),
                                     child: list,
                                   ),
-                                  Expanded(child: reading ?? nothing()),
+                                  Expanded(
+                                    child: Layers(
+                                      under: nothing(),
+                                      top: reading,
+                                      way: Way.fade,
+                                    ),
+                                  ),
                                 ],
                               )
-                            else ...[
-                              // Debajo sigue la lista, para volver al mismo sitio.
-                              Offstage(offstage: reading != null, child: list),
-                              ?reading,
-                            ],
+                            else
+                              Layers(
+                                under: list,
+                                top: reading,
+                                way: editor == null ? Way.side : Way.up,
+                              ),
                             if (pencil)
                               Positioned(
                                 right: wide ? 28 : 18,
@@ -2377,17 +2395,18 @@ class _Home extends State<Home> {
     if (selected != null) return reader(selected!, back);
     if (due case (final a, final id)?) {
       if (a.planned.where((m) => m.id == id).firstOrNull case final m?) {
-        return dueTicket(a, m, back);
+        return KeyedSubtree(key: ValueKey(due), child: dueTicket(a, m, back));
       }
     }
     if (held case (final a, final id)?) {
       if (a.waiting.where((m) => m.id == id).firstOrNull case final m?) {
-        return heldTicket(a, m, back);
+        return KeyedSubtree(key: ValueKey(held), child: heldTicket(a, m, back));
       }
     }
     if (card case final c?) {
       return ContactCard(
         c,
+        key: ValueKey(c),
         groups: groupsOf(booked.book),
         go: (c) => setState(() => card = c),
         write: (c) => compose(to: c.people, group: c.group ? c.name : ''),
@@ -2670,14 +2689,16 @@ class _Home extends State<Home> {
       for (final m in showing)
         if (chosen.contains(keyOf(m))) m,
     ];
-    final body = ListView.separated(
+    final body = Arrive(
       // Cada lista empieza por arriba.
       key: ValueKey((shown, place, current.path, sought)),
-      physics: touch ? const AlwaysScrollableScrollPhysics() : null,
-      padding: EdgeInsets.fromLTRB(wide ? 12 : 10, 1, wide ? 12 : 10, 92),
-      itemCount: rows.length,
-      separatorBuilder: (_, _) => SizedBox(height: roomy(context) ? 7 : 6),
-      itemBuilder: (_, i) => rows[i](),
+      child: ListView.separated(
+        physics: touch ? const AlwaysScrollableScrollPhysics() : null,
+        padding: EdgeInsets.fromLTRB(wide ? 12 : 10, 1, wide ? 12 : 10, 92),
+        itemCount: rows.length,
+        separatorBuilder: (_, _) => SizedBox(height: roomy(context) ? 7 : 6),
+        itemBuilder: (_, i) => rows[i](),
+      ),
     );
     final empty = rows.isNotEmpty
         ? null

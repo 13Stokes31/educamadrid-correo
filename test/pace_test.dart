@@ -1,4 +1,7 @@
+import 'package:buzon/compose.dart';
 import 'package:buzon/home.dart';
+import 'package:buzon/mail_card.dart';
+import 'package:buzon/service.dart';
 import 'package:buzon/side_drawer.dart';
 import 'package:buzon/sidebar.dart';
 import 'package:buzon/theme.dart';
@@ -38,6 +41,51 @@ void main() {
     await t.pumpAndSettle();
     expect(box, findsNothing);
     expect(find.byType(SideDrawer), findsOneWidget);
+  });
+
+  testWidgets('En el móvil, redactar sube desde abajo y se va por donde vino', (
+    t,
+  ) async {
+    size(t, 400);
+    await t.pumpWidget(app(Home([Account.sample()..fill()])));
+    await t.pumpAndSettle();
+    final sheet = find.byType(Compose), list = find.byType(MailCard);
+    await t.tap(find.byTooltip('Redactar'));
+    // Las cuentas ya están leídas: tarda un instante en crearse.
+    await t.pump();
+    await t.pump();
+    await t.pump(Pace.view ~/ 4);
+    expect(t.getTopLeft(sheet).dy, inExclusiveRange(20, 700));
+    // Mientras sube se sigue viendo la lista.
+    expect(list, findsWidgets);
+    await t.pump(Pace.view);
+    await t.pump();
+    expect(t.getTopLeft(sheet).dy, 0);
+    expect(list, findsNothing);
+    await t.tap(find.byTooltip('Cerrar y guardar en Borradores'));
+    await t.pump();
+    await t.pump();
+    await t.pump(Pace.view ~/ 2);
+    expect(t.getTopLeft(sheet).dy, inExclusiveRange(20, 700));
+    // El que se va ya no se puede pulsar.
+    await t.tapAt(const Offset(200, 780));
+    await t.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(list, findsWidgets);
+  });
+
+  testWidgets('Sin animaciones en el sistema, todo cambia de golpe', (t) async {
+    size(t, 400);
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await t.pumpWidget(app(Home([Account.sample()..fill()])));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Redactar'));
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 1));
+    }
+    expect(t.getTopLeft(find.byType(Compose)).dy, 0);
   });
 
   testWidgets('Si la ventana se ensancha, el cajón abierto se quita', (
