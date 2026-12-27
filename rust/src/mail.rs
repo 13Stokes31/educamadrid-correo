@@ -1352,7 +1352,7 @@ mod tests {
     #[test]
     fn los_nombres_llegan_enteros_y_no_cambian_a_quien_se_envia() {
         let names = [
-            "Jesús Manuel González Meneses",
+            "María Ángeles Muñoz Peñalver",
             "Ruiz, Ana (TIC)",
             "La \"jefa\" \\ de <estudios@example.net>",
             "Departamento de Matemáticas; Física, Química y también Tecnología del centro",
