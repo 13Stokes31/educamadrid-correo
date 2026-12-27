@@ -1041,25 +1041,35 @@ class Account {
   // La última lista que ha dado la web, sin los que ya han tenido que salir.
   List<web.Scheduled> _pending = const [];
   DateTime? plannedAt;
+  // Los cancelados aquí: una lista que se pidió antes todavía los trae.
+  final _gone = <String>{};
   List<web.Scheduled> get planned => [
     for (final m in _pending)
-      if (m.problem.isNotEmpty || (m.at?.isAfter(DateTime.now()) ?? true)) m,
+      if (!_gone.contains(m.id) &&
+          (m.problem.isNotEmpty || (m.at?.isAfter(DateTime.now()) ?? true)))
+        m,
   ];
   Future<void> loadPlanned() async {
+    final before = {..._gone};
     final all = await scheduled();
+    // Esta lista ya es de después de cancelarlos.
+    _gone.removeAll(before);
     _pending = [...all]
       ..sort((a, b) => (a.at ?? DateTime(0)).compareTo(b.at ?? DateTime(0)));
     plannedAt = DateTime.now();
   }
 
+  // Lo cancela y deja de contarlo ya, sin esperar a pedir otra vez la lista a la web.
+  Future<int> unschedule(String id) async {
+    final uid = await cancelScheduled(id);
+    _gone.add(id);
+    return uid;
+  }
+
   // Para cambiar un envío programado. La web, al abrirlo, lo quita de los programados y lo
   // deja en Borradores: mientras se cambia no está programado.
   Future<(OpenDraft, Note)> openScheduled(String id) async {
-    final uid = await cancelScheduled(id);
-    _pending = [
-      for (final m in _pending)
-        if (m.id != id) m,
-    ];
+    final uid = await unschedule(id);
     final f = folderFor(FolderKind.drafts);
     if (f != null) await refresh(f);
     final n = notes(f).where((n) => n.uid == uid).firstOrNull;

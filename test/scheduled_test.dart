@@ -11,6 +11,24 @@ import 'package:material_ui/material_ui.dart';
 import 'fake_account.dart';
 import 'pantalla.dart';
 
+// La web tarda, y contesta con lo que había al preguntarle.
+class _Slow extends FakeAccount {
+  Duration wait = Duration.zero;
+  @override
+  Future<List<Scheduled>> scheduled() async {
+    final old = [...plans];
+    await Future<void>.delayed(wait);
+    return old;
+  }
+
+  @override
+  Future<int> cancelScheduled(String id) async {
+    loadPlanned().ignore();
+    plans.removeWhere((m) => m.id == id);
+    return 1;
+  }
+}
+
 Future<void> _open(WidgetTester t, List<Account> all, double width) async {
   size(t, width, 780);
   await t.pumpWidget(app(Home(all)));
@@ -58,6 +76,31 @@ void main() {
       );
     });
   }
+  testWidgets('Al cancelar deja de contarse sin esperar a la web', (t) async {
+    final a = _Slow()
+      ..plans.add(
+        const Scheduled(
+          '1',
+          'Claustro',
+          'luis@example.org',
+          '01-02-2099 08:00',
+        ),
+      );
+    await _open(t, [a], 1250);
+    await side(t, 'Programados');
+    await press(t, 'Claustro');
+    await press(t, 'Cancelar el envío');
+    // Justo antes de cancelar había una lista en camino, que todavía lo trae.
+    a.wait = const Duration(seconds: 20);
+    await t.tap(named('Cancelar el envío').last);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(a.planned, isEmpty);
+    expect(find.text('Claustro'), findsNothing);
+    await t.pump(const Duration(seconds: 20));
+    await t.pumpAndSettle();
+    expect(a.planned, isEmpty);
+  });
   testWidgets('No deja elegir una hora pasada', (t) async {
     await t.pumpWidget(
       app(

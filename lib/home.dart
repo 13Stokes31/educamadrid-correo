@@ -106,6 +106,8 @@ class _Home extends State<Home> {
   final errors = <(Account, String), String>{};
   // Cuentas cuyos envíos programados se están pidiendo a la web, y su último error.
   final fetching = <Account>{};
+  // Hay que volver a pedirlo en cuanto acabe.
+  final dueAgain = <Account>{};
   final dueErrors = <Account, String>{};
   // Actualización automática: cada tres minutos y al volver a la ventana, salvo que
   // se acabe de actualizar.
@@ -794,7 +796,11 @@ class _Home extends State<Home> {
                     const Duration(minutes: 30))) {
       return;
     }
-    if (!fetching.add(a)) return;
+    if (!fetching.add(a)) {
+      // La lista que está llegando puede ser de antes del cambio.
+      if (asked) dueAgain.add(a);
+      return;
+    }
     setState(() {});
     try {
       await a.loadPlanned();
@@ -806,6 +812,7 @@ class _Home extends State<Home> {
     }
     fetching.remove(a);
     if (mounted) setState(() {});
+    if (dueAgain.remove(a)) await loadDue(a, asked: true);
   }
 
   void autoRefresh() {
@@ -2489,7 +2496,7 @@ class _Home extends State<Home> {
       return;
     }
     await withDue(a, () async {
-      await a.cancelScheduled(m.id);
+      await a.unschedule(m.id);
       if (mounted) {
         due = null;
         toast(context, about(a, 'Envío cancelado. Lo tienes en Borradores.'));
@@ -2660,6 +2667,11 @@ class _Home extends State<Home> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  touch
+                      ? RefreshIndicator(onRefresh: refresh, child: body)
+                      : body,
+                  // Aparte de la lista: si la envolviera, pulsar en ella contaría como
+                  // pulsar en el menú y no lo cerraría.
                   MenuAnchor(
                     key: listing,
                     controller: menu,
