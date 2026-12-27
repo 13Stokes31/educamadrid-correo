@@ -19,6 +19,9 @@ jobs:
       FLUTTER: 3.50.3
 
     steps:
+      # Los archivos, tal cual están en el repositorio, sin finales de línea de Windows.
+      - run: git config --global core.autocrlf false
+
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
