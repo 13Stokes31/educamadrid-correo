@@ -1,4 +1,4 @@
-# Buzón · 0.1.2
+# Buzón · 0.1.3
 
 Prototipo independiente para EducaMadrid. Interfaz adaptativa en Flutter, motor de correo en Rust y enlace mediante flutter_rust_bridge. El nombre es provisional. No existe un servidor intermedio del proyecto.
 
@@ -9,8 +9,18 @@ En Linux x86-64, descomprime el paquete binario completo y abre la carpeta desde
 1. Pulsa **Probar con datos ficticios**. Este modo funciona sin red y nunca envía mensajes.
    En la lista hay un ejemplo de suplantación: se muestra la dirección real y la etiqueta «Externo», que aparece cuando el remitente no es del dominio de tu cuenta. La etiqueta orienta, pero no garantiza que un remitente interno sea auténtico.
 2. En **Contactos**, busca «Mar». María García figura en la agenda. Marcos Ruiz solo está en el historial y no aparece aquí.
-3. Pulsa **Redactar** y escribe «Mar» en **Para**. Verás primero a María en **Contactos** y después a Marcos en **Enviados recientes**. Selecciona a Marcos, completa el asunto y el texto y pulsa **Simular**. Tras confirmar, vuelve a Contactos para comprobar que la libreta sigue igual.
-4. Pulsa tu sello, arriba a la derecha, y elige **Autocompletado**. Selecciona **Solo contactos** y vuelve a redactar. Al teclear «Mar» solo aparecerá María. Se puede escribir cualquier dirección válida a mano, aunque no esté en la agenda.
+3. Pulsa **Redactar** y escribe «Mar» en **Para**. Verás primero a María en **Contactos** y después a Marcos en **Enviados recientes**. Selecciona a Marcos, completa el asunto y el texto y pulsa **Simular el envío**, el botón redondo. Después, vuelve a Contactos para comprobar que la libreta sigue igual.
+4. En **Ajustes**, el engranaje de abajo del lateral, busca el autocompletado, elige **Solo contactos** y vuelve a redactar. Al teclear «Mar» solo aparecerá María. Se puede escribir cualquier dirección válida a mano, aunque no esté en la agenda.
+
+## La pantalla
+
+En el ordenador hay tres columnas: las carpetas, los correos de la elegida y el que se lee o se escribe. En el móvil es lo mismo, una detrás de otra, y las carpetas salen con el botón de arriba a la izquierda. En el ordenador ese botón las oculta.
+
+- **Lateral:** las cuentas, si hay más de una; **Entrada**, **Sin leer** y **Marcados**; las demás carpetas; y abajo **Ajustes**, **Contactos** y la luna, que elige entre claro, oscuro o como el sistema. **Sin leer** y **Marcados** reúnen los de todas las carpetas, salvo correo no deseado y papelera.
+- **Lista:** una tarjeta por correo, agrupadas por día. La barra azul de la izquierda es que está sin leer; a la derecha salen el clip, la flecha de respondido y la bandera. La lupa abre el buscador.
+- **Lectura:** los mensajes anteriores de la conversación van plegados encima. Buzón los reúne por los identificadores del correo, no por el asunto. Los adjuntos quedan abajo, siempre a la vista, y **Guardar todo** los guarda juntos.
+- **Botón derecho** sobre un correo: todo lo que se puede hacer con él, sin abrirlo. En el móvil, mantén pulsado y usa los tres puntos.
+- Con el modo oscuro, un correo que trae sus propios colores se deja sobre papel blanco, para que se lea bien.
 
 ## Contactos de solo lectura
 
@@ -30,18 +40,18 @@ Se leen nombres y direcciones de vCard de texto UTF-8 de hasta 5 MiB, varias dir
 
 ## Varias cuentas
 
-Pulsa tu sello, arriba a la derecha, y elige **Añadir cuenta**. Todas tienen que ser de EducaMadrid. En la demo se añade una segunda cuenta ficticia.
+En **Ajustes**, pulsa **Añadir otra cuenta**. Todas tienen que ser de EducaMadrid. En la demo se añade una segunda cuenta ficticia.
 
-- **Todas las entradas** junta los mensajes de todas las cuentas por fecha, y cada uno lleva el nombre de la suya. Debajo están las carpetas de cada cuenta, que se pliegan. En estrecho, **Entrada** y **Enviados** las juntan y **Carpetas** las separa.
+- Con **Todas** elegida, en el lateral, cada carpeta junta los mensajes de todas las cuentas, y cada uno lleva el nombre de la suya. Al elegir una cuenta se ve solo lo suyo. En el móvil se cambia también con el botón de arriba a la derecha.
 - Se responde desde la cuenta que recibió el mensaje. Al redactar, la cuenta se elige en **De**, y las sugerencias son solo de esa cuenta.
 - La agenda de **Contactos** se trae de una cuenta y sirve para todas. Las sugerencias de Enviados recientes son de cada una.
-- El menú del sello enseña las cuentas abiertas. Al pulsar una se cambia su nombre corto, su autocompletado o se cierra su sesión.
+- En **Ajustes**, al pulsar una cuenta se abre su ficha: el nombre que quieras darle y **Cerrar sesión**.
 - Si una cuenta falla, las demás siguen y el aviso dice cuál es.
 - No se pueden mover mensajes de una cuenta a otra.
 
 ## Equipo propio o compartido
 
-En cada ordenador o móvil se dice si es tuyo, con la casilla **Este equipo es mío: mantener la sesión** al entrar, o después en el menú del sello, **Este equipo**. La marca es de ese aparato y no viaja a los demás.
+En cada ordenador o móvil se dice si es tuyo, con la casilla **Este equipo es mío: mantener la sesión** al entrar, o después en **Ajustes**, con **Este equipo es mío** (**Este móvil es mío** en Android). La marca es de ese aparato y no viaja a los demás.
 
 | | Es mío | Es compartido (lo normal si no se marca) |
 |---|---|---|
@@ -60,7 +70,7 @@ En cada ordenador o móvil se dice si es tuyo, con la casilla **Este equipo es m
 sudo install -D -m 644 /dev/null /etc/buzon/compartido
 ```
 
-Con él desaparecen la casilla y **Este equipo**, y al abrir Buzón se borra lo que esa persona tuviera guardado de antes. Al quitar el archivo todo vuelve a ser como siempre. No protege de quien tenga permisos de administrador.
+Con él desaparecen la casilla y ese ajuste, y al abrir Buzón se borra lo que esa persona tuviera guardado de antes. Al quitar el archivo todo vuelve a ser como siempre. No protege de quien tenga permisos de administrador.
 
 En un equipo propio:
 
@@ -78,13 +88,13 @@ En un equipo propio, Buzón avisa del correo nuevo con las notificaciones del si
 - **Android:** también con Buzón cerrado. Mira el correo cada 15 minutos, solo con red y sin batería baja, y Android puede retrasarlo con el móvil en reposo. La primera vez pregunta si se quieren avisos. Con la pantalla bloqueada, que se vea quién escribe o solo «Correo nuevo» lo decide el ajuste del móvil sobre contenido privado.
 - **Windows:** todavía no hay.
 
-En el menú de la cuenta, **Avisos**, se apagan y se elige qué enseñan: nombre y asunto, solo el nombre o solo «Correo nuevo». Si EducaMadrid rechaza la contraseña guardada, Android deja de mirar y lo dice, para no bloquear la cuenta, hasta que se abra Buzón.
+En **Ajustes** se apagan y se elige qué enseñan: nombre y asunto, solo el nombre o solo «Correo nuevo». Si EducaMadrid rechaza la contraseña guardada, Android deja de mirar y lo dice, para no bloquear la cuenta, hasta que se abra Buzón.
 
 ## Borradores
 
 Lo que escribes se guarda solo en la carpeta Borradores de tu cuenta, en el servidor. Por eso puedes seguirlo en otro ordenador, en el móvil o en la web, y en un equipo compartido no queda nada.
 
-- **Cuándo se guarda:** cada 15 segundos si hay cambios (hasta minuto y medio con adjuntos pesados, porque se sube entero), al volver atrás, al cerrar la ventana, al acabarse el tiempo sin uso y, en Android, al salir de la aplicación. Abajo se ve la hora de la última vez.
+- **Cuándo se guarda:** cada 15 segundos si hay cambios (hasta minuto y medio con adjuntos pesados, porque se sube entero), al volver atrás, al cerrar la ventana, al acabarse el tiempo sin uso y, en Android, al salir de la aplicación. Junto al título se ve la hora de la última vez.
 - **Para seguirlo:** ábrelo en **Borradores**. Al enviarlo o programarlo desaparece de ahí.
 - **Descartar** lo lleva a la papelera.
 - **Sin red** no se puede guardar. Al volver atrás o cerrar la ventana, Buzón avisa y deja elegir. Si la sesión se cierra por inactividad sin red, se pierde lo escrito desde la última vez que se guardó.
@@ -106,8 +116,8 @@ La lista y los mensajes se leen siempre de una copia en el equipo, y el motor la
 Al pulsar **Enviar** no se pregunta nada: hay 10 segundos para **Deshacer**, y hasta entonces el mensaje no sale. Deshacer lo abre otra vez para seguir escribiendo.
 
 - **Sin asunto o sin texto** se puede enviar, y el aviso de deshacer lo dice. Vacío del todo, no.
-- **Sin red** queda en espera y sale solo unos segundos después de volver. En Android, también con Buzón cerrado, al mirar el correo.
-- **Si el servidor lo rechaza**, por ejemplo por una dirección mal escrita, no se repite solo: el aviso de encima de la lista lleva a **Sin enviar**, donde se corrige, se descarta o se envía otra vez.
+- **Sin red** queda en espera, con una tira al final de la lista que lo dice, y sale solo unos segundos después de volver. En Android, también con Buzón cerrado, al mirar el correo.
+- **Si el servidor lo rechaza**, por ejemplo por una dirección mal escrita, no se repite solo: una tira al final de la lista lo dice y lleva a la **Bandeja de salida**, donde se corrige, se descarta o se envía otra vez.
 - **Si la conexión se corta justo al entregarlo**, puede que haya salido. Buzón lo dice y no lo repite sin preguntarte.
 - **En un equipo compartido**, lo que no haya podido salir se pierde al cerrar la sesión. Al cerrarla tú o cerrar la ventana, avisa antes; si se cierra por inactividad estando sin red, no.
 
@@ -116,12 +126,12 @@ Al pulsar **Enviar** no se pregunta nada: hay 10 segundos para **Deshacer**, y h
 ## Varios mensajes a la vez
 
 - **En el móvil:** mantén pulsado un mensaje y toca los demás. Deslizar uno a la derecha lo archiva y a la izquierda lo manda a la papelera.
-- **En el ordenador:** Ctrl+clic para añadir de uno en uno y Mayús+clic hasta donde pulses, o pulsa en el sello. También se pueden arrastrar a una carpeta del lateral. Al pasar el ratón por un mensaje salen los iconos de archivar y papelera.
-- Los seleccionados se archivan, se mueven a cualquier carpeta de su cuenta, van a la papelera o se marcan como leídos o no leídos. No se pueden pasar de una cuenta a otra.
+- **En el ordenador:** Ctrl+clic para añadir de uno en uno y Mayús+clic hasta donde pulses, o pulsa en el círculo de quien escribe. También se pueden arrastrar a una carpeta del lateral. Al pasar el ratón por un mensaje salen los iconos de archivar y papelera.
+- Los seleccionados se archivan, se mueven a cualquier carpeta de su cuenta, van a la papelera, se marcan como leídos o no leídos o se les pone la bandera. No se pueden pasar de una cuenta a otra.
 
 ## Buscar
 
-Lo que escribes filtra por remitente y asunto la carpeta abierta. **Buscar en todo el correo**, al final de la lista, o Intro, busca también en el texto de los mensajes de todas las carpetas. Lo hace el servidor, así que necesita red y puede tardar unos segundos. De cada carpeta salen como mucho los 100 más nuevos.
+La lupa de encima de la lista abre el buscador. Lo que escribes filtra por remitente y asunto la carpeta abierta. **Buscar en todo el correo**, al final de la lista, o Intro, busca también en el texto de los mensajes de todas las carpetas. Lo hace el servidor, así que necesita red y puede tardar unos segundos. De cada carpeta salen como mucho los 100 más nuevos.
 
 Las tildes dan igual en el remitente y el asunto. Dentro del texto el servidor sí las distingue: busca «reunión», no «reunion».
 
@@ -131,10 +141,11 @@ En el ordenador, **F1** los enseña todos. Los más útiles: Ctrl+N redacta, R r
 
 ## Envíos programados
 
-Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: dentro de una hora, mañana, el lunes o el día y la hora que elijas. **Programados**, en el lateral o en **Carpetas** en el móvil, enseña los pendientes y permite cancelarlos.
+Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: dentro de una hora, mañana, el lunes o el día y la hora que elijas. **Programados**, en el lateral, enseña los pendientes y permite cambiarlos o cancelarlos.
 
 - Usa el envío programado de la web de EducaMadrid: **el mensaje sale de su servidor aunque Buzón esté cerrado**, y la copia queda en Enviados. También se ve en la web, en **Más → Envíos programados**.
-- **Al cancelar uno, vuelve entero a Borradores**, con sus adjuntos: ahí puedes cambiarlo y programarlo otra vez.
+- **Editar** cambia cuándo sale, la cuenta, los destinatarios, el asunto, el texto o los adjuntos. La web lo saca de la cola al abrirlo, así que mientras lo cambias no está programado. Si sales sin guardar, Buzón lo programa otra vez como estaba; si algo falla a medias, queda en Borradores.
+- **Cancelar el envío** lo devuelve entero a Borradores, con sus adjuntos.
 - Límites de la web: 10 MB por adjunto, 2048 caracteres en cada campo de destinatarios y algunos días bloqueados por mantenimiento.
 - Buzón comprueba que la web siga ofreciendo la opción antes de mandarle nada. Si cambia, avisa y no envía.
 
@@ -148,7 +159,7 @@ Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: den
 
 Esta versión es experimental. Se ha probado sin credenciales reales. Para una prueba piloto utiliza una cuenta autorizada de pruebas desde España, en un equipo personal y sin datos del alumnado. No compartas contraseñas ni archivos VCF reales con el desarrollador.
 
-Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión, salvo en un equipo marcado como propio. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera. Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. En pantallas estrechas están en **Carpetas**. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestran mensajes que pesen como máximo 40 MiB en total, con sus adjuntos.
+Usa el usuario o correo y la contraseña en la aplicación. La contraseña se mantiene en memoria durante la sesión, salvo en un equipo marcado como propio. Se ven todas las carpetas del servidor, incluidas Archivo y Papelera. Cada carpeta se actualiza al abrirla, y la que está a la vista, además, cada tres minutos y al volver a la ventana. Si el servidor rechaza la contraseña, deja de intentarlo para no bloquear la cuenta. Se comprueba UIDVALIDITY. Al abrir un mensaje se marca como leído, también en el servidor, y «Marcar como no leído» lo deshace. Se muestran mensajes que pesen como máximo 40 MiB en total, con sus adjuntos.
 
 **Formato.** Los mensajes se ven con sus colores, tablas e imágenes. Las imágenes que viajan dentro del mensaje, como el logo de una firma, salen siempre. Las de internet no se piden hasta pulsar **Mostrar imágenes**, porque avisan al remitente de que lo has abierto; hay que pulsarlo en cada mensaje. No se ejecuta nada ni se muestran formularios. No se aplican los estilos definidos aparte, en `<style>`: algunos mensajes se verán más sencillos que en la web. Si un mensaje es demasiado enrevesado para dibujarlo sin atascar la aplicación, sale solo el texto.
 

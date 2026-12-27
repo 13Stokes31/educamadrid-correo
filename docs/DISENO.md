@@ -1,62 +1,76 @@
-# Diseño: Correo aéreo 2
+# Diseño
 
-Estilo elegido por el autor entre las propuestas. Las capturas de `docs/diseno/` son la referencia visual, no una lista de funciones ya hechas. El nombre «Valija», las personas y los correos que aparecen son de ejemplo: la aplicación se llama Buzón.
+Lo dictó el autor pieza a pieza el 26-12-2026, sobre ideas de Hylki y Nimbra, y quedó cerrado el 27-12-2026. Sustituye a «Correo aéreo 2». De esos programas se toman ideas, no código ni dibujos. Las capturas de `docs/diseno/` son de la aplicación, con datos ficticios.
 
 | Captura | Contenido |
 |---|---|
-| `ordenador-claro.png`, `ordenador-oscuro.png` | Bandeja en tres columnas |
-| `movil-claro.png`, `movil-oscuro.png` | Bandeja en el móvil |
+| `ordenador-claro.png`, `ordenador-oscuro.png` | Las tres columnas |
+| `movil-claro.png`, `movil-oscuro.png` | La lista en el móvil |
 | `movil-mensaje.png` | Lectura en el móvil |
-| `movil-por-fecha.png` | Vista cronológica en oscuro |
+| `movil-carpetas.png` | Carpetas en el móvil |
 
 ## Idea
 
-Papel de correo aéreo: fondos fríos, tinta azul marino, azul y rojo como acentos. Dos señas de identidad:
+Lo mismo en el ordenador y en el móvil, con los mismos iconos. Lo que se pulsa es redondo; lo que contiene algo es una tarjeta con esquinas de 12 px. Nada se mueve de sitio al cambiar de estado: lo que aparece va por encima.
 
-- **Sello:** el remitente aparece como un sello cuadrado con el borde dentado y sus iniciales.
-- **Franja:** rayas diagonales rojas, blancas y azules, solo en el borde superior.
+## Pantallas
+
+**Lateral** (232 px; en el móvil, un cajón de 304). De arriba abajo:
+
+1. **Cuentas**, si hay más de una: «Todas» y cada una con su color.
+2. **Bandeja:** Entrada, Sin leer y Marcados. La marca de Sin leer es la misma barra que llevan los correos, y la de Marcados, la misma bandera.
+3. **Carpetas:** Enviados, Programados, Borradores, Archivo, las del usuario, Correo no deseado y Papelera.
+4. Al pie, sin nombre pero con descripción: Ajustes, Contactos y la luna (claro, oscuro o como el sistema).
+
+**Lista** (366 px). Cabecera con el nombre de la carpeta y, debajo, de qué cuenta es; una lupa que se convierte en buscador. Los correos van agrupados en Hoy, Ayer, Esta semana, Este mes y, después, por meses. Cada tarjeta ocupa siempre lo mismo:
+
+- Tres líneas: quién, asunto y principio del texto, con puntos suspensivos si no caben.
+- Barra azul en todo el lado izquierdo si está sin leer.
+- A la derecha, la hora, «Ayer» o la fecha como 30/12/2026; debajo, el clip; y al final, la flecha de respondido y la bandera.
+- Con todas las cuentas juntas, un aro y una etiqueta con el color y el nombre de la suya.
+
+El lápiz de redactar va abajo a la derecha. La tira de los mensajes sin enviar sale al pie de la lista, por encima, solo si los hay.
+
+**Lectura.** Barra con responder, responder a todos, reenviar, archivar, papelera y tres puntos. El mensaje va en una ficha con la cabecera azul. Los anteriores de la conversación, plegados encima en una línea cada uno, y si son muchos, en «N mensajes anteriores». Los adjuntos, en una franja al pie, con el icono de su tipo o la miniatura de la imagen y «Guardar todo».
+
+**Redactar, responder y reenviar.** La misma pantalla, en la tercera columna. Enviar es un botón redondo. Cada persona es una ficha; un grupo, una sola con su número, que al pulsarla enseña quién hay dentro. El mensaje al que se responde va plegado debajo.
+
+**Botón derecho.** Tres bloques: responder y reenviar; leído y bandera; mover, archivar y papelera, con su tecla a la derecha. No abre el correo. En el móvil, mantener pulsado selecciona, y los tres puntos abren el mismo menú.
+
+**Deslizar (Android).** A la derecha archiva, en verde; a la izquierda, a la papelera, en rojo.
 
 ## Colores
 
-| Uso | Claro | Oscuro |
+| Uso | Claro | Oscuro («Azul noche») |
 |---|---|---|
-| Fondo | `#E3EBF6` | `#0C1322` |
-| Panel | `#F4F7FC` | `#141D30` |
-| Ficha | `#FFFFFF` | `#1D2842` |
-| Texto | `#14203A` | `#E7EDF9` |
-| Texto secundario | `#4A5874` | `#A8B5CE` |
-| Línea | `#CFDAE9` | `#303E5C` |
-| Acción principal | `#2149C1` | `#AFC5FF` |
-| Texto sobre la acción | `#FFFFFF` | `#0B2164` |
-| Selección | `#D3E0FF` | `#2C4180` |
-| Texto sobre la selección | `#12286E` | `#DCE6FF` |
-| Aviso y papelera | `#B02C25` | `#FF9A90` |
-| Archivar, al deslizar | `#1F7A45` | `#86D6A4` |
-| Franja, rojo | `#C2362E` | `#E0564C` |
-| Franja, azul | `#2149C1` | `#5F86F5` |
-| Franja, blanco | `#FFFFFF` | `#E8EEF8` |
+| Texto | `#16202C` | `#E8EDF4` |
+| Texto secundario | `#55606E` | `#9FADBF` |
+| Cabeceras y ventanas | `#FFFFFF` | `#172233` |
+| Fondo de la lista | `#F6F8FB` | `#111A28` |
+| Fondo de la lectura | `#EDF1F6` | `#0D1521` |
+| Tarjeta | `#FFFFFF` | `#1C293C` |
+| Lateral | `#E3ECF5` | `#14202F` |
+| Elegido en el lateral y en la lista | `#CDDEEE` | `#29405D` |
+| Lo que se pulsa, y la barra de sin leer | `#0B5CAB` | `#7DB8F2` |
+| Texto sobre lo anterior | `#FFFFFF` | `#0C1A29` |
+| Ficha del mensaje abierto | `#0B5CAB` | `#1B5796` |
+| Archivar | `#1F7A45` | `#7FD3A0` |
+| Papelera y avisos | `#B3372B` | `#FF9D92` |
+| Persona o grupo | `#EAF2FB` | `#22344C` |
+| Coincidencia al buscar | `#FFE08A` | `#7A5A10` |
 
-Todos van en un único archivo de tema. Ninguna pantalla escribe un color a mano.
+Todos van en `lib/theme.dart`. Ninguna pantalla escribe un color a mano. Los correos que traen sus propios colores se enseñan sobre papel blanco también en oscuro.
 
 ## Letra
 
-Schibsted Grotesk, incluida en la aplicación para que no se descargue de internet.
+Geist, incluida en la aplicación para que no se descargue de internet. Licencia SIL Open Font.
 
-| Uso | Tamaño y grosor |
+| Uso | Tamaño |
 |---|---|
-| Asunto abierto | 36 en ordenador, 28 en móvil, 800 |
-| Título de pantalla | 26 en ordenador, 30 en móvil, 800 |
-| Título de grupo | 16-17, 700 |
-| Remitente | 16, 700 si espera respuesta, 600 si no |
-| Cuerpo del mensaje | 17, 400, interlineado 1,55 |
-| Asunto en la lista | 14, 400 |
-| Hora | 13, 400 |
-
-## Formas
-
-- Lista en fichas agrupadas, con 3 px de separación. Las esquinas exteriores del grupo miden 16 y las interiores 5.
-- Zonas táctiles de 44 px como mínimo.
-- Sin sombras, salvo el botón flotante del móvil.
+| Asunto abierto | 22 en ordenador, 23 en móvil |
+| Cuerpo del mensaje | 15 en ordenador, 16 en móvil, interlineado 1,55 |
+| Lateral | 14 en ordenador, 16 en móvil |
+| Datos secundarios | 12-13 |
 
 ## Icono
 
@@ -67,46 +81,6 @@ Un sobre azul oscuro sobre un cuadrado blanco de esquinas redondeadas, el mismo 
 - **Android:** la forma del fondo la pone cada móvil. En la barra de estado, el sobre va de un solo color, como pide el sistema.
 - **Linux:** el azul sale en la barra de ventanas, el menú y los avisos. El de la barra de ventanas lleva encima los mensajes sin leer.
 - **Junto al reloj (pedido por el autor):** un sobre de línea fina, sin fondo y solo con la raya del cierre, como los demás iconos del panel. Arriba a la derecha, una circunferencia, sin rellenar, con los mensajes sin leer de Entrada, sumando todas las cuentas: el número exacto hasta 99 y después «99+». El sobre no cambia de sitio ni de tamaño: el número solo se le pone encima. Dentro se ve el color de la barra, y el escritorio pinta las líneas y el número claros u oscuros. Los dibuja `tool/icono/bandeja.py`. En Windows irá el mismo.
-
-## Pantallas
-
-**Ordenador.** Buscador arriba, carpetas a la izquierda, lista en el centro y lectura a la derecha. Respuesta rápida bajo el mensaje.
-
-**Móvil.** Buscador en forma de píldora, lista, botón flotante para redactar y barra inferior. Al tocar un correo se abre a pantalla completa.
-
-## Comportamiento
-
-- **Grupos o Fecha:** un botón cambia la ordenación de la lista.
-- **Mover a:** cambia el correo de grupo con un toque.
-- **Deshacer:** disponible tras archivar, eliminar o responder.
-- **Avisos** aparece plegado en el móvil.
-
-### Reglas de los grupos
-
-Propuesta sin inteligencia artificial. El usuario debe poder ver por qué un correo está en un grupo.
-
-1. **Lo que decida el usuario** con «Mover a» manda sobre las demás reglas.
-2. **Avisos:** el mensaje lleva cabeceras de envío automático o de lista, como `List-Id`, `List-Unsubscribe` o `Auto-Submitted`.
-3. **Por responder:** va dirigido al usuario en Para, no es automático y no está contestado.
-4. **Para leer:** todo lo demás.
-
-Al responder, el correo sale de «Por responder».
-
-La decisión del usuario se guardaría en el servidor con palabras clave de IMAP, si la carpeta las admite. Hay que comprobarlo en EducaMadrid. Si no las admite, se guarda en local y se avisa de que no se comparte entre dispositivos.
-
-## Cambios sobre las capturas
-
-Aplicados el 25-12-2026, con el visto bueno del autor:
-
-- La franja está solo en el mensaje abierto y en la entrada, no en la lista.
-- En Linux, se respeta el modo claro u oscuro del sistema. La versión de ordenador se dibujó con ideas de Windows, y Linux es la prioridad.
-- La lista va por fecha hasta que las reglas de los grupos sean fiables.
-- Se muestran la dirección real y la etiqueta «Externo», que no aparecen en las capturas.
-- El lateral es más estrecho que en las capturas (188 px), por petición del autor.
-- Con varias cuentas, cada una tiene un nombre corto sobre el color de una tinta de los sellos. Se ve en la lista conjunta, en el lateral y encima del asunto. El nombre va siempre escrito.
-- Bajo el mensaje solo hay botones, «Responder» y «Responder a todos», sin barra para escribir, por petición del autor.
-- Al redactar, cada destinatario es una ficha con su nombre, o nombre y dirección si no es un contacto. Un grupo es una sola ficha con su número de personas; al pulsarla se despliega debajo, con una línea a la izquierda, y se ve quién hay.
-- Los adjuntos son fichas con un dibujo de color según el tipo, el nombre y el tamaño. Al pulsarlas se abren; la flecha los guarda.
 
 ## Accesibilidad
 

@@ -10,13 +10,29 @@ Compila con `./compilar.sh linux`, abre `build/linux/x64/release/bundle/buzon` y
 - [ ] **E4.** El correo «Confirma tu contraseña» muestra `malo@example.net` y la etiqueta «Externo», no «Jefatura».
 - [ ] **E5.** En «Nuevas lecturas para el trimestre» se avisa de que la respuesta irá a `prestamos@example.org`, y **Responder** rellena esa dirección.
 - [ ] **E7.** Al abrir «Reunión de coordinación» desaparece su punto. «Marcar como no leído» cierra el mensaje y lo recupera.
-- [ ] **Carpetas.** Se abren Archivo, Cursos y Papelera. En estrecho, desde **Carpetas**.
+- [ ] **Carpetas.** Se abren Archivo, Cursos y Papelera. En estrecho, con el botón de arriba a la izquierda.
 - [ ] **Adjuntos.** En «Recogida de material», **Abrir** enseña `Material.txt` en el editor del sistema y **Guardar** lo deja donde elijas. Al guardarlo otra vez en el mismo sitio, pregunta antes de reemplazar.
 - [ ] **Mover.** **Archivar** quita el mensaje de Entrada y **Deshacer** lo devuelve. Sin deshacer, a los seis segundos está en Archivo.
-- [ ] **Diseño.** Se parece a las capturas de `docs/diseno/`, en claro y en oscuro (cambia el tema de Plasma). El menú del sello, arriba a la derecha, abre **Autocompletado** y **Cerrar sesión**.
-- [ ] **Varias cuentas.** En el menú del sello, **Añadir cuenta** abre una segunda cuenta ficticia. **Todas las entradas** las junta, cada mensaje dice de qué cuenta es y las carpetas de cada una se pliegan. **Responder** en «Portátiles del carro 2» pone `coordinacion@example.org` en **De**.
+- [ ] **Diseño.** Se parece a las capturas de `docs/diseno/`, en claro y en oscuro (con la luna de abajo a la izquierda). **Ajustes**, el engranaje, abre **Autocompletado** y **Cerrar sesión**.
+- [ ] **Varias cuentas.** En **Ajustes**, **Añadir otra cuenta** abre una segunda cuenta ficticia. **Todas**, en el lateral, las junta, cada mensaje dice de qué cuenta es y las carpetas de cada una se pliegan. **Responder** en «Portátiles del carro 2» pone `coordinacion@example.org` en **De**.
 - [ ] Todo lo anterior con la ventana estrecha, como en un móvil.
 - [ ] **Formato.** «Nuevas lecturas para el trimestre» sale con una imagen, colores y una tabla. **Mostrar imágenes** avisa de que la demo no descarga nada, y el enlace pregunta antes de abrir `example.org`.
+
+## Interfaz nueva (0.1.3)
+
+En el ordenador y en el móvil:
+
+- [ ] **Parecido.** Las pantallas son las del boceto que cerraste.
+- [ ] **Carpetas.** Se abren todas. **Sin leer** y **Marcados** reúnen los de todas tus carpetas, y el número coincide.
+- [ ] **Cuentas.** Con **Todas** se juntan y cada correo dice de cuál es; al elegir una se ve solo lo suyo.
+- [ ] **Bandera y respondido.** Marca un correo con bandera: en la web sale marcado. Responde a uno: le sale la flecha.
+- [ ] **Conversación.** Abre un correo con varias respuestas: las anteriores salen plegadas y se abren al pulsarlas.
+- [ ] **Adjuntos.** Las imágenes tienen miniatura, y **Guardar todo** los guarda juntos.
+- [ ] **Menú.** Botón derecho sobre un correo en el ordenador. En el móvil, mantén pulsado y usa los tres puntos; «Atrás» cierra solo el menú.
+- [ ] **Editar un programado.** Programa uno, cámbiale el asunto con **Editar** y mira en la web que sale el nuevo. Entra otra vez y sal sin guardar: sigue programado.
+- [ ] **Modo oscuro.** Con la luna, elige **Oscuro** y vuelve a abrir Buzón: sigue oscuro.
+- [ ] **Ajustes y Contactos.** Cambia el nombre de una cuenta y busca a alguien en Contactos.
+- [ ] **Junto al reloj.** El sobre no se mueve al aparecer el número.
 
 ## Con una cuenta de pruebas autorizada
 
@@ -55,13 +71,13 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Equipo compartido.** Entra sin marcar **Este equipo es mío**, cierra la ventana y vuelve a abrir Buzón: pide la contraseña.
 - [ ] **Equipo compartido.** Igual, y déjalo 5 minutos sin tocar: avisa un minuto antes y se cierra la sesión.
 - [x] **Fijado como compartido (Linux, entorno aislado sin red, 26-12-2026).** Con el archivo, al abrir se borran la contraseña y la copia de los correos que hubiera; sin él, no cambia nada.
-- [ ] **Fijado como compartido.** Con `/etc/buzon/compartido` creado (ver README), al entrar no sale la casilla ni, en el menú del sello, **Este equipo**. Al borrar el archivo vuelven.
+- [ ] **Fijado como compartido.** Con `/etc/buzon/compartido` creado (ver README), al entrar no sale la casilla ni, en **Ajustes**, «Este equipo es mío». Al borrar el archivo vuelven.
 - [x] **Equipo propio (pantalla virtual en X11 y Wayland, panel y servidor falsos, 26-12-2026).** Esconder la ventana, volver con el icono o abriendo Buzón otra vez, correo recibido mientras tanto, reinicio del panel y **Salir**. Falta verlo en el Plasma de verdad.
 - [ ] **Equipo propio.** Cierra la ventana: queda un icono junto al reloj. Al pulsarlo vuelve la ventana, al momento y al día. En su menú, **Salir** lo cierra del todo.
-- [ ] **Equipo propio.** En el menú de tu sello, **Este equipo**, elige **Es compartido**: al cerrar y volver a abrir pide la contraseña. Vuelve a dejarlo en **Es mío**.
+- [ ] **Equipo propio.** En **Ajustes**, apaga **Este equipo es mío**: al cerrar y volver a abrir pide la contraseña. Vuelve a encenderlo.
 - [x] **Borradores con la cuenta del autor, en la pantalla (26-12-2026).** Escrito en Linux, guardado solo y al cerrar la ventana; la web lo abre para seguirlo; terminado y enviado desde el emulador: llega una vez, queda en Enviados y desaparece de Borradores. Uno con formato: al cambiarlo, el original va a la papelera; **Descartar** lleva allí el nuevo.
 - [x] **Borradores (Linux, 26-12-2026).** Con la cuenta del autor y sin pasar por la pantalla: guardar, sustituir, reabrir y quitar uno propio, sin tocar los que había. Con el servidor falso: se guarda al cerrar la ventana y, sin red, pregunta antes de cerrar.
-- [ ] **Borradores.** Empieza un mensaje y espera a que abajo ponga «Guardado en Borradores»: sale también en la web. Sigue escribiendo, vuelve atrás y ábrelo en **Borradores**: está todo y no se repite. Al enviarlo desaparece.
+- [ ] **Borradores.** Empieza un mensaje y espera a que ponga «Guardado a las…»: sale también en la web. Sigue escribiendo, vuelve atrás y ábrelo en **Borradores**: está todo y no se repite. Al enviarlo desaparece.
 - [ ] **Borradores.** Empieza uno en el ordenador y termínalo en el móvil.
 - [ ] **Borradores.** Escribe uno en la web, con formato, y ábrelo en Buzón: avisa de que sigue como texto sencillo.
 - [ ] **Borradores.** Sin marcar **Este equipo es mío**, escribe algo y cierra la ventana: al volver a entrar está en **Borradores**.

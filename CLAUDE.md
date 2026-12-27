@@ -19,7 +19,7 @@ Responde siempre en español, de forma concisa y directa. El autor está aprendi
 - La agenda de la web de EducaMadrid es la fuente de los contactos, y solo va de la web a la aplicación. Buzón no crea, edita ni borra fichas. Se descarga la exportación completa de la web, o se abre un VCF, en modo de solo lectura.
 - Las sugerencias al redactar mantienen separados «Contactos», «Grupos» y «Enviados recientes», en ese orden. Los grupos son los de la web: se ponen como una sola ficha, con toda su gente dentro. El historial usa Para y CC de hasta 100 mensajes enviados, sin duplicados, sin CCO y sin la propia cuenta. No se guarda como contactos. Se respeta «Solo contactos».
 - Eliminar del todo solo se puede en la papelera, y siempre con confirmación. El motor lo rechaza en cualquier otra carpeta.
-- El estilo visual es «Correo aéreo 2», descrito en `docs/DISENO.md`.
+- El diseño lo dictó el autor y está cerrado (27-12-2026). Está descrito en `docs/DISENO.md`.
 
 ## Reglas de trabajo
 
@@ -49,14 +49,18 @@ flutter analyze
 flutter test
 ```
 
+## Pruebas de la interfaz
+
+`test/pantalla.dart` tiene los pasos comunes (abrir una carpeta, pulsar un botón por su nombre, buscar una tarjeta) y `test/fake_account.dart`, una cuenta sin red. `test/flutter_test_config.dart` carga la letra de verdad y un almacén de contraseñas vacío.
+
 ## Mapa del código
 
-- `lib/main.dart`: arranque. Las pantallas: `lib/login.dart` (entrar), `lib/home.dart` (principal) y `lib/compose.dart` (redactar). `lib/widgets.dart`: avisos y etiquetas que comparten.
+- `lib/main.dart`: arranque. Las pantallas: `lib/login.dart` (entrar), `lib/home.dart` (principal: qué se ve y qué hace cada acción), `lib/sidebar.dart` (lateral), `lib/mail_card.dart` (tarjetas de la lista y deslizar), `lib/reader.dart` (lectura y conversación), `lib/compose.dart` (redactar), `lib/settings.dart` (ajustes) y `lib/contacts_page.dart` (contactos). `lib/widgets.dart`: botones, menús, avisos y etiquetas que comparten.
 - `lib/idle.dart`: tiempo sin usar la aplicación, para cerrar la sesión en equipos compartidos. `lib/tray.dart`: seguir en segundo plano al cerrar la ventana; en Linux lo hacen `linux/runner/my_application.cc` y `linux/runner/tray.cc`.
 - `lib/notices.dart`: avisos de correo nuevo. En Linux los enseña `my_application.cc`; en Android, `Notices.kt`, y `MailJob.kt` mira el correo con Buzón cerrado llamando a `checkMail`.
-- `lib/theme.dart`: colores, letra y formas del diseño. Es el único sitio donde se escriben colores.
+- `lib/theme.dart`: colores (`Tones`, en claro y en oscuro), letra y formas del diseño. Es el único sitio donde se escriben colores, salvo los de los dibujos de `lib/file_icons.dart`.
+- `lib/icons.dart` y `lib/file_icons.dart`: iconos propios, escritos como SVG; los pinta `lib/drawing.dart`.
 - `tool/icono/`: originales del icono y `generar.sh`, que crea los de cada sistema; `bandeja.py` dibuja los de junto al reloj, que están en `linux/bandeja/`. No edites los PNG, esos SVG ni el `.ico` a mano. `linux/share/`: icono y acceso del menú, que van dentro de la aplicación.
-- `lib/stamp.dart`: sello, franja y nombre de la aplicación.
 - `lib/message.dart`: texto de un mensaje, con su formato, enlaces e imágenes. Ninguna imagen de internet se pide sin permiso. `lib/mail_layout.dart`: columnas, medidas y letra como en un navegador.
 - `lib/compose.dart` guarda los borradores en el servidor; los borra del todo solo al enviarlos o al sustituirlos por otra versión.
 - `lib/outbox.dart`: mensajes sin enviar. Al pulsar **Enviar**, el mensaje queda en la bandeja de salida de la copia local; `lib/home.dart` lo entrega pasados los segundos de deshacer.
@@ -65,7 +69,7 @@ flutter test
 - `lib/service.dart`: cuenta, demo y llamadas al motor.
 - `lib/webmail.dart`: sesión en la web del correo, para lo que no dan IMAP ni SMTP.
 - `lib/web_contacts.dart`: descarga de la libreta desde la web.
-- `lib/web_schedule.dart`: programar envíos en la web, verlos y cancelarlos. `lib/scheduled.dart`: sus pantallas.
+- `lib/web_schedule.dart`: programar envíos en la web, verlos, cambiarlos y cancelarlos. `lib/scheduled.dart`: elegir la hora y cómo se dice.
 - `lib/contacts.dart`: lectura del VCF, búsqueda y sugerencias.
 - `rust/src/api.rs`: funciones expuestas a Dart.
 - `rust/src/engine.rs`: motor de una cuenta: sesión abierta, sincronización, descarga de fondo de lo más antiguo, bandeja de salida, preguntar por el correo nuevo y límite de entradas al servidor. La interfaz lee siempre de la copia local, nunca de la red.
