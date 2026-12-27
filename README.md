@@ -1,6 +1,6 @@
 # Buzón · 1.0.1
 
-Cliente de correo libre para EducaMadrid, en Linux y Android. Junta varias cuentas, trae los contactos y los grupos de la web, programa envíos, avisa del correo nuevo y busca al instante, porque guarda una copia cifrada en el equipo.
+Cliente de correo libre para EducaMadrid, en Linux, Android y Windows. Junta varias cuentas, trae los contactos y los grupos de la web, programa envíos, avisa del correo nuevo y busca al instante, porque guarda una copia cifrada en el equipo.
 
 **No es una aplicación oficial de EducaMadrid ni de la Comunidad de Madrid.** Se conecta directamente al servicio de correo: no hay ningún servidor intermedio, y ni la contraseña ni los mensajes pasan por nadie más. Antes de usarlo con el correo del centro, comprueba que sus normas lo permiten.
 
@@ -15,7 +15,7 @@ Los archivos están en [la última versión](https://github.com/13Stokes31/educa
 - **Arch y derivados:** `sudo pacman -U` con el archivo `.pkg.tar.zst`. Queda en el menú de aplicaciones y como `buzon` en el terminal. Se quita con `sudo pacman -R educamadrid-correo`.
 - **Otro Linux x86-64:** descomprime el `.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.38 o posterior.
 - **Android 7 o posterior, de 64 bits:** abre el `.apk` en el móvil. Para actualizar, instálalo encima, sin desinstalar: así no se pierden las cuentas.
-- **Windows:** está preparado, pero aún no se ha compilado ni probado.
+- **Windows 10 y 11, de 64 bits:** hay dos versiones. La que acaba en `-instalador.exe` se instala solo para tu usuario y no pide administrador. La que acaba en `-portable.zip` no se instala: descomprímela y abre `buzon.exe`. Windows puede avisar de que no conoce la aplicación, porque no está firmada: **Más información** y **Ejecutar de todas formas**. Si el equipo tiene bloqueados los programas, puede que no la deje abrir. Aún no tiene avisos de correo nuevo ni icono junto al reloj, y no se ha probado con una cuenta real.
 
 ## Primer recorrido
 
@@ -99,7 +99,7 @@ En un equipo propio, Buzón avisa del correo nuevo con las notificaciones del si
 
 - **Linux:** en cuanto llega, con un margen de unos 20 segundos, mientras Buzón esté abierto o en segundo plano.
 - **Android:** también con Buzón cerrado. Mira el correo cada 15 minutos, solo con red y sin batería baja, y Android puede retrasarlo con el móvil en reposo. La primera vez pregunta si se quieren avisos. Con la pantalla bloqueada, que se vea quién escribe o solo «Correo nuevo» lo decide el ajuste del móvil sobre contenido privado.
-- **Windows:** todavía no hay.
+- **Windows:** todavía no hay. Buzón tiene que estar abierto para ver el correo nuevo.
 
 En **Ajustes** se apagan y se elige qué enseñan: nombre y asunto, solo el nombre o solo «Correo nuevo». Si EducaMadrid rechaza la contraseña guardada, Android deja de mirar y lo dice, para no bloquear la cuenta, hasta que se abra Buzón.
 
@@ -204,7 +204,7 @@ Se ha usado Flutter 3.50.3, Dart 3.14.3 y Rust estable con Cargo. El código gen
 
 - Linux x86-64. Instala el entorno Flutter para Linux, Clang, CMake, Ninja, pkg-config y las cabeceras GTK 3 y libsecret. Ejecuta `./compilar.sh linux`. El programa queda en `build/linux/x64/release/bundle/`. Para el paquete de Arch, ejecuta después `makepkg -f` en `linux/paquete/`.
 - Android ARM64. Requiere el SDK de Android, NDK, JDK y Flutter configurados. Define ANDROID_NDK_HOME con la ruta del NDK instalado. Instala cargo-ndk mediante `cargo install cargo-ndk --locked` y ejecuta `./compilar.sh android`. Si existe `android/key.properties`, firma con la clave que indica; si no, con la de pruebas de tu equipo, que no sirve para repartirla. Un APK con otra firma no se puede instalar encima.
-- Windows x64. Usa el entorno de Visual Studio con desarrollo de escritorio de C++, Rust MSVC y Flutter para Windows. Desde PowerShell ejecuta `.\compilar.ps1`. Conserva el directorio Release completo.
+- Windows x64. Usa el entorno de Visual Studio con desarrollo de escritorio de C++, Rust MSVC y Flutter para Windows. Desde PowerShell ejecuta `.\compilar.ps1`. Conserva el directorio Release completo. También se compila en GitHub, con `.github/workflows/windows.yml`, que prepara el instalador y la versión portable y comprueba que se abren.
 
 El motor incluye SQLCipher y OpenSSL, que se compilan desde su código: la primera compilación tarda unos minutos más y necesita Perl y un compilador de C.
 

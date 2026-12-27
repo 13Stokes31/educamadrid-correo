@@ -10,6 +10,7 @@ using System; using System.Runtime.InteropServices;
 public static class Raton {
   public struct Caja { public int Izq, Arr, Der, Aba; }
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibraryW(string f);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr v, int x, int y, int an, int al, bool r);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr v);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr v, out Caja c);
@@ -32,6 +33,9 @@ function Captura($nombre) {
 }
 
 function Probar($programa, $nombre) {
+  # La demo no usa el motor: se comprueba aparte que se puede cargar.
+  $motor = Join-Path (Split-Path $programa) 'correo_core.dll'
+  if ([Raton]::LoadLibraryW($motor) -eq [IntPtr]::Zero) { throw "No se carga $motor" }
   $buzon = Start-Process $programa -PassThru
   Start-Sleep 12
   $buzon.Refresh()

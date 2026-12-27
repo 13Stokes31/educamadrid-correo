@@ -39,6 +39,10 @@ jobs:
       - name: Compilar
         run: .\compilar.ps1
 
+      # El motor de verdad, abierto desde Dart, contra el servidor falso.
+      - name: Prueba del puente
+        run: dart tool/bridge_test.dart
+
       - name: Preparar las dos versiones
         run: .\windows\instalador\preparar.ps1
 
