@@ -34,7 +34,7 @@ En el ordenador y en el móvil:
 - [ ] **Ajustes y Contactos.** Cambia el nombre de una cuenta y busca a alguien en Contactos.
 - [ ] **Junto al reloj.** El sobre no se mueve al aparecer el número.
 - [ ] **Espacio (0.1.4).** Encima de los tres iconos salen lo ocupado y lo libre, y coinciden con lo que dice la web. Con **Todas** se ve la cuenta más llena.
-- [ ] **Animaciones (0.1.4).** Abrir las carpetas, un correo, un menú y un aviso va más rápido y sin saltos. En el móvil, abre las carpetas también tirando desde el borde izquierdo.
+- [ ] **Animaciones (0.1.4).** Abrir las carpetas, un correo, un menú y un aviso va más rápido y sin saltos.
 
 ## Con una cuenta de pruebas autorizada
 
