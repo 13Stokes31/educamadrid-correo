@@ -121,6 +121,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Mensajes antiguos.** Baja hasta el final de Enviados: llega al primero que enviaste.
 - [ ] **Atajos.** F1 los enseña; prueba las flechas, A, Supr y Ctrl+Intro.
 - [ ] Deja Buzón abierto una mañana: no pide la contraseña ni dice «Demasiadas conexiones seguidas».
+- [ ] **Almacén bloqueado (Linux).** Con KWallet cerrado, abre Buzón y cancela la ventana de su contraseña: Buzón debe seguir abierto y pedir la del correo, sin borrar tus cuentas.
 
 ## En el móvil Android
 

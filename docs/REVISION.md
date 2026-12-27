@@ -110,6 +110,7 @@ Cada hallazgo indica su base:
 | M16 | `mail.rs`, `reach_smtp` | Si el primer dato tardaba más de unas décimas de segundo, el servidor de EducaMadrid saludaba sin cifrar y el envío fallaba con «no se pudo conectar». Pasaba siempre en el emulador y puede pasar en un móvil con mala cobertura. Corregido el 26-12-2026: entonces se cifra con STARTTLS (`se_envia_aunque_el_servidor_salude_sin_cifrar`) | Reproducido |
 | M17 | `attachments.dart`, `maxAttachments` | El servidor anuncia un máximo de 15 MB por mensaje ya codificado, unos 11 MB de adjuntos, pero Buzón deja elegir hasta 25 MB. El envío se rechaza con un aviso, sin perder el mensaje. Corregido el 26-12-2026: el tope es de 10 MB | Leído |
 | M18 | `AndroidManifest.xml:17` | Si Android cambia sus recursos con Buzón abierto (se vio en el emulador al cambiar la barra de navegación), recrea la pantalla: se vuelve a empezar, y sin sesión mantenida hay que entrar otra vez. De un mensaje a medias se puede perder lo escrito desde el último guardado | Reproducido |
+| M19 | `linux/runner/CMakeLists.txt` | En Linux, Buzón se cerraba solo si el almacén de contraseñas daba un error: sin KWallet ni GNOME Keyring no llegaba a abrirse. La biblioteca de Flutter 3.50.3 deja a la vista parte de su manejo de excepciones de C++ y estropeaba el de los complementos. Corregido el 27-12-2026: la del sistema se enlaza antes. Lo comprueba `linux/paquete/probar.sh`, que abre la demo sin almacén | Reproducido |
 
 ## Arquitectura
 

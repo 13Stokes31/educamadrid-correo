@@ -21,6 +21,11 @@ apply_standard_settings(${BINARY_NAME})
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
 # Add dependency libraries. Add any application-specific dependencies here.
+# La biblioteca de Flutter deja a la vista parte de su manejo de excepciones de C++ y, si va
+# primero, cualquier excepción cierra la aplicación: por ejemplo, la del almacén de contraseñas
+# cuando no lo hay o está bloqueado. Por eso la del sistema va delante.
+target_link_libraries(${BINARY_NAME} PRIVATE
+  -Wl,--push-state,--no-as-needed gcc_s -Wl,--pop-state)
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 
