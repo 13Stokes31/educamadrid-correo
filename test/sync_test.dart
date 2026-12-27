@@ -9,6 +9,7 @@ import 'package:buzon/webmail.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _store = FlutterSecureStorage();
 const _book = 'buzon.web.v2.ana', _sync = 'buzon.sync.v1.ana';
@@ -36,16 +37,12 @@ Future<void> _open(WidgetTester t, Account a, {double width = 1250}) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = Size(width, 810);
   addTearDown(t.view.reset);
-  await t.pumpWidget(MaterialApp(home: Home([a])));
+  await t.pumpWidget(app(Home([a])));
   await t.pumpAndSettle();
-  await t.tap(find.text('Contactos').last);
-  await t.pumpAndSettle();
+  await side(t, 'Contactos');
 }
 
-Future<void> _press(WidgetTester t) async {
-  await t.tap(find.text('Sincronizar con la web'));
-  await t.pumpAndSettle();
-}
+Future<void> _press(WidgetTester t) => press(t, 'Actualizar los contactos');
 
 String _ago(Duration d) => DateTime.now().subtract(d).toIso8601String();
 
@@ -57,8 +54,7 @@ void main() {
     await _open(t, a, width: 360);
     expect(a.asked, 1);
     expect(find.text('Eva Sanz'), findsOneWidget);
-    expect(find.text('1 dirección'), findsOneWidget);
-    expect(find.textContaining('Al día hoy a las'), findsOneWidget);
+    expect(find.textContaining('Actualizados hoy a las'), findsOneWidget);
     expect(await _store.read(key: _book), contains('eva@example.org'));
     expect(await _store.read(key: _sync), isNotNull);
     // Lo borrado en la web desaparece también aquí.
@@ -142,10 +138,7 @@ void main() {
     final a = _Fake()..remembered = true;
     await _open(t, a);
     await _press(t);
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Cerrar sesión'));
-    await t.pumpAndSettle();
+    await signOut(t, 'ana');
     expect(await _store.read(key: _book), isNull);
     expect(await _store.read(key: _sync), isNull);
   });
@@ -162,7 +155,7 @@ void main() {
       final a = _Fake()..remembered = true,
           b = _Fake('luis')..remembered = true;
       before?.call(a, b);
-      await t.pumpWidget(MaterialApp(home: Home([a, b])));
+      await t.pumpWidget(app(Home([a, b])));
       await t.pumpAndSettle();
       return (a, b);
     }
@@ -214,16 +207,16 @@ void main() {
     });
     testWidgets('Al pulsar en una, si falla se prueba con la otra', (t) async {
       final (a, b) = await two(t);
-      await t.tap(find.text('Contactos').last);
-      await t.pumpAndSettle();
-      final shown = find.text('luis').evaluate().isEmpty ? a : b;
+      await side(t, 'Contactos');
       a.asked = b.asked = 0;
       a.error = b.error = webDown;
       await _press(t);
       expect((a.asked, b.asked), (1, 1));
       expect(find.textContaining(webDown), findsOneWidget);
-      (shown == a ? b : a).error = null;
+      // Con todas juntas se empieza por la primera.
+      a.error = null;
       await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
       await _press(t);
       expect(find.textContaining('Contactos al día: 1'), findsOneWidget);
     });

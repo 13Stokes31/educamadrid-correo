@@ -7,6 +7,8 @@ import 'package:buzon/main.dart';
 import 'package:buzon/service.dart';
 import 'package:flutter/widgets.dart';
 
+import 'pantalla.dart';
+
 void main() {
   test('Libreta de ejemplo y búsquedas sin tildes', () {
     final list = parseBook(File('ejemplos/contactos.vcf').readAsBytesSync());
@@ -69,30 +71,21 @@ void main() {
       throwsFormatException,
     );
   });
-  for (final width in [390, 1250]) {
+  for (final width in [390.0, 1250.0]) {
     testWidgets('Bandeja, libreta y sugerencias a $width px', (t) async {
-      t.view.devicePixelRatio = 1;
-      t.view.physicalSize = Size(width.toDouble(), 810);
-      addTearDown(t.view.resetPhysicalSize);
-      addTearDown(t.view.resetDevicePixelRatio);
+      size(t, width);
       await t.pumpWidget(const Buzon());
       await t.pump();
-      await t.tap(find.text('Probar con datos ficticios'));
-      await t.pumpAndSettle();
+      await press(t, 'Probar con datos ficticios');
       expect(find.text('Reunión de coordinación'), findsOneWidget);
-      await t.tap(find.text('Contactos').last);
-      await t.pumpAndSettle();
-      expect(find.text('Solo lectura'), findsOneWidget);
+      await side(t, 'Contactos');
+      expect(find.text('Se cambian en la web del correo'), findsOneWidget);
       expect(find.text('María García'), findsOneWidget);
+      // Quien solo está en Enviados no es un contacto.
       expect(find.text('Marcos Ruiz'), findsNothing);
-      expect(find.byTooltip('Quitar libreta local'), findsNothing);
       expect(find.text('Clara Ríos'), findsNothing);
-      await t.tap(
-        find.byTooltip('Redactar').evaluate().isNotEmpty
-            ? find.byTooltip('Redactar')
-            : find.text('Redactar'),
-      );
-      await t.pumpAndSettle();
+      await side(t, 'Entrada');
+      await press(t, 'Redactar');
       await t.enterText(find.byType(EditableText).first, 'mar');
       await t.pumpAndSettle();
       expect(find.text('Enviados recientes'), findsOneWidget);
@@ -102,34 +95,22 @@ void main() {
       );
       await t.enterText(find.byType(EditableText).first, 'rios');
       await t.pumpAndSettle();
-      await t.tap(find.text('Clara Ríos'));
-      await t.pumpAndSettle();
+      await press(t, 'Clara Ríos');
       // No está en la libreta: se ve también su dirección.
       expect(find.text('Clara Ríos  ·  clara@example.org'), findsOneWidget);
       await t.enterText(find.byType(EditableText).at(1), 'Ejemplo');
       await t.enterText(find.byType(EditableText).at(2), 'Hola');
-      await t.tap(find.text('Simular'));
-      await t.pumpAndSettle();
+      await press(t, 'Simular el envío');
       await t.pump(Account.hold);
       await t.pumpAndSettle();
-      await t.tap(find.text('Enviados').last);
-      await t.pumpAndSettle();
+      await side(t, 'Enviados');
       expect(find.text('Ejemplo'), findsOneWidget);
-      await t.tap(find.text('Contactos').last);
-      await t.pumpAndSettle();
+      await side(t, 'Contactos');
       expect(find.text('Clara Ríos'), findsNothing);
-      await t.tap(find.byTooltip('Cuenta'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Autocompletado'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Solo contactos'));
-      await t.pumpAndSettle();
-      await t.tap(
-        find.byTooltip('Redactar').evaluate().isNotEmpty
-            ? find.byTooltip('Redactar')
-            : find.text('Redactar'),
-      );
-      await t.pumpAndSettle();
+      await side(t, 'Ajustes');
+      await press(t, 'Solo contactos');
+      await side(t, 'Entrada');
+      await press(t, 'Redactar');
       await t.enterText(find.byType(EditableText).first, 'mar');
       await t.pumpAndSettle();
       expect(find.text('María García'), findsOneWidget);

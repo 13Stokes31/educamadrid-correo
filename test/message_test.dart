@@ -7,6 +7,8 @@ import 'package:buzon/src/rust/api.dart' show Picture;
 import 'package:buzon/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'pantalla.dart';
+
 Content _html(String html, {List<Picture> pictures = const []}) => Content(
   text: 'solo texto',
   html: html,
@@ -20,16 +22,14 @@ Future<({List<String> opened, List<String> notes, List<String> mails})> _show(
   double width = 800,
   Brightness brightness = Brightness.light,
 }) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(width, 900);
-  addTearDown(t.view.reset);
+  size(t, width, 900);
   final log = (opened: <String>[], notes: <String>[], mails: <String>[]);
   final before = launchLink;
   launchLink = (url) async => log.opened.add(url);
   addTearDown(() => launchLink = before);
   await t.pumpWidget(
     MaterialApp(
-      theme: airmail(brightness),
+      theme: buzonTheme(brightness),
       home: Scaffold(
         body: SingleChildScrollView(
           child: MessageBody(
@@ -209,10 +209,8 @@ void main() {
 
   for (final width in [360.0, 1250.0]) {
     testWidgets('El boletín de la demo cabe a $width px', (t) async {
-      t.view.devicePixelRatio = 1;
-      t.view.physicalSize = Size(width, 900);
-      addTearDown(t.view.reset);
-      await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
+      size(t, width, 900);
+      await t.pumpWidget(app(Home([Account.sample()..fill()])));
       await t.pumpAndSettle();
       await t.tap(find.text('Nuevas lecturas para el trimestre').first);
       await t.pumpAndSettle();
@@ -230,8 +228,8 @@ void main() {
       for (var i = 0; i < 300; i++) '<tr><td>Fila $i</td><td>dato</td></tr>',
     ].join();
     await t.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      app(
+        Scaffold(
           body: SingleChildScrollView(
             child: MessageBody(
               _html('<table>$rows</table>'),

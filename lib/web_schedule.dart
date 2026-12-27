@@ -173,6 +173,21 @@ class Scheduled {
     this.time, [
     this.problem = '',
   ]);
+  // Cuándo sale. La web escribe «26-12-2026 23:45».
+  DateTime? get at {
+    final m = RegExp(r'^(\d+)[-/](\d+)[-/](\d{4}) (\d+):(\d+)')
+        .firstMatch(time);
+    if (m == null) return null;
+    final [day, month, year, hour, minute] = [
+      for (var i = 1; i <= 5; i++) int.parse(m[i]!),
+    ];
+    return DateTime(year, month, day, hour, minute);
+  }
+
+  // Las direcciones que haya en «Ana <ana@example.org>, luis@example.org».
+  List<String> get emails => [
+    for (final m in RegExp(r'[^\s<>,;"]+@[^\s<>,;"]+').allMatches(to)) m[0]!,
+  ];
 }
 
 Future<List<Scheduled>> scheduledMessages(
@@ -186,8 +201,8 @@ Future<List<Scheduled>> scheduledMessages(
 });
 
 // Lo cancela con el «Editar» de la web, que lo quita de los programados y lo deja entero en
-// Borradores. Con su «Eliminar» se perdería el texto.
-Future<void> cancelScheduled(
+// Borradores. Con su «Eliminar» se perdería el texto. Devuelve el número del borrador.
+Future<int> cancelScheduled(
   String user,
   String password,
   String id, {
@@ -200,10 +215,12 @@ Future<void> cancelScheduled(
   });
   if (!page.contains('name="$_select"')) throw const FormatException();
   // El número de su borrador. Sin él, la web ha abierto un mensaje vacío.
-  if (!RegExp(r'<input[^>]*name="_draft_saveid"[^>]*value="\d')
-      .hasMatch(page)) {
+  final draft = RegExp(r'<input[^>]*name="_draft_saveid"[^>]*value="(\d+)')
+      .firstMatch(page)?[1];
+  if (draft == null) {
     throw 'Ese envío ya no está programado: puede que haya salido. Míralo en Enviados.';
   }
+  return int.parse(draft);
 });
 
 List<Scheduled> _rows(String html) {

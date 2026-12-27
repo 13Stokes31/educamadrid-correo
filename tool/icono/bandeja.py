@@ -24,7 +24,7 @@ X, Y, RADIO, GROSOR, HUECO = 15.3, 6.7, 6.7, 1.15, 0.9
 # Altura y anchura del número, según cuántas cifras tenga.
 MEDIDAS = {1: (8, 1), 2: (6.3, 0.84), 3: (5.1, 0.72)}
 
-letra = TTFont(RAIZ / "assets/letra/SchibstedGrotesk.ttf")
+letra = TTFont(Path(__file__).with_name("SchibstedGrotesk.ttf"))
 letra = instantiateVariableFont(letra, {"wght": 800})
 dibujos, nombres = letra.getGlyphSet(), letra.getBestCmap()
 

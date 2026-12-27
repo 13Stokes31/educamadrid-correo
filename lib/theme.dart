@@ -1,162 +1,317 @@
 import 'package:material_ui/material_ui.dart';
 
-// «Correo aéreo 2», descrito en docs/DISENO.md. Todos los colores salen de este
-// archivo: las pantallas los piden al tema por su uso.
-//
-//   surfaceDim               fondo de la ventana
-//   surface                  panel
-//   surfaceContainerLowest   ficha
-//   secondaryContainer       selección
-//   error                    aviso y papelera
-//   tertiary                 archivar
-const _light = ColorScheme(
-  brightness: Brightness.light,
-  primary: Color(0xff2149c1),
-  onPrimary: Color(0xffffffff),
-  secondary: Color(0xff2149c1),
-  onSecondary: Color(0xffffffff),
-  secondaryContainer: Color(0xffd3e0ff),
-  onSecondaryContainer: Color(0xff12286e),
-  tertiary: Color(0xff1f7a45),
-  onTertiary: Color(0xffffffff),
-  tertiaryContainer: Color(0xffd3e0ff),
-  onTertiaryContainer: Color(0xff12286e),
-  error: Color(0xffb02c25),
-  onError: Color(0xffffffff),
-  surface: Color(0xfff4f7fc),
-  onSurface: Color(0xff14203a),
-  onSurfaceVariant: Color(0xff4a5874),
-  surfaceDim: Color(0xffe3ebf6),
-  surfaceContainerLowest: Color(0xffffffff),
-  surfaceContainerLow: Color(0xfff4f7fc),
-  surfaceContainer: Color(0xfff4f7fc),
-  surfaceContainerHigh: Color(0xffffffff),
-  surfaceContainerHighest: Color(0xffe3ebf6),
-  outline: Color(0xff4a5874),
-  outlineVariant: Color(0xffcfdae9),
-  inverseSurface: Color(0xff14203a),
-  onInverseSurface: Color(0xfff4f7fc),
-  inversePrimary: Color(0xffafc5ff),
-);
-const _dark = ColorScheme(
-  brightness: Brightness.dark,
-  primary: Color(0xffafc5ff),
-  onPrimary: Color(0xff0b2164),
-  secondary: Color(0xffafc5ff),
-  onSecondary: Color(0xff0b2164),
-  secondaryContainer: Color(0xff2c4180),
-  onSecondaryContainer: Color(0xffdce6ff),
-  tertiary: Color(0xff86d6a4),
-  onTertiary: Color(0xff0c1322),
-  tertiaryContainer: Color(0xff2c4180),
-  onTertiaryContainer: Color(0xffdce6ff),
-  error: Color(0xffff9a90),
-  onError: Color(0xff0c1322),
-  surface: Color(0xff141d30),
-  onSurface: Color(0xffe7edf9),
-  onSurfaceVariant: Color(0xffa8b5ce),
-  surfaceDim: Color(0xff0c1322),
-  surfaceContainerLowest: Color(0xff1d2842),
-  surfaceContainerLow: Color(0xff141d30),
-  surfaceContainer: Color(0xff141d30),
-  surfaceContainerHigh: Color(0xff1d2842),
-  surfaceContainerHighest: Color(0xff0c1322),
-  outline: Color(0xffa8b5ce),
-  outlineVariant: Color(0xff303e5c),
-  inverseSurface: Color(0xffe7edf9),
-  onInverseSurface: Color(0xff14203a),
-  inversePrimary: Color(0xff2149c1),
-);
+// Los colores de Buzón, descritos en docs/DISENO.md. Salen todos de este archivo: las
+// pantallas los piden por su uso.
+// Claro, oscuro o como el sistema. Se guarda con esta clave.
+const modeKey = 'buzon.mode.v1';
+final themeMode = ValueNotifier(ThemeMode.system);
 
-ThemeData airmail(Brightness brightness) {
-  final c = brightness == Brightness.light ? _light : _dark;
+class Tones {
+  // Texto, y texto secundario.
+  final Color ink, soft;
+  // Cabeceras y ventanas sueltas, fondo de la lista, y fondo de la lectura.
+  final Color paper, list, read;
+  // Fichas, y rayas que separan.
+  final Color card, line, edge;
+  // Lateral: fondo, lo elegido y su raya.
+  final Color side, picked, sideLine;
+  // Lo que se puede pulsar, y su texto. La ficha del mensaje abierto.
+  final Color blue, onBlue, solid;
+  // Archivar, y papelera o avisos.
+  final Color green, red;
+  // Fichas de personas y grupos, botones grises y lo que coincide al buscar.
+  final Color chip, shade, hit;
+  // Cuánto se tiñe la etiqueta de una cuenta.
+  final int tint;
+  const Tones({
+    required this.ink,
+    required this.soft,
+    required this.paper,
+    required this.list,
+    required this.read,
+    required this.card,
+    required this.line,
+    required this.edge,
+    required this.side,
+    required this.picked,
+    required this.sideLine,
+    required this.blue,
+    required this.onBlue,
+    required this.solid,
+    required this.green,
+    required this.red,
+    required this.chip,
+    required this.shade,
+    required this.hit,
+    required this.tint,
+  });
+
+  static const light = Tones(
+    ink: Color(0xff16202c),
+    soft: Color(0xff55606e),
+    paper: Color(0xffffffff),
+    list: Color(0xfff6f8fb),
+    read: Color(0xffedf1f6),
+    card: Color(0xffffffff),
+    line: Color(0xffe3e8ee),
+    edge: Color(0xffd5dce4),
+    side: Color(0xffe3ecf5),
+    picked: Color(0xffcddeee),
+    sideLine: Color(0xffcfdbe7),
+    blue: Color(0xff0b5cab),
+    onBlue: Color(0xffffffff),
+    solid: Color(0xff0b5cab),
+    green: Color(0xff1f7a45),
+    red: Color(0xffb3372b),
+    chip: Color(0xffeaf2fb),
+    shade: Color(0xffdfe5ec),
+    hit: Color(0xffffe08a),
+    tint: 0x1f,
+  );
+  // «Azul noche».
+  static const dark = Tones(
+    ink: Color(0xffe8edf4),
+    soft: Color(0xff9fadbf),
+    paper: Color(0xff172233),
+    list: Color(0xff111a28),
+    read: Color(0xff0d1521),
+    card: Color(0xff1c293c),
+    line: Color(0xff28374b),
+    edge: Color(0xff384b63),
+    side: Color(0xff14202f),
+    picked: Color(0xff29405d),
+    sideLine: Color(0xff26364a),
+    blue: Color(0xff7db8f2),
+    onBlue: Color(0xff0c1a29),
+    solid: Color(0xff1b5796),
+    green: Color(0xff7fd3a0),
+    red: Color(0xffff9d92),
+    chip: Color(0xff22344c),
+    shade: Color(0xff2a3b51),
+    hit: Color(0xff7a5a10),
+    tint: 0x70,
+  );
+  static Tones on(Brightness b) => b == Brightness.light ? light : dark;
+  static Tones of(BuildContext context) => on(Theme.of(context).brightness);
+
+  // Sobre la ficha del mensaje abierto, en los dos modos.
+  static const onSolid = Color(0xffffffff), softOnSolid = Color(0xffdbe8f6);
+  static const tagOnSolid = Color(0x2effffff), ringOnSolid = Color(0xccffffff);
+  // Avisos que salen encima de todo, también en los dos.
+  static const notice = Color(0xff232b35), onNotice = Color(0xffffffff);
+  static const softOnNotice = Color(0xffc3ccd6), noticeAct = Color(0xff9ccbf7);
+  // Lo que oscurece el fondo cuando algo se abre encima, y las sombras.
+  static const veil = Color(0x66000000), shadow = Color(0x33000000);
+}
+
+// Fondos de los avatares. Todos se leen bien con las iniciales en blanco.
+const faces = [
+  Color(0xff2a6fc9),
+  Color(0xff1b7a5a),
+  Color(0xff9a5b12),
+  Color(0xff6a4bb0),
+  Color(0xffb0413a),
+  Color(0xff1a7480),
+  Color(0xff5c6470),
+  Color(0xff8a3f8f),
+];
+const onFace = Color(0xffffffff);
+
+// El color de cada cuenta, y el texto de su etiqueta en claro y en oscuro.
+const _accounts = [
+  (Color(0xff0b5cab), Color(0xff0b4a8c), Color(0xffa3cff8)),
+  (Color(0xffa3580c), Color(0xff854606), Color(0xfff5c08a)),
+  (Color(0xff1b7a5a), Color(0xff15614a), Color(0xff96dcc0)),
+  (Color(0xff6a4bb0), Color(0xff553a94), Color(0xffd3c4fb)),
+  (Color(0xffb0413a), Color(0xff94332d), Color(0xffffb9b2)),
+  (Color(0xff1a7480), Color(0xff145d67), Color(0xff9bdbe4)),
+];
+Color accountColor(int tint) => _accounts[tint % _accounts.length].$1;
+Color accountInk(int tint, Brightness b) {
+  final (_, light, dark) = _accounts[tint % _accounts.length];
+  return b == Brightness.light ? light : dark;
+}
+
+// Lo que no es de Buzón, como los cuadros de diálogo, toma de aquí el mismo aspecto.
+ThemeData buzonTheme(Brightness brightness) {
+  final t = Tones.on(brightness);
+  final light = brightness == Brightness.light;
+  final box = light ? t.paper : t.card;
+  final scheme = ColorScheme(
+    brightness: brightness,
+    primary: t.blue,
+    onPrimary: t.onBlue,
+    secondary: t.blue,
+    onSecondary: t.onBlue,
+    secondaryContainer: t.picked,
+    onSecondaryContainer: t.ink,
+    tertiary: t.green,
+    onTertiary: light ? t.paper : t.onBlue,
+    error: t.red,
+    onError: light ? t.paper : t.onBlue,
+    surface: t.paper,
+    onSurface: t.ink,
+    onSurfaceVariant: t.soft,
+    surfaceDim: t.read,
+    surfaceContainerLowest: t.card,
+    surfaceContainerLow: box,
+    surfaceContainer: box,
+    surfaceContainerHigh: box,
+    surfaceContainerHighest: t.shade,
+    outline: t.soft,
+    outlineVariant: t.edge,
+    inverseSurface: Tones.notice,
+    onInverseSurface: Tones.onNotice,
+    inversePrimary: Tones.noticeAct,
+  );
   OutlineInputBorder field(Color color, double width) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(12),
+    borderRadius: BorderRadius.circular(24),
     borderSide: BorderSide(color: color, width: width),
   );
   const strong = TextStyle(
-    fontFamily: 'Schibsted Grotesk',
-    fontSize: 15,
+    fontFamily: 'Geist',
+    fontSize: 14,
+    height: 1.3,
     letterSpacing: 0,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
   );
-  final button = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(12),
-  );
-  // Altura mínima cómoda para el dedo.
-  const tall = Size(44, 44);
+  const pill = StadiumBorder();
+  const tall = Size(44, 40);
+  const pad = EdgeInsets.symmetric(horizontal: 18, vertical: 8);
   return ThemeData(
     // Material separa las letras pensando en Roboto; esta no lo necesita.
     typography: Typography.material2021(
-      colorScheme: c,
+      colorScheme: scheme,
       englishLike: Typography.englishLike2021.apply(letterSpacingFactor: 0),
+    ),
+    textTheme: const TextTheme(
+      bodyMedium: TextStyle(
+        fontSize: 14,
+        height: 1.3,
+        leadingDistribution: TextLeadingDistribution.even,
+      ),
+      headlineSmall: TextStyle(
+        fontSize: 19,
+        height: 1.3,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     // Las mismas medidas en ordenador y móvil.
     visualDensity: VisualDensity.standard,
-    colorScheme: c,
-    fontFamily: 'Schibsted Grotesk',
-    scaffoldBackgroundColor: c.surfaceDim,
-    dividerTheme: DividerThemeData(color: c.outlineVariant),
+    colorScheme: scheme,
+    fontFamily: 'Geist',
+    scaffoldBackgroundColor: t.paper,
+    hoverColor: t.ink.withValues(alpha: light ? .05 : .07),
+    dividerTheme: DividerThemeData(color: t.line, space: 1, thickness: 1),
+    iconTheme: IconThemeData(color: t.ink),
+    dialogTheme: DialogThemeData(
+      backgroundColor: box,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      barrierColor: Tones.veil,
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: c.surfaceContainerLowest,
-      enabledBorder: field(c.outlineVariant, 1),
-      disabledBorder: field(c.outlineVariant, 1),
-      focusedBorder: field(c.primary, 2),
-      hintStyle: TextStyle(color: c.onSurfaceVariant),
-      labelStyle: TextStyle(color: c.onSurfaceVariant),
-    ),
-    appBarTheme: AppBarTheme(
-      backgroundColor: c.surfaceDim,
-      foregroundColor: c.onSurface,
-      scrolledUnderElevation: 0,
+      fillColor: t.card,
+      enabledBorder: field(t.edge, 1),
+      disabledBorder: field(t.edge, 1),
+      focusedBorder: field(t.blue, 1.5),
+      hintStyle: TextStyle(color: t.soft),
+      labelStyle: TextStyle(color: t.soft),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: tall,
-        shape: button,
+        padding: pad,
+        shape: pill,
         textStyle: strong,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         minimumSize: tall,
-        shape: button,
-        textStyle: strong.copyWith(fontWeight: FontWeight.w600),
+        padding: pad,
+        shape: pill,
+        textStyle: strong.copyWith(fontWeight: FontWeight.w500),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: tall,
-        shape: button,
-        textStyle: strong.copyWith(fontWeight: FontWeight.w600),
+        padding: pad,
+        shape: pill,
+        textStyle: strong,
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: c.primary,
-      foregroundColor: c.onPrimary,
+      backgroundColor: t.blue,
+      foregroundColor: t.onBlue,
+      shape: const CircleBorder(),
+      elevation: 4,
+      hoverElevation: 6,
     ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: c.surface,
-      indicatorColor: c.secondaryContainer,
+    drawerTheme: DrawerThemeData(
+      backgroundColor: t.side,
+      shape: const RoundedRectangleBorder(),
+      elevation: 12,
+      shadowColor: Tones.shadow,
+      scrimColor: Tones.veil,
     ),
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    listTileTheme: ListTileThemeData(selectedColor: c.onSecondaryContainer),
+    chipTheme: ChipThemeData(
+      backgroundColor: t.chip,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+      labelStyle: TextStyle(
+        fontFamily: 'Geist',
+        fontSize: 14,
+        height: 1.3,
+        fontWeight: FontWeight.w500,
+        color: t.ink,
+      ),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(box),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
+        elevation: const WidgetStatePropertyAll(8),
+        shadowColor: const WidgetStatePropertyAll(Tones.shadow),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: t.edge),
+          ),
+        ),
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      waitDuration: const Duration(milliseconds: 500),
+      decoration: BoxDecoration(
+        color: Tones.notice,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      textStyle: const TextStyle(
+        fontFamily: 'Geist',
+        fontSize: 13,
+        color: Tones.onNotice,
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Geist',
+        fontSize: 14,
+        height: 1.3,
+        color: Tones.onNotice,
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: t.blue,
+      linearTrackColor: t.shade,
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: t.blue,
+      selectionColor: t.blue.withValues(alpha: .28),
+      selectionHandleColor: t.blue,
+    ),
   );
 }
-
-// Rojo, blanco y azul de la franja.
-List<Color> stripeColors(Brightness b) => b == Brightness.light
-    ? const [Color(0xffc2362e), Color(0xffffffff), Color(0xff2149c1)]
-    : const [Color(0xffe0564c), Color(0xffe8eef8), Color(0xff5f86f5)];
-
-// Tintas de los sellos. Todas se leen bien con las iniciales en blanco.
-List<Color> stampColors(Brightness b) => [
-  b == Brightness.light ? const Color(0xff2149c1) : const Color(0xff2a56d8),
-  const Color(0xff1f6b70),
-  const Color(0xff8a5200),
-  const Color(0xffa52a24),
-  b == Brightness.light ? const Color(0xff14203a) : const Color(0xff4a5c8a),
-  b == Brightness.light ? const Color(0xff4f5f7b) : const Color(0xff566a90),
-];
-const stampInk = Color(0xffffffff);

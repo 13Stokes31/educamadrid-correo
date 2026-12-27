@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'mail_layout.dart';
 import 'src/rust/api.dart' show Content;
 import 'theme.dart';
+import 'widgets.dart' show roomy;
 
 // Imágenes que habría que pedir a internet para verlas.
 final _remote = RegExp(
@@ -21,6 +22,9 @@ final _links = RegExp(
   r'''https?://[^\s<>"']*[^\s<>"'.,;:!?)\]»]''',
   caseSensitive: false,
 );
+
+// Saltos de línea que siguen a otro: líneas en blanco.
+final _blank = RegExp(r'(?<=\n)[ \t\r]*\n');
 
 // Los enlaces de la Comunidad de Madrid se abren directamente. Con los demás se enseña
 // antes a dónde llevan: el texto de un enlace lo escribe quien envía el mensaje.
@@ -149,9 +153,26 @@ class _MessageBody extends State<MessageBody> {
     }
     spans.add(TextSpan(text: text.substring(end)));
     return SelectableText.rich(
-      TextSpan(children: spans),
-      style: const TextStyle(height: 1.55, fontSize: 17),
+      TextSpan(children: [for (final s in spans) ..._tight(s)]),
+      style: TextStyle(height: 1.55, fontSize: roomy(context) ? 16 : 15),
+      // Sin esto, ninguna línea bajaría de la altura normal.
+      strutStyle: const StrutStyle(fontSize: 1, height: 1),
     );
+  }
+
+  // Una línea en blanco entre párrafos ocupa la mitad que una con texto.
+  static List<TextSpan> _tight(TextSpan span) {
+    if (span.recognizer != null) return [span];
+    final text = span.text!;
+    final parts = <TextSpan>[];
+    var end = 0;
+    for (final m in _blank.allMatches(text)) {
+      parts
+        ..add(TextSpan(text: text.substring(end, m.start)))
+        ..add(TextSpan(text: m[0], style: const TextStyle(fontSize: 8)));
+      end = m.end;
+    }
+    return parts..add(TextSpan(text: text.substring(end)));
   }
 
   Widget html(String source) => SelectionArea(
@@ -177,7 +198,7 @@ class _MessageBody extends State<MessageBody> {
       return plain(text.isEmpty ? 'Este mensaje no tiene texto.' : text);
     }
     final c = Theme.of(context).colorScheme;
-    final paper = airmail(Brightness.light);
+    final paper = buzonTheme(Brightness.light);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -188,11 +209,6 @@ class _MessageBody extends State<MessageBody> {
               spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Icon(
-                  Icons.hide_image_outlined,
-                  size: 19,
-                  color: c.onSurfaceVariant,
-                ),
                 Text(
                   'Imágenes de internet sin cargar',
                   style: TextStyle(fontSize: 14, color: c.onSurfaceVariant),

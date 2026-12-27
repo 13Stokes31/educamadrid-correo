@@ -7,6 +7,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 Note _note(int uid, {bool seen = false}) => Note(
   uid,
@@ -50,13 +51,11 @@ void main() {
   });
 
   Future<void> open(WidgetTester t, List<Account> accounts) async {
-    t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(1250, 810);
-    addTearDown(t.view.reset);
+    size(t, 1250);
     for (final a in accounts) {
       await a.refresh(inboxFolder);
     }
-    await t.pumpWidget(MaterialApp(home: Home(accounts)));
+    await t.pumpWidget(app(Home(accounts)));
     await t.pumpAndSettle();
   }
 

@@ -10,6 +10,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _store = FlutterSecureStorage();
 const _key = 'buzon.accounts.v1';
@@ -52,7 +53,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1250, 810);
     addTearDown(t.view.reset);
-    await t.pumpWidget(const MaterialApp(home: Login(create: _Fake.new)));
+    await t.pumpWidget(app(const Login(create: _Fake.new)));
     await t.enterText(find.byType(TextField).first, 'ana');
     await t.enterText(find.byType(TextField).last, 'ficticia');
     if (remember) await t.tap(find.byType(CheckboxListTile));
@@ -72,19 +73,14 @@ void main() {
     final [a] = await Account.saved();
     expect(a.user, 'ana');
     expect(await _store.read(key: _key), contains('ficticia'));
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Cerrar sesión'));
-    await t.pumpAndSettle();
+    await signOut(t, 'ana');
     expect(find.text('Iniciar sesión'), findsOneWidget);
     expect(await _store.read(key: _key), isNull);
   });
   testWidgets('Una contraseña rechazada no se guarda', (t) async {
     _Fake? made;
     await t.pumpWidget(
-      MaterialApp(
-        home: Login(create: (u, p) => made = _Fake(u, p)..error = 'No vale'),
-      ),
+      app(Login(create: (u, p) => made = _Fake(u, p)..error = 'No vale')),
     );
     await t.enterText(find.byType(TextField).first, 'ana');
     await t.enterText(find.byType(TextField).last, 'ficticia');
@@ -131,7 +127,7 @@ void main() {
     await t.pumpWidget(const Buzon());
     await t.pumpAndSettle();
     expect(find.text('Contraseña'), findsNothing);
-    expect(find.byTooltip('Cuentas'), findsOneWidget);
+    expect(find.text('todas las cuentas'), findsOneWidget);
     // Aquí no hay motor: cada cuenta dice que no se ha podido actualizar.
     expect(find.textContaining('ana · Sin actualizar'), findsOneWidget);
     expect(find.textContaining('tic · Sin actualizar'), findsOneWidget);
@@ -153,7 +149,7 @@ void main() {
     t,
   ) async {
     final a = _Fake('ana', 'una')..error = 'Sin red';
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
     expect(find.textContaining('Sin red'), findsOneWidget);
     a.error = null;
@@ -174,7 +170,7 @@ void main() {
     addTearDown(t.view.reset);
     for (final size in const [Size(1250, 810), Size(400, 800)]) {
       t.view.physicalSize = size;
-      await t.pumpWidget(const MaterialApp(home: Login()));
+      await t.pumpWidget(app(const Login()));
       await t.pumpAndSettle();
       List<Rect> places() => [
         for (final e in find.byType(Text).evaluate())

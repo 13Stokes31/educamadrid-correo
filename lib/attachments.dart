@@ -4,8 +4,11 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
+import 'file_icons.dart';
+import 'icons.dart';
 import 'src/rust/api.dart' show Attachment, Content;
 import 'theme.dart';
+import 'widgets.dart';
 
 // Tipos que se abren con un toque. Lo demás solo se guarda: un programa o una
 // página web que se hagan pasar por documento no deben ponerse en marcha solos.
@@ -31,22 +34,6 @@ extension AttachmentInfo on Attachment {
   // La extensión decide con qué se abre: se enseña siempre, aunque el nombre no quepa.
   String get extension =>
       name.contains('.') ? name.split('.').last.toLowerCase() : '';
-  // Dibujo y tinta de `stampColors`, para distinguirlos de un vistazo.
-  (IconData, int) get look => switch (extension) {
-    'pdf' => (Icons.picture_as_pdf_outlined, 3),
-    'doc' ||
-    'docx' ||
-    'odt' ||
-    'rtf' ||
-    'txt' => (Icons.description_outlined, 0),
-    'xls' || 'xlsx' || 'ods' || 'csv' => (Icons.table_chart_outlined, 1),
-    'ppt' || 'pptx' || 'odp' => (Icons.slideshow_outlined, 2),
-    'png' || 'jpg' || 'jpeg' || 'gif' || 'webp' => (Icons.image_outlined, 1),
-    'mp3' || 'ogg' || 'wav' => (Icons.audiotrack_outlined, 2),
-    'mp4' || 'webm' => (Icons.movie_outlined, 2),
-    'zip' => (Icons.folder_zip_outlined, 4),
-    _ => (Icons.insert_drive_file_outlined, 5),
-  };
   bool get canOpen =>
       (Platform.isLinux || Platform.isAndroid) &&
       !damaged &&
@@ -116,6 +103,32 @@ class AttachmentFiles {
   Future<bool> saveOnAndroid(Attachment a) async =>
       await _android.invokeMethod('guardar', {'name': a.name, 'data': a.data});
 
+  Future<String?> Function() askFolder = getDirectoryPath;
+
+  // Guarda varios en la carpeta que se elija, sin pisar nada de lo que haya. Dice cuál, si
+  // se sabe, o nulo si no se ha elegido ninguna.
+  Future<String?> saveAll(List<Attachment> all) async {
+    if (Platform.isAndroid) {
+      final done = await _android.invokeMethod<bool>('guardarTodo', {
+        'names': [for (final a in all) a.name],
+        'data': [for (final a in all) a.data],
+      });
+      return done! ? '' : null;
+    }
+    final folder = await askFolder();
+    if (folder == null) return null;
+    for (final a in all) {
+      final end = a.name.contains('.') ? '.${a.name.split('.').last}' : '';
+      final start = a.name.substring(0, a.name.length - end.length);
+      var file = File('$folder/${a.name}');
+      for (var i = 2; file.existsSync(); i++) {
+        file = File('$folder/$start ($i)$end');
+      }
+      await file.writeAsBytes(a.data);
+    }
+    return folder;
+  }
+
   Directory? _dir;
 
   Future<void> open(Attachment a) async {
@@ -144,10 +157,28 @@ class AttachmentFiles {
 
 final attachmentFiles = AttachmentFiles();
 
-class AttachmentList extends StatelessWidget {
+// Adjuntos de un mensaje: al leer, se abren y se guardan; al redactar, se quitan y se añaden.
+class AttachmentStrip extends StatelessWidget {
   final List<Attachment> files;
   final void Function(String message) notify;
-  const AttachmentList(this.files, {required this.notify, super.key});
+  // Al redactar.
+  final void Function(Attachment a)? onRemove;
+  final VoidCallback? onAdd;
+  final bool editing;
+  // Dentro de la ficha de un mensaje, sin fondo propio.
+  final bool inside;
+  // Sitio libre a la derecha, para que el lápiz no tape nada.
+  final double free;
+  const AttachmentStrip(
+    this.files, {
+    required this.notify,
+    this.editing = false,
+    this.onRemove,
+    this.onAdd,
+    this.inside = false,
+    this.free = 0,
+    super.key,
+  });
 
   Future<void> _open(Attachment a) async {
     try {
@@ -166,26 +197,15 @@ class AttachmentList extends StatelessWidget {
       }
       final path = await attachmentFiles.askPath(a.name);
       if (path == null || !context.mounted) return;
-      if (File(path).existsSync()) {
-        // El diálogo del sistema no siempre avisa de que ya existe.
-        final replace = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('¿Reemplazar el archivo?'),
-            content: Text('Ya existe $path'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Reemplazar'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancelar'),
-              ),
-            ],
-          ),
-        );
-        if (replace != true) return;
+      // El diálogo del sistema no siempre avisa de que ya existe.
+      if (File(path).existsSync() &&
+          !await confirm(
+            context,
+            '¿Reemplazar el archivo?',
+            'Ya existe $path',
+            'Reemplazar',
+          )) {
+        return;
       }
       File(path).writeAsBytesSync(a.data);
       notify('Guardado en $path');
@@ -194,133 +214,239 @@ class AttachmentList extends StatelessWidget {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const SizedBox(height: 28),
-      const Divider(height: 1),
-      const SizedBox(height: 18),
-      AttachmentCards(
-        files,
-        onTap: (a) => a.damaged
-            ? null
-            : a.canOpen
-            ? (tip: 'Abrir', run: () => _open(a))
-            : (tip: 'Guardar', run: () => _save(context, a)),
-        action: (a) => a.damaged
-            ? null
-            : IconButton(
-                onPressed: () => _save(context, a),
-                tooltip: 'Guardar',
-                icon: const Icon(Icons.download_outlined),
-              ),
-      ),
-    ],
-  );
-}
+  Future<void> _saveAll(List<Attachment> good) async {
+    try {
+      final where = await attachmentFiles.saveAll(good);
+      if (where == null) return;
+      final what = '${good.length} adjuntos guardados';
+      notify(where.isEmpty ? '$what.' : '$what en $where');
+    } catch (_) {
+      notify('No se han podido guardar todos. Prueba en otra carpeta.');
+    }
+  }
 
-// Los adjuntos como fichas, al leer y al redactar. En estrecho ocupan todo el ancho.
-class AttachmentCards extends StatelessWidget {
-  final List<Attachment> files;
-  final ({String tip, VoidCallback run})? Function(Attachment a)? onTap;
-  final Widget? Function(Attachment a) action;
-  const AttachmentCards(
-    this.files, {
-    this.onTap,
-    required this.action,
-    super.key,
-  });
   @override
   Widget build(BuildContext context) {
-    final total = files.fold(0, (sum, a) => sum + a.data.length);
-    final c = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          files.length == 1
-              ? '1 adjunto'
-              : '${files.length} adjuntos  ·  ${fileSize(total)}',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: c.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 10),
-        LayoutBuilder(
-          builder: (context, box) => Wrap(
-            spacing: 10,
-            runSpacing: 10,
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final good = [
+      for (final a in files)
+        if (!a.damaged) a,
+    ];
+    return Container(
+      padding: inside
+          ? EdgeInsets.zero
+          : EdgeInsets.fromLTRB(big ? 16 : 20, 12, big ? 16 : 20, 13),
+      decoration: inside
+          ? null
+          : BoxDecoration(
+              color: t.read,
+              border: Border(top: BorderSide(color: t.line)),
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
             children: [
-              for (final a in files)
-                SizedBox(
-                  width: box.maxWidth < 560 ? box.maxWidth : 270,
-                  child: _card(context, a),
+              const Ico(Glyph.clip, size: 17),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  files.length == 1 ? '1 adjunto' : '${files.length} adjuntos',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
+              ),
+              if (editing)
+                _Small('Añadir', onAdd)
+              else if (good.isNotEmpty)
+                good.length == 1
+                    ? _Small('Guardar', () => _save(context, good.single))
+                    : _Small('Guardar todo', () => _saveAll(good)),
             ],
           ),
-        ),
-      ],
+          const SizedBox(height: 10),
+          // Con muchos, dos filas y el resto se desplaza.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 236),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(top: 5, right: editing ? 0 : free),
+              child: Transform.translate(
+                offset: const Offset(-10, 0),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 10,
+                  children: [for (final a in files) _tile(context, a)],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _card(BuildContext context, Attachment a) {
-    final c = Theme.of(context).colorScheme;
-    final (icon, ink) = a.look;
-    final tap = onTap?.call(a);
-    final body = InkWell(
-      onTap: tap?.run,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: stampColors(Theme.of(context).brightness)[ink],
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, color: stampInk, size: 22),
+  Widget _tile(BuildContext context, Attachment a) {
+    final t = Tones.of(context);
+    final kind = FileKind.of(a.extension);
+    final face = _picture.contains(a.extension) && !a.damaged
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: Image.memory(
+              a.data,
+              width: 56,
+              height: 56,
+              cacheWidth: 168,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => FileIcon(kind),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    a.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    [
-                      if (a.extension.isNotEmpty) a.extension.toUpperCase(),
-                      a.size,
-                    ].join('  ·  '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
-                  ),
-                ],
+          )
+        : FileIcon(kind);
+    final act = editing || a.damaged
+        ? null
+        : a.canOpen
+        ? (tip: 'Abrir ${a.name}', run: () => _open(a))
+        : (tip: 'Guardar ${a.name}', run: () => _save(context, a));
+    // Con el botón derecho o al mantener pulsado también se guarda uno solo.
+    void menu(BuildContext tile) => showPop<VoidCallback>(
+      tile,
+      width: 200,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: menuRows(ctx, [
+          [
+            if (a.canOpen)
+              Act(
+                Glyph.read,
+                'Abrir',
+                () => Navigator.pop(ctx, () => _open(a)),
               ),
+            Act(
+              Glyph.download,
+              'Guardar',
+              () => Navigator.pop(ctx, () => _save(context, a)),
             ),
-            ?action(a),
           ],
-        ),
+        ], width: 200),
+      ),
+    ).then((run) => run?.call());
+    return SizedBox(
+      width: 118,
+      child: Stack(
+        fit: StackFit.passthrough,
+        clipBehavior: Clip.none,
+        children: [
+          Builder(
+            builder: (tile) => Tooltip(
+              message: act?.tip ?? a.name,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: act?.run,
+                onLongPress: act == null ? null : () => menu(tile),
+                onSecondaryTap: act == null ? null : () => menu(tile),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Column(
+                    children: [
+                      SizedBox(height: 56, child: face),
+                      const SizedBox(height: 4),
+                      _name(a),
+                      Text(
+                        a.size,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: t.soft),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (editing)
+            Positioned(
+              top: -5,
+              right: 22,
+              child: Tooltip(
+                message: 'Quitar ${a.name}',
+                child: Material(
+                  color: t.ink,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: onRemove == null ? null : () => onRemove!(a),
+                    child: SizedBox.square(
+                      dimension: big(context) ? 26 : 20,
+                      child: Center(
+                        child: Ico(
+                          Glyph.close,
+                          size: 12,
+                          weight: 2.4,
+                          color: t.paper,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
-    return Material(
-      color: c.surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: c.outlineVariant),
+  }
+
+  static bool big(BuildContext context) => roomy(context);
+
+  // Si no cabe se corta por en medio: la extensión dice qué es y se ve siempre.
+  Widget _name(Attachment a) {
+    const style = TextStyle(fontSize: 12, fontWeight: FontWeight.w500);
+    final end = a.extension.isEmpty ? '' : '.${a.name.split('.').last}';
+    return Semantics(
+      label: a.name,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              a.name.substring(0, a.name.length - end.length),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+          Text(end, maxLines: 1, style: style),
+        ],
       ),
-      child: tap == null ? body : Tooltip(message: tap.tip, child: body),
+    );
+  }
+}
+
+const _picture = {'png', 'jpg', 'jpeg', 'gif', 'webp'};
+
+class _Small extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  const _Small(this.label, this.onTap);
+  @override
+  Widget build(BuildContext context) {
+    final t = Tones.of(context);
+    return FilledButton(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        backgroundColor: t.shade,
+        foregroundColor: t.ink,
+        minimumSize: Size(44, roomy(context) ? 40 : 32),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: const TextStyle(
+          fontFamily: 'Geist',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      child: Text(label),
     );
   }
 }

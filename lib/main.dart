@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'home.dart';
@@ -10,12 +11,16 @@ void main() => runApp(const Buzon());
 class Buzon extends StatelessWidget {
   const Buzon({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'Buzón',
-    theme: airmail(Brightness.light),
-    darkTheme: airmail(Brightness.dark),
-    home: const Start(),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: themeMode,
+    builder: (_, mode, _) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Buzón',
+      theme: buzonTheme(Brightness.light),
+      darkTheme: buzonTheme(Brightness.dark),
+      themeMode: mode,
+      home: const Start(),
+    ),
   );
 }
 
@@ -27,7 +32,18 @@ class Start extends StatefulWidget {
 }
 
 class _Start extends State<Start> {
-  final saved = Account.saved();
+  late final saved = start();
+  Future<List<Account>> start() async {
+    // Lo claro u oscuro se lee antes de pintar nada, para que no cambie nada más entrar.
+    try {
+      final name = await const FlutterSecureStorage().read(key: modeKey);
+      themeMode.value = ThemeMode.values.asNameMap()[name] ?? themeMode.value;
+    } catch (_) {
+      // Sin el almacén seguro, como el sistema.
+    }
+    return Account.saved();
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: saved,

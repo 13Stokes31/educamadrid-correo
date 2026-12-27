@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _book = [
   Person('Ana María Ruiz', 'ana@educa.madrid.org', 'Libreta'),
@@ -28,18 +29,11 @@ class _Server extends FakeAccount {
 }
 
 Future<_Server> _open(WidgetTester t, {double width = 1250}) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(width, 810);
-  addTearDown(t.view.reset);
+  size(t, width);
   final a = _Server();
-  await t.pumpWidget(MaterialApp(home: Home([a])));
+  await t.pumpWidget(app(Home([a])));
   await t.pumpAndSettle();
   return a;
-}
-
-Future<void> _press(WidgetTester t, String text) async {
-  await t.tap(find.text(text).last);
-  await t.pumpAndSettle();
 }
 
 void main() {
@@ -75,14 +69,16 @@ void main() {
       final a = await _open(t, width: width);
       expect(find.text('Luis Soto'), findsOneWidget);
       expect(find.textContaining('LUIS@'), findsNothing);
-      await _press(t, 'Aula 3');
-      // La dirección de verdad sigue a la vista.
+      await press(t, 'Aula 3');
+      // La dirección de verdad está a un toque.
+      await press(t, 'ver la dirección');
       expect(find.textContaining('LUIS@educa.madrid.org'), findsOneWidget);
-      await _press(t, 'Responder');
+      await back(t);
+      await press(t, 'Responder');
       expect(find.widgetWithText(InputChip, 'Luis Soto'), findsOneWidget);
       expect(find.textContaining('Ana María Ruiz'), findsOneWidget);
       await t.enterText(find.byType(EditableText).last, 'Vale');
-      await _press(t, 'Enviar');
+      await press(t, 'Enviar');
       expect(find.textContaining('Enviando a Luis Soto'), findsOneWidget);
       final d = a.posted.values.single;
       expect((d.name, d.to.single.name), ('Ana María Ruiz', 'Luis Soto'));
@@ -95,11 +91,11 @@ void main() {
     t,
   ) async {
     await _open(t);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     final to = find.byType(EditableText).first;
     await t.enterText(to, 'luis');
     await t.pumpAndSettle();
-    await _press(t, 'Luis Soto');
+    await press(t, 'Luis Soto');
     // También si se escribe la dirección entera.
     await t.enterText(to, 'ana@educa.madrid.org ');
     await t.pumpAndSettle();

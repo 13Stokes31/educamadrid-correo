@@ -10,7 +10,7 @@ Future<void> _show(WidgetTester t, String html, {double width = 860}) async {
   addTearDown(t.view.reset);
   await t.pumpWidget(
     MaterialApp(
-      theme: airmail(Brightness.light),
+      theme: buzonTheme(Brightness.light),
       home: Scaffold(
         body: SingleChildScrollView(
           child: MessageBody(

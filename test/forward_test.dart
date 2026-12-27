@@ -10,6 +10,7 @@ import 'package:buzon/src/rust/api.dart' show Picture;
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _sent = Folder(path: 'En', name: 'En', kind: FolderKind.sent);
 // De hoy: quien lo reciba puede leerlo otro día, y «hoy» no le serviría.
@@ -71,18 +72,10 @@ class _Fake extends FakeAccount {
   void sent(Draft d) => last = d;
 }
 
-Future<void> _press(WidgetTester t, String text) async {
-  await t.ensureVisible(find.text(text).last);
-  await t.tap(find.text(text).last);
-  await t.pumpAndSettle();
-}
-
 Future<_Fake> _open(WidgetTester t, {double width = 1250}) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(width, 810);
-  addTearDown(t.view.reset);
+  size(t, width);
   final a = _Fake();
-  await t.pumpWidget(MaterialApp(home: Home([a])));
+  await t.pumpWidget(app(Home([a])));
   await t.pumpAndSettle();
   return a;
 }
@@ -93,33 +86,39 @@ void main() {
       t,
     ) async {
       final a = await _open(t, width: width);
-      await _press(t, 'Horario');
-      await _press(t, 'Reenviar');
+      await press(t, 'Horario');
+      await press(t, 'Reenviar');
       expect(find.byType(Compose), findsOneWidget);
       // Todavía no hay a quién.
-      await _press(t, 'Enviar');
+      await press(t, 'Enviar');
       expect(find.textContaining('Indica un destinatario'), findsOneWidget);
       await t.enterText(find.byType(EditableText).first, 'eva@example.org');
+      // Lo reenviado va plegado debajo, y se escribe por delante.
       final body = t.widget<EditableText>(find.byType(EditableText).last);
-      // Se escribe por delante de lo reenviado.
-      expect(body.controller.selection.baseOffset, 0);
-      expect(body.controller.text, '''
+      expect(body.controller.text, isEmpty);
+      const start = 'Mensaje reenviado';
+      expect(find.textContaining(start), findsNothing);
+      await tap(t, find.bySemanticsLabel(RegExp('Ver el mensaje')));
+      expect(find.textContaining(start), findsOneWidget);
+      final text =
+          '''
 
 
 ---------- Mensaje reenviado ----------
 De: Ana Ruiz <ana@educa.madrid.org>
-Fecha: ${_day(_date)} a las 09:05
+Fecha: ${_day(_date)} a las 9:05
 Asunto: Horario
 Para: ficticio@educa.madrid.org, Luis <luis@educa.madrid.org>
 
-Texto original''');
+Texto original''';
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
-      await _press(t, 'Enviar');
+      await press(t, 'Enviar');
       await t.pump(Account.hold);
       await t.pumpAndSettle();
       expect(emails(a.last!.to), ['eva@example.org']);
       expect(a.last!.subject, 'Fwd: Horario');
+      expect(a.last!.body, text);
       // Es otra conversación.
       expect(a.last!.thread, '');
       expect(a.last!.attachments.map((f) => f.name), [
@@ -130,21 +129,21 @@ Texto original''');
   }
   testWidgets('Lo enviado también, sin contar la copia oculta', (t) async {
     await _open(t);
-    await _press(t, 'Enviados');
-    await _press(t, 'Fwd: Acta');
-    expect(find.text('Responder'), findsNothing);
-    await _press(t, 'Reenviar');
+    await side(t, 'Enviados');
+    await press(t, 'Fwd: Acta');
+    expect(works(t, 'Responder'), isFalse);
+    await press(t, 'Reenviar');
     final fields = t.widgetList<EditableText>(find.byType(EditableText));
     expect(fields.elementAt(1).controller.text, 'Fwd: Acta');
-    expect(fields.last.controller.text, contains('Para: Luis <luis@'));
-    expect(fields.last.controller.text, isNot(contains('oculta@')));
+    await tap(t, find.bySemanticsLabel(RegExp('Ver el mensaje')));
+    expect(find.textContaining('Para: Luis <luis@'), findsOneWidget);
+    expect(find.textContaining('oculta@'), findsNothing);
   });
   testWidgets('Salir sin tocar nada no deja un borrador', (t) async {
     final a = await _open(t);
-    await _press(t, 'Horario');
-    await _press(t, 'Reenviar');
-    await t.tap(find.byType(BackButton));
-    await t.pumpAndSettle();
+    await press(t, 'Horario');
+    await press(t, 'Reenviar');
+    await back(t);
     expect(find.byType(Compose), findsNothing);
     expect(a.done, isEmpty);
   });
@@ -153,18 +152,18 @@ Texto original''');
   ) async {
     final a = await _open(t);
     a.size = maxAttachments;
-    await _press(t, 'Horario');
-    await _press(t, 'Reenviar');
+    await press(t, 'Horario');
+    await press(t, 'Reenviar');
     await t.enterText(find.byType(EditableText).first, 'eva@example.org');
-    await _press(t, 'Enviar');
+    await press(t, 'Enviar');
     expect(find.textContaining('Quita alguno'), findsOneWidget);
     expect(a.posted, isEmpty);
   });
   testWidgets('Si no se puede leer, lo dice y no abre nada', (t) async {
     final a = await _open(t);
-    await _press(t, 'Horario');
+    await press(t, 'Horario');
     a.down = 'Sin conexión.';
-    await _press(t, 'Reenviar');
+    await press(t, 'Reenviar');
     expect(find.text('Sin conexión.'), findsOneWidget);
     expect(find.byType(Compose), findsNothing);
   });

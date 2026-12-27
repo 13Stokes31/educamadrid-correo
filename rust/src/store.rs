@@ -675,13 +675,16 @@ impl Store {
                 }
                 _ => SendState::Waiting,
             };
-            let (people, subject) = head.map(|h| (h.people, h.subject)).unwrap_or_default();
+            let (people, subject, time) = head
+                .map(|h| (h.people, h.subject, h.time))
+                .unwrap_or_default();
             Ok(Outgoing {
                 id: r.get(0)?,
                 people,
                 subject,
                 state,
                 note,
+                time,
             })
         })?;
         rows.collect()

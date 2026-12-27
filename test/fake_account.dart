@@ -1,5 +1,6 @@
 import 'package:buzon/contacts.dart';
 import 'package:buzon/service.dart';
+import 'package:buzon/web_schedule.dart' show Scheduled;
 import 'package:buzon/src/rust/api.dart' show Tally;
 
 // Direcciones sin nombre, y al revés.
@@ -57,6 +58,12 @@ class FakeAccount extends Account {
       talks.where((all) => all.any(n.same)).firstOrNull ?? [n];
   @override
   Future<int> used() async => 0;
+  // La web, que tampoco se toca: lo programado y lo que falla.
+  final plans = <Scheduled>[];
+  String? webError;
+  @override
+  Future<List<Scheduled>> scheduled() async =>
+      webError == null ? [...plans] : throw webError!;
 
   // Lo más antiguo de cada carpeta, que aún no se ha descargado.
   final undone = <String, List<Note>>{};
@@ -136,6 +143,7 @@ class FakeAccount extends Account {
     subject: posted[id]!.subject,
     state: state,
     note: note,
+    time: 0,
   );
   @override
   Future<void> readOutbox() async => waiting = [...out.values];

@@ -7,6 +7,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 Note _note(int uid, String subject, {bool seen = true}) => Note(
   uid,
@@ -64,7 +65,7 @@ void main() {
   Future<_Fake> open(WidgetTester t) async {
     final a = _Fake()..server = [_note(1, 'Primero')];
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
     a.asked = 0;
     return a;
@@ -107,8 +108,7 @@ void main() {
     expect(find.textContaining(deniedText), findsOneWidget);
     // Un fallo de red sí se vuelve a intentar.
     a.error = 'Sin red';
-    await t.tap(find.byTooltip('Actualizar'));
-    await t.pumpAndSettle();
+    await pull(t);
     a.asked = 0;
     await t.pump(wait);
     expect(a.asked, 1);
@@ -131,7 +131,7 @@ void main() {
     final a = _Fake()
       ..copy['INBOX'] = [_note(1, 'De ayer')]
       ..wait = Completer();
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pump();
     await t.pump();
     expect(find.text('De ayer'), findsOneWidget);
@@ -189,9 +189,7 @@ void main() {
     testWidgets('Lo que no se pudo abrir se abre al volver la red, a $width', (
       t,
     ) async {
-      t.view.devicePixelRatio = 1;
-      t.view.physicalSize = Size(width, 810);
-      addTearDown(t.view.reset);
+      size(t, width);
       final a = await open(t);
       a.error = 'Sin red';
       a.tell!(const News(kind: NewsKind.offline, folder: ''));

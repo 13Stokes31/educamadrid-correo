@@ -8,6 +8,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 // Cuenta de demostración que guarda lo que se iba a enviar.
 class _Spy extends Account {
@@ -20,28 +21,12 @@ class _Spy extends Account {
   }
 }
 
-Future<_Spy> _home(WidgetTester t, {Size size = const Size(1250, 810)}) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = size;
-  addTearDown(t.view.reset);
+Future<_Spy> _home(WidgetTester t, {double wide = 1250}) async {
+  size(t, wide, 740);
   final a = _Spy()..fill();
-  await t.pumpWidget(MaterialApp(home: Home([a])));
+  await t.pumpWidget(app(Home([a])));
   await t.pumpAndSettle();
   return a;
-}
-
-Future<void> _press(WidgetTester t, String text) async {
-  await t.tap(find.text(text).last);
-  await t.pumpAndSettle();
-}
-
-Future<void> _attach(WidgetTester t) async {
-  // Con texto si hay sitio; si no, solo el dibujo.
-  final wide = find.text('Adjuntar');
-  await t.tap(
-    wide.evaluate().isEmpty ? find.byTooltip('Adjuntar archivos') : wide,
-  );
-  await t.pumpAndSettle();
 }
 
 XFile _file(String name, int size) =>
@@ -57,11 +42,13 @@ void main() {
     t,
   ) async {
     final a = await _home(t);
-    await _press(t, 'Reunión de coordinación');
-    expect(find.textContaining('CC: Coordinación TIC'), findsOneWidget);
-    await _press(t, 'Responder a todos');
+    await press(t, 'Reunión de coordinación');
+    await press(t, 'para ti y 3 más');
+    expect(find.text('tic@example.org'), findsOneWidget);
+    await back(t);
+    await press(t, 'Responder a todos');
     await t.enterText(find.byType(EditableText).last, 'Vale');
-    await _press(t, 'Simular');
+    await press(t, 'Simular el envío');
     expect(emails(a.sent!.to), [
       'jefatura@example.org',
       'clara@example.org',
@@ -73,16 +60,16 @@ void main() {
   });
   testWidgets('Responder va solo a quien escribe', (t) async {
     await _home(t);
-    await _press(t, 'Reunión de coordinación');
-    await _press(t, 'Responder');
+    await press(t, 'Reunión de coordinación');
+    await press(t, 'Responder');
     expect(_chips(t), ['Jefatura de estudios  ·  jefatura@example.org']);
     expect(find.text('CC'), findsNothing);
   });
   testWidgets('Si no hay nadie más, no se ofrece responder a todos', (t) async {
     await _home(t);
-    await _press(t, 'Nuevas lecturas para el trimestre');
-    expect(find.text('Responder'), findsOneWidget);
-    expect(find.text('Responder a todos'), findsNothing);
+    await press(t, 'Nuevas lecturas para el trimestre');
+    expect(works(t, 'Responder'), isTrue);
+    expect(works(t, 'Responder a todos'), isFalse);
   });
   test('Responder a todos respeta Reply-To y no repite', () {
     Person p(String e) => Person('', e, '');
@@ -109,7 +96,7 @@ void main() {
 
   testWidgets('Se escriben, pegan y quitan varias direcciones', (t) async {
     final a = await _home(t);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     final to = find.byType(EditableText).first;
     await t.enterText(
       to,
@@ -119,12 +106,12 @@ void main() {
     expect(_chips(t), ['Ana  ·  ana@example.org', 'luis@example.org']);
     expect(t.widget<EditableText>(to).controller.text, 'eva@');
 
-    await _press(t, 'CC y CCO');
+    await press(t, 'CC y CCO');
     await t.enterText(find.byType(EditableText).at(1), 'luis@example.org ');
     await t.enterText(find.byType(EditableText).at(2), 'oculta@example.org');
     await t.enterText(find.byType(EditableText).at(3), 'Asunto');
     await t.enterText(find.byType(EditableText).at(4), 'Texto');
-    await _press(t, 'Simular');
+    await press(t, 'Simular el envío');
     expect(find.textContaining('«eva@» no es una dirección'), findsOneWidget);
     expect(a.sent, isNull);
 
@@ -132,7 +119,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.backspace);
     await t.pumpAndSettle();
     expect(_chips(t), isNot(contains('eva@')));
-    await _press(t, 'Simular');
+    await press(t, 'Simular el envío');
     expect(emails(a.sent!.to), ['ana@example.org']);
     expect(emails(a.sent!.cc), ['luis@example.org']);
     expect(emails(a.sent!.bcc), ['oculta@example.org']);
@@ -141,7 +128,7 @@ void main() {
     t,
   ) async {
     await _home(t);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     final to = find.byType(EditableText).first;
     await t.enterText(to, 'clara');
     await t.pumpAndSettle();
@@ -158,29 +145,27 @@ void main() {
     final before = attachmentFiles.askFiles;
     addTearDown(() => attachmentFiles.askFiles = before);
     // En el móvil caben los nombres y las direcciones largas.
-    final a = await _home(t, size: const Size(360, 740));
-    await t.tap(find.byTooltip('Redactar'));
-    await t.pumpAndSettle();
+    final a = await _home(t, wide: 360);
+    await press(t, 'Redactar');
     attachmentFiles.askFiles = () async => [
       _file('Programación didáctica del departamento 2026-2027.pdf', 2048),
       _file('foto.jpg', 1024),
     ];
-    await _attach(t);
+    await press(t, 'Adjuntar archivos');
     expect(find.textContaining('2 adjuntos'), findsOneWidget);
-    expect(find.text('PDF  ·  2 kB'), findsOneWidget);
-    await t.tap(find.byTooltip('Quitar').last);
-    await t.pumpAndSettle();
-    expect(find.text('foto.jpg'), findsNothing);
+    expect(find.text('2 kB'), findsOneWidget);
+    await press(t, 'Quitar foto.jpg');
+    expect(find.byTooltip('foto.jpg'), findsNothing);
 
     attachmentFiles.askFiles = () async => [_file('vacio.txt', 0)];
-    await _attach(t);
+    await press(t, 'Adjuntar archivos');
     expect(find.textContaining('«vacio.txt» está vacío'), findsOneWidget);
     attachmentFiles.askFiles = () async => [_file('v.mp4', maxAttachments)];
-    await _attach(t);
+    await press(t, 'Adjuntar archivos');
     expect(find.textContaining('no pueden pasar de 10,0 MB'), findsOneWidget);
     expect(find.text('1 adjunto'), findsOneWidget);
     attachmentFiles.askFiles = () async => [];
-    await _attach(t);
+    await press(t, 'Adjuntar archivos');
 
     await t.enterText(
       find.byType(EditableText).first,
@@ -188,7 +173,7 @@ void main() {
     );
     await t.enterText(find.byType(EditableText).at(1), 'Asunto');
     await t.pumpAndSettle(const Duration(seconds: 5));
-    await _press(t, 'Simular');
+    await press(t, 'Simular el envío');
     expect(a.sent!.attachments.single.data.length, 2048);
   });
   testWidgets('Un adjunto cuenta como mensaje a medias', (t) async {
@@ -196,8 +181,8 @@ void main() {
     addTearDown(() => attachmentFiles.askFiles = before);
     attachmentFiles.askFiles = () async => [_file('a.pdf', 10)];
     await _home(t);
-    await _press(t, 'Redactar');
-    await _attach(t);
+    await press(t, 'Redactar');
+    await press(t, 'Adjuntar archivos');
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(find.text('Guardado en Borradores.'), findsOneWidget);

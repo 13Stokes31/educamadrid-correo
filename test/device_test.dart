@@ -13,6 +13,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _store = FlutterSecureStorage();
 const _window = MethodChannel('buzon/ventana');
@@ -30,7 +31,7 @@ class _Clock {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1250, 810);
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(home: Home(accounts, now: () => time)));
+    await t.pumpWidget(app(Home(accounts, now: () => time)));
     await t.pumpAndSettle();
   }
 
@@ -94,8 +95,7 @@ void main() {
     testWidgets('Escribir con el teclado del móvil cuenta como uso', (t) async {
       final clock = _Clock(t), a = FakeAccount('ana');
       await clock.open([a]);
-      await t.tap(find.text('Redactar'));
-      await t.pumpAndSettle();
+      await press(t, 'Redactar');
       final body = find.byType(EditableText).last;
       await t.showKeyboard(body);
       for (var i = 0; i < 4; i++) {
@@ -128,7 +128,8 @@ void main() {
       await clock.wait(const Duration(minutes: 6));
       expect((own.closed, guest.closed), (false, true));
       expect(find.byType(Home), findsOneWidget);
-      expect(find.byTooltip('Cuenta'), findsOneWidget);
+      expect(aside('Entrada'), findsOneWidget);
+      expect(find.text('tic'), findsNothing);
       await clock.wait(const Duration(hours: 1));
       expect(own.closed, isFalse);
       expect(find.textContaining('se cerrará en un minuto'), findsNothing);
@@ -189,13 +190,9 @@ void main() {
   });
 
   group('Este equipo', () {
-    Future<void> choose(WidgetTester t, String option) async {
-      await t.tap(find.byTooltip(RegExp('^Cuentas?\$')).last);
-      await t.pumpAndSettle();
-      await t.tap(find.text('Este equipo'));
-      await t.pumpAndSettle();
-      await t.tap(find.text(option));
-      await t.pumpAndSettle();
+    Future<void> flip(WidgetTester t) async {
+      await side(t, 'Ajustes');
+      await press(t, 'Este móvil es mío');
     }
 
     testWidgets('Al marcarlo como propio se guardan todas las cuentas', (
@@ -203,7 +200,7 @@ void main() {
     ) async {
       final both = [FakeAccount('ana', 'una'), FakeAccount('tic', 'dos')];
       await _Clock(t).open(both);
-      await choose(t, 'Es mío');
+      await flip(t);
       expect(both.every((a) => a.remembered), isTrue);
       expect([for (final a in await Account.saved()) a.user], ['ana', 'tic']);
     });
@@ -224,7 +221,7 @@ void main() {
       });
       final both = [_own('ana'), _own('tic')];
       await _Clock(t).open(both);
-      await choose(t, 'Es compartido');
+      await flip(t);
       expect(await _store.readAll(), isEmpty);
       expect(both.any((a) => a.remembered || a.closed), isFalse);
       // La sesión sigue a la vista, con sus ajustes.
@@ -232,21 +229,17 @@ void main() {
     });
     testWidgets('En un equipo compartido los ajustes no se guardan', (t) async {
       await _Clock(t).open([FakeAccount('ana')]);
-      await t.tap(find.byTooltip('Cuenta'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Autocompletado'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Solo contactos'));
-      await t.pumpAndSettle();
+      await side(t, 'Ajustes');
+      await press(t, 'Solo contactos');
       expect(await _store.readAll(), isEmpty);
     });
     testWidgets('En uno propio, la segunda cuenta viene marcada', (t) async {
       bool? ticked() =>
           t.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value;
-      await t.pumpWidget(MaterialApp(home: Login(open: [_own('ana')])));
+      await t.pumpWidget(app(Login(open: [_own('ana')])));
       expect(ticked(), isTrue);
       await t.pumpWidget(const SizedBox());
-      await t.pumpWidget(MaterialApp(home: Login(open: [FakeAccount('ana')])));
+      await t.pumpWidget(app(Login(open: [FakeAccount('ana')])));
       expect(ticked(), isFalse);
     });
   });
@@ -270,12 +263,7 @@ void main() {
       });
       final own = _own('ana')..webRefused = true;
       await _Clock(t).open([own, _own('tic')..webRefused = true]);
-      await t.tap(find.byTooltip('Cuentas'));
-      await t.pumpAndSettle();
-      await t.tap(find.textContaining('ana@educa.madrid.org').last);
-      await t.pumpAndSettle();
-      await t.tap(find.text('Cerrar sesión'));
-      await t.pumpAndSettle();
+      await signOut(t, 'Nombre ana');
       expect(own.closed, isTrue);
       final left = await _store.readAll();
       expect('$left', isNot(contains('ana')));
@@ -299,9 +287,7 @@ void main() {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = const Size(1250, 810);
       addTearDown(t.view.reset);
-      await t.pumpWidget(
-        const MaterialApp(home: Login(create: FakeAccount.new)),
-      );
+      await t.pumpWidget(app(const Login(create: FakeAccount.new)));
       expect(find.byType(CheckboxListTile), findsNothing);
       expect(find.textContaining('Este equipo es compartido'), findsOneWidget);
       await t.enterText(find.byType(TextField).first, 'ana');
@@ -311,10 +297,9 @@ void main() {
       expect(find.byType(Home), findsOneWidget);
       expect(await _store.readAll(), isEmpty);
       // Tampoco se puede cambiar después.
-      await t.tap(find.byTooltip('Cuenta'));
-      await t.pumpAndSettle();
-      expect(find.text('Cerrar sesión'), findsOneWidget);
-      expect(find.text('Este equipo'), findsNothing);
+      await side(t, 'Ajustes');
+      expect(find.text('Solo contactos'), findsOneWidget);
+      expect(find.text('Este móvil es mío'), findsNothing);
     });
     testWidgets('Lo que se guardó antes se borra al abrir', (t) async {
       FlutterSecureStorage.setMockInitialValues({

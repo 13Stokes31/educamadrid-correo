@@ -1,13 +1,13 @@
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/main.dart';
 import 'package:buzon/service.dart';
-import 'package:buzon/stamp.dart';
+import 'package:buzon/mail_card.dart';
+import 'package:buzon/settings.dart';
+import 'package:buzon/widgets.dart';
 import 'package:buzon/theme.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'pantalla.dart';
 
 double _contrast(Color a, Color b) {
   final x = a.computeLuminance(), y = b.computeLuminance();
@@ -17,20 +17,35 @@ double _contrast(Color a, Color b) {
 void main() {
   for (final b in Brightness.values) {
     test('Los textos se leen bien en ${b.name}', () {
-      final c = airmail(b).colorScheme;
+      final t = Tones.on(b);
       final pairs = {
-        'texto': [c.onSurface, c.surfaceDim],
-        'secundario en fondo': [c.onSurfaceVariant, c.surfaceDim],
-        'secundario en ficha': [c.onSurfaceVariant, c.surfaceContainerLowest],
-        'acción': [c.onPrimary, c.primary],
-        'enlace en ficha': [c.primary, c.surfaceContainerLowest],
-        'enlace en adjunto': [c.primary, c.secondaryContainer],
-        'selección': [c.onSecondaryContainer, c.secondaryContainer],
-        'aviso en ficha': [c.error, c.surfaceContainerLowest],
-        'aviso en panel': [c.error, c.surface],
-        'deshacer': [c.inversePrimary, c.inverseSurface],
-        for (final (i, ink) in stampColors(b).indexed)
-          'sello $i': [stampInk, ink],
+        for (final (name, ground) in [
+          ('cabecera', t.paper),
+          ('lista', t.list),
+          ('lectura', t.read),
+          ('ficha', t.card),
+          ('elegida', t.picked),
+        ]) ...{
+          'texto en $name': [t.ink, ground],
+          'secundario en $name': [t.soft, ground],
+        },
+        'texto del lateral': [t.ink, t.side],
+        'secundario del lateral': [t.soft, t.side],
+        'enlace en ficha': [t.blue, t.card],
+        'acción': [t.onBlue, t.blue],
+        'mensaje abierto': [Tones.onSolid, t.solid],
+        'secundario del abierto': [Tones.softOnSolid, t.solid],
+        'aviso en ficha': [t.red, t.card],
+        'aviso en lista': [t.red, t.list],
+        'archivar en cabecera': [t.green, t.paper],
+        'persona': [t.ink, t.chip],
+        'botón gris': [t.ink, t.shade],
+        'buscado': [t.ink, t.hit],
+        'aviso flotante': [Tones.onNotice, Tones.notice],
+        'su segunda línea': [Tones.softOnNotice, Tones.notice],
+        'su botón': [Tones.noticeAct, Tones.notice],
+        for (final (i, face) in faces.indexed)
+          'cara $i': [const Color(0xffffffff), face],
       };
       for (final MapEntry(:key, :value) in pairs.entries) {
         expect(
@@ -48,8 +63,8 @@ void main() {
       await t.pumpWidget(const Buzon());
       await t.pump();
       final context = t.element(find.text('Buzón'));
-      final c = airmail(b).colorScheme;
-      expect(Theme.of(context).scaffoldBackgroundColor, c.surfaceDim);
+      final c = buzonTheme(b).colorScheme;
+      expect(Theme.of(context).brightness, b);
       expect(DefaultTextStyle.of(context).style.color, c.onSurface);
     });
   }
@@ -78,13 +93,6 @@ void main() {
     expect(group(DateTime(2026, 2, 28, 23), now), 'Febrero');
     expect(group(DateTime(2025, 12, 31), now), 'Diciembre de 2025');
   });
-  // La letra de las pruebas es mucho más ancha que la de verdad.
-  setUpAll(() async {
-    final bytes = File('assets/letra/SchibstedGrotesk.ttf').readAsBytesSync();
-    final font = FontLoader('Schibsted Grotesk')
-      ..addFont(Future.value(ByteData.sublistView(bytes)));
-    await font.load();
-  });
   // DISENO.md pide que aguante la letra del sistema al 200 %.
   for (final width in [390.0, 800.0, 1250.0]) {
     testWidgets('Cabe con la letra al doble a $width px', (t) async {
@@ -98,23 +106,21 @@ void main() {
       await t.ensureVisible(find.text('Probar con datos ficticios'));
       await t.tap(find.text('Probar con datos ficticios'));
       await t.pumpAndSettle();
-      expect(find.text('Hoy'), findsNothing);
       // Recién pasada la medianoche, los mensajes de la demo son de ayer.
       expect(find.textContaining(RegExp('^(Hoy|Ayer)')), findsWidgets);
-      await t.tap(find.byTooltip('Cuenta'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Añadir cuenta'));
-      await t.pumpAndSettle();
+      await side(t, 'Ajustes');
       expect(t.takeException(), isNull);
-      await t.tap(
-        width < 760 ? find.byTooltip('Redactar') : find.text('Redactar'),
-      );
-      await t.pumpAndSettle();
+      await press(t, 'Añadir otra cuenta');
+      if (find.byType(SettingsPage).evaluate().isEmpty) await back(t);
       expect(t.takeException(), isNull);
-      await t.tap(find.byType(BackButton));
-      await t.pumpAndSettle();
-      await t.tap(find.byType(Stamp).at(width < 760 ? 1 : 2));
-      await t.pumpAndSettle();
+      for (final place in ['Contactos', 'Programados', 'Entrada']) {
+        await side(t, place);
+        expect(t.takeException(), isNull, reason: place);
+      }
+      await press(t, 'Redactar');
+      expect(t.takeException(), isNull);
+      await back(t);
+      await tap(t, find.byType(MailCard).first);
       expect(t.takeException(), isNull);
     });
   }

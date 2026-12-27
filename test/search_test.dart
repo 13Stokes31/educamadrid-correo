@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/home.dart';
+import 'package:buzon/mail_card.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _archive = Folder(path: 'Ar', name: 'Ar', kind: FolderKind.archive);
 const _trash = Folder(path: 'Pa', name: 'Pa', kind: FolderKind.trash);
@@ -53,21 +55,15 @@ class _Fake extends FakeAccount {
   }
 }
 
-Future<void> _press(WidgetTester t, Finder f) async {
-  await t.tap(f);
-  await t.pumpAndSettle();
-}
-
 Future<void> _open(
   WidgetTester t,
   List<Account> accounts, {
   double width = 1250,
 }) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(width, 810);
-  addTearDown(t.view.reset);
-  await t.pumpWidget(MaterialApp(home: Home(accounts)));
+  size(t, width);
+  await t.pumpWidget(app(Home(accounts)));
   await t.pumpAndSettle();
+  await press(t, 'Buscar');
 }
 
 final _box = find.byType(EditableText).first;
@@ -82,9 +78,9 @@ void main() {
       // Mientras se escribe solo se filtra: no se pregunta al servidor.
       expect(find.text('Claustro'), findsNothing);
       expect(a.asked, isEmpty);
-      await _press(t, find.text('Buscar en todo el correo'));
+      await press(t, 'Buscar en todo el correo');
       expect(a.asked, ['INBOX: junio', 'Ar: junio', 'Pa: junio']);
-      expect(find.text('Resultados'), findsOneWidget);
+      expect(find.text('2 resultados en todo el correo'), findsOneWidget);
       // Sale también lo que no lo lleva en el asunto, y de qué carpeta es.
       expect(find.text('Otra cosa'), findsOneWidget);
       expect(find.text('Acta de junio de ficticio'), findsOneWidget);
@@ -92,17 +88,17 @@ void main() {
         find.descendant(
           of: find.ancestor(
             of: find.text('Acta de junio de ficticio'),
-            matching: find.byType(ListTile),
+            matching: find.byType(MailCard),
           ),
           matching: find.text('Archivo'),
         ),
         findsOneWidget,
       );
-      await _press(t, find.text('Acta de junio de ficticio'));
+      await tap(t, find.text('Acta de junio de ficticio'));
       expect(find.text('Texto encontrado'), findsOneWidget);
-      if (width < 760) await _press(t, find.byType(BackButton));
+      if (width < 760) await press(t, 'Volver');
       expect(a.hits.every((n) => n.seen), isTrue);
-      await _press(t, find.byTooltip('Borrar la búsqueda'));
+      await press(t, 'Cerrar la búsqueda');
       expect(find.text('Claustro'), findsOneWidget);
       expect(find.text('Otra cosa'), findsNothing);
     });
@@ -145,8 +141,8 @@ void main() {
     await t.pumpAndSettle();
     await t.longPress(find.text('Otra cosa'));
     await t.pumpAndSettle();
-    await _press(t, find.text('Acta de junio de ficticio'));
-    await _press(t, find.byTooltip('Mover a la papelera'));
+    await tap(t, find.text('Acta de junio de ficticio'));
+    await tap(t, find.byTooltip('Mover a la papelera'));
     expect(find.text('Otra cosa'), findsNothing);
     await t.pump(const Duration(seconds: 7));
     await t.pumpAndSettle();
@@ -171,7 +167,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Acta de junio de ana'), findsOneWidget);
     expect(find.text('Acta de junio de tic'), findsOneWidget);
-    await _press(t, find.text('Archivo').first);
+    await side(t, 'Archivo');
     expect(find.text('Acta de junio de tic'), findsNothing);
   });
   testWidgets('Sin la tilde también salen, y no se repiten', (t) async {
@@ -195,7 +191,7 @@ void main() {
     await t.enterText(_box, 'calendario');
     await t.pumpAndSettle();
     expect(find.text('Reunión de coordinación'), findsNothing);
-    await _press(t, find.text('Buscar en todo el correo'));
+    await press(t, 'Buscar en todo el correo');
     expect(find.text('Reunión de coordinación'), findsOneWidget);
     expect(find.text('Calendario de evaluaciones'), findsOneWidget);
   });

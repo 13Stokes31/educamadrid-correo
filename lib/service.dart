@@ -75,7 +75,7 @@ extension FolderInfo on Folder {
 }
 
 String _pad(int n) => n.toString().padLeft(2, '0');
-String clock(DateTime d) => '${_pad(d.hour)}:${_pad(d.minute)}';
+String clock(DateTime d) => '${d.hour}:${_pad(d.minute)}';
 // Días de calendario desde una fecha. En UTC, para que el cambio de hora no cuente.
 int _daysAgo(DateTime d, DateTime now) => DateTime.utc(
   now.year,
@@ -233,12 +233,17 @@ class Note {
     return date.year == now.year ? month : '$month de ${date.year}';
   }
 
-  String get shortDate => switch (daysAgo(DateTime.now())) {
-    0 => clock(date),
+  static String short(DateTime d) => switch (_daysAgo(d, DateTime.now())) {
+    0 => clock(d),
     1 => 'Ayer',
-    _ => dayDate(date),
+    _ => dayDate(d),
   };
-  String get longDate => when(date);
+  String get shortDate => short(date);
+  String get longDate => switch (daysAgo(DateTime.now())) {
+    0 => 'Hoy, ${clock(date)}',
+    1 => 'Ayer, ${clock(date)}',
+    _ => '${dayDate(date)}, ${clock(date)}',
+  };
 }
 
 // Carpeta privada de la aplicación en cada sistema, para la copia de los correos.
@@ -998,7 +1003,9 @@ class Account {
     final m = web.Scheduled(
       '${date.microsecondsSinceEpoch}-${_planned.length}',
       d.subject,
-      people([...d.to, ...d.cc, ...d.bcc], '').map((p) => p.label).join(', '),
+      [
+        for (final a in [...d.to, ...d.cc, ...d.bcc]) a.email,
+      ].join(', '),
       '${web.two(date.day)}-${web.two(date.month)}-${date.year} ${web.two(date.hour)}:${web.two(date.minute)}',
     );
     _planned[m] = d;
@@ -1006,11 +1013,43 @@ class Account {
 
   Future<List<web.Scheduled>> scheduled() async =>
       demo ? [..._planned.keys] : await web.scheduledMessages(user, _password);
-  // Lo deja en Borradores.
-  Future<void> cancelScheduled(String id) async {
+  // Lo deja en Borradores, y dice con qué número.
+  Future<int> cancelScheduled(String id) async {
     if (!demo) return web.cancelScheduled(user, _password, id);
     final m = _planned.keys.firstWhere((m) => m.id == id);
     await saveDraft(_planned.remove(m)!, id, asked: true);
+    return _kept.keys.last;
+  }
+
+  // La última lista que ha dado la web, sin los que ya han tenido que salir.
+  List<web.Scheduled> _pending = const [];
+  DateTime? plannedAt;
+  List<web.Scheduled> get planned => [
+    for (final m in _pending)
+      if (m.problem.isNotEmpty || (m.at?.isAfter(DateTime.now()) ?? true)) m,
+  ];
+  Future<void> loadPlanned() async {
+    final all = await scheduled();
+    _pending = [...all]
+      ..sort((a, b) => (a.at ?? DateTime(0)).compareTo(b.at ?? DateTime(0)));
+    plannedAt = DateTime.now();
+  }
+
+  // Para cambiar un envío programado. La web, al abrirlo, lo quita de los programados y lo
+  // deja en Borradores: mientras se cambia no está programado.
+  Future<(OpenDraft, Note)> openScheduled(String id) async {
+    final uid = await cancelScheduled(id);
+    _pending = [
+      for (final m in _pending)
+        if (m.id != id) m,
+    ];
+    final f = folderFor(FolderKind.drafts);
+    if (f != null) await refresh(f);
+    final n = notes(f).where((n) => n.uid == uid).firstOrNull;
+    if (n == null) {
+      throw 'No se ha podido abrir. Ya no está programado: lo tienes en Borradores.';
+    }
+    return (await openDraft(n), n);
   }
 
   // Lo que está en la bandeja de salida. Se queda ahí hasta que se entrega.

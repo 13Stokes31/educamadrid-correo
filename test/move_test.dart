@@ -3,11 +3,12 @@ import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/home.dart';
+import 'package:buzon/mail_card.dart';
 import 'package:buzon/service.dart';
-import 'package:buzon/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
 
@@ -61,35 +62,16 @@ class _Fake extends FakeAccount {
 }
 
 void main() {
-  void size(WidgetTester t, double width) {
-    t.view.devicePixelRatio = 1;
-    t.view.physicalSize = Size(width, 810);
-    addTearDown(t.view.reset);
-  }
-
   const undo = Duration(seconds: 7);
 
   for (final width in [390.0, 1250.0]) {
     testWidgets('Archivar, deshacer y recuperar a $width px', (t) async {
       size(t, width);
-      await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
-      // En estrecho son iconos con descripción.
-      Finder button(String label) =>
-          width < 760 ? find.byTooltip(label) : find.text(label);
+      await t.pumpWidget(app(Home([Account.sample()..fill()])));
       Future<void> act(String subject, String label) async {
         await t.tap(find.text(subject));
         await t.pumpAndSettle();
-        await t.tap(button(label));
-        await t.pumpAndSettle();
-      }
-
-      Future<void> go(String folder) async {
-        if (width < 760) {
-          await t.tap(find.text('Carpetas'));
-          await t.pumpAndSettle();
-        }
-        await t.tap(find.text(folder).last);
-        await t.pumpAndSettle();
+        await press(t, label);
       }
 
       const subject = 'Reunión de coordinación';
@@ -105,13 +87,12 @@ void main() {
       await t.pump(undo);
       await t.pumpAndSettle();
       expect(find.text('Deshacer'), findsNothing);
-      await go('Papelera');
+      await side(t, 'Papelera');
       expect(find.text(subject), findsOneWidget);
       await t.tap(find.text(subject));
       await t.pumpAndSettle();
-      expect(button('Mover a la papelera'), findsNothing);
-      await t.tap(button('Mover a Entrada'));
-      await t.pumpAndSettle();
+      expect(find.byTooltip('Mover a la papelera'), findsNothing);
+      await press(t, 'Devolver a Entrada');
       await t.pump(undo);
       await t.pumpAndSettle();
       expect(find.text(subject), findsNothing);
@@ -122,7 +103,7 @@ void main() {
     size(t, 1250);
     final a = _Fake();
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
     await t.tap(find.text('Claustro'));
     await t.pumpAndSettle();
@@ -131,7 +112,7 @@ void main() {
 
   testWidgets('El servidor no se toca mientras se pueda deshacer', (t) async {
     final a = await open(t);
-    await t.tap(find.text('Mover a la papelera'));
+    await t.tap(find.byTooltip('Mover a la papelera'));
     await t.pump(const Duration(seconds: 3));
     expect(a.moved, isEmpty);
     await t.pump(const Duration(seconds: 4));
@@ -140,7 +121,7 @@ void main() {
   testWidgets('Si falla, el mensaje vuelve a la lista y se avisa', (t) async {
     final a = await open(t);
     a.error = 'Fallo de prueba';
-    await t.tap(find.text('Mover a la papelera'));
+    await t.tap(find.byTooltip('Mover a la papelera'));
     await t.pump();
     expect(find.text('Claustro'), findsNothing);
     await t.pump(undo);
@@ -151,11 +132,10 @@ void main() {
   testWidgets('Al cerrar la sesión no se pierde el movimiento', (t) async {
     final a = await open(t);
     a.slow = Future<void>.delayed(const Duration(seconds: 2));
-    await t.tap(find.text('Mover a la papelera'));
+    await t.tap(find.byTooltip('Mover a la papelera'));
     await t.pump();
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Cerrar sesión'));
+    await openAccount(t, 'ficticio');
+    await t.tap(named('Cerrar sesión'));
     await t.pump();
     expect(a.closed, isFalse);
     await t.pump(const Duration(seconds: 3));
@@ -165,14 +145,14 @@ void main() {
   });
   testWidgets('Al cerrar la ventana tampoco', (t) async {
     final a = await open(t);
-    await t.tap(find.text('Mover a la papelera'));
+    await t.tap(find.byTooltip('Mover a la papelera'));
     await t.pump();
     await t.binding.handleRequestAppExit();
     expect(a.moved, ['INBOX/1 -> Trash']);
   });
   testWidgets('Al salir de la aplicación en el móvil tampoco', (t) async {
     final a = await open(t);
-    await t.tap(find.text('Mover a la papelera'));
+    await t.tap(find.byTooltip('Mover a la papelera'));
     await t.pump();
     // Android puede cerrarla después sin avisar.
     for (final state in [
@@ -197,16 +177,11 @@ void main() {
     Future<_Fake> open(WidgetTester t, double width) async {
       size(t, width);
       final a = _Fake()..trash = [4, 5, 6];
-      await t.pumpWidget(MaterialApp(home: Home([a])));
+      await t.pumpWidget(app(Home([a])));
       await t.pumpAndSettle();
       // Fuera de la papelera no se ofrece.
       expect(find.text('Vaciar'), findsNothing);
-      if (width < 760) {
-        await t.tap(find.text('Carpetas'));
-        await t.pumpAndSettle();
-      }
-      await t.tap(find.text('Papelera').last);
-      await t.pumpAndSettle();
+      await side(t, 'Papelera');
       return a;
     }
 
@@ -214,25 +189,18 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.text(label),
     );
-    Future<void> press(WidgetTester t, Finder f) async {
-      await t.tap(f);
-      await t.pumpAndSettle();
-    }
-
     for (final width in [390.0, 1250.0]) {
       testWidgets('Eliminar un mensaje pregunta antes, a $width px', (t) async {
         final a = await open(t, width);
-        final button = width < 760
-            ? find.byTooltip('Eliminar')
-            : find.text('Eliminar');
-        await press(t, find.text('Tirado 5'));
-        await press(t, button);
-        await press(t, dialog('Cancelar'));
+        final button = find.byTooltip('Eliminar del todo');
+        await tap(t, find.text('Tirado 5'));
+        await tap(t, button);
+        await tap(t, dialog('Cancelar'));
         // Sigue abierto y no se ha tocado nada.
         expect(button, findsOneWidget);
         expect(a.moved, isEmpty);
-        await press(t, button);
-        await press(t, dialog('Eliminar'));
+        await tap(t, button);
+        await tap(t, dialog('Eliminar'));
         expect(a.moved, ['Trash solo 5']);
         expect(find.text('Mensaje eliminado.'), findsOneWidget);
         expect(find.text('Tirado 5'), findsNothing);
@@ -240,13 +208,13 @@ void main() {
       });
       testWidgets('Vaciarla pregunta antes, a $width px', (t) async {
         final a = await open(t, width);
-        await press(t, find.text('Vaciar'));
-        await press(t, dialog('Cancelar'));
+        await tap(t, find.text('Vaciar'));
+        await tap(t, dialog('Cancelar'));
         expect(a.moved, isEmpty);
-        await press(t, find.text('Vaciar'));
+        await tap(t, find.text('Vaciar'));
         // Llega otro mientras se confirma: no se había visto y se queda.
         a.trash.add(7);
-        await press(t, dialog('Vaciar'));
+        await tap(t, dialog('Vaciar'));
         expect(a.moved, ['Trash hasta 6']);
         expect(a.trash, [7]);
         expect(find.textContaining('Tirado'), findsNothing);
@@ -255,8 +223,8 @@ void main() {
     }
     testWidgets('Si falla lo dice y los mensajes siguen ahí', (t) async {
       (await open(t, 1250)).error = 'Sin conexión.';
-      await press(t, find.text('Vaciar'));
-      await press(t, dialog('Vaciar'));
+      await tap(t, find.text('Vaciar'));
+      await tap(t, dialog('Vaciar'));
       expect(find.text('Sin conexión.'), findsOneWidget);
       expect(find.text('Tirado 4'), findsOneWidget);
     });
@@ -264,18 +232,18 @@ void main() {
       t,
     ) async {
       final a = await open(t, 1250);
-      await press(t, find.text('Tirado 5'));
-      await press(t, find.text('Mover a Entrada'));
+      await tap(t, find.text('Tirado 5'));
+      await press(t, 'Devolver a Entrada');
       // El servidor no contesta: el mensaje sigue en la papelera y no se vacía.
       a.error = 'Sin conexión.';
-      await press(t, find.text('Vaciar'));
+      await tap(t, find.text('Vaciar'));
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Sin conexión.'), findsOneWidget);
       a.error = null;
-      await press(t, find.text('Tirado 5'));
-      await press(t, find.text('Mover a Entrada'));
-      await press(t, find.text('Vaciar'));
-      await press(t, dialog('Vaciar'));
+      await tap(t, find.text('Tirado 5'));
+      await press(t, 'Devolver a Entrada');
+      await tap(t, find.text('Vaciar'));
+      await tap(t, dialog('Vaciar'));
       expect(a.moved, ['Trash/5 -> INBOX', 'Trash hasta 6']);
     });
   });
@@ -284,7 +252,7 @@ void main() {
     Future<Account> demo(WidgetTester t) async {
       size(t, 390);
       final a = Account.sample()..fill();
-      await t.pumpWidget(MaterialApp(home: Home([a])));
+      await t.pumpWidget(app(Home([a])));
       return a;
     }
 
@@ -322,12 +290,10 @@ void main() {
       t,
     ) async {
       size(t, 390);
-      await t.pumpWidget(
-        MaterialApp(
-          theme: airmail(Brightness.light),
-          home: Home([Account.sample()..fill()]),
-        ),
-      );
+      final a = Account.sample()..fill();
+      // Sin la barra de sin leer, que va pegada al borde.
+      a.setSeen(a.notes(a.inbox), true);
+      await t.pumpWidget(app(Home([a])));
       final row = t.getRect(find.byType(Dismissible).first);
       final c = Theme.of(t.element(find.byType(Dismissible).first)).colorScheme;
       final green = HSVColor.fromColor(c.tertiary).hue;
@@ -358,7 +324,7 @@ void main() {
         final edge = t.getRect(
           find.descendant(
             of: find.byType(Dismissible).first,
-            matching: find.byType(ListTile),
+            matching: find.byType(MailCard),
           ),
         );
         final x = way < 0 ? edge.right : edge.left;
@@ -383,10 +349,7 @@ void main() {
       await swipe(t, subject, -300);
       await t.pump(undo);
       await t.pumpAndSettle();
-      await t.tap(find.text('Carpetas'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Papelera').last);
-      await t.pumpAndSettle();
+      await side(t, 'Papelera');
       await swipe(t, subject, -300);
       expect(find.text(subject), findsOneWidget);
       expect(inside(a, FolderKind.trash), contains(subject));

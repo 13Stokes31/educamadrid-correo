@@ -8,6 +8,8 @@ import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'pantalla.dart';
+
 Attachment _file(String name, [int size = 1]) =>
     Attachment(name: name, data: Uint8List(size));
 
@@ -61,23 +63,29 @@ void main() {
     addTearDown(() => attachmentFiles.askPath = before);
     attachmentFiles.askPath = (name) async => '${dir.path}/$name';
 
-    await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
+    await t.pumpWidget(app(Home([Account.sample()..fill()])));
     await t.tap(find.text('Recogida de material'));
     await t.pumpAndSettle();
-    expect(find.text('Material.txt'), findsOneWidget);
-    expect(find.text('TXT  ·  37 bytes'), findsOneWidget);
-    await t.tap(find.byTooltip('Guardar').first);
-    await t.pumpAndSettle();
+    Future<void> save() async {
+      // Que no quede delante el aviso de antes.
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      await t.longPress(find.byTooltip('Abrir Material.txt'));
+      await t.pumpAndSettle();
+      await tap(t, find.text('Guardar'));
+    }
+
+    expect(find.byTooltip('Abrir Material.txt'), findsOneWidget);
+    expect(find.text('37 bytes'), findsOneWidget);
+    await save();
     expect(file.readAsStringSync(), contains('Tizas'));
 
     file.writeAsStringSync('lo mío');
-    await t.tap(find.byTooltip('Guardar').first);
-    await t.pumpAndSettle();
+    await save();
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
     expect(file.readAsStringSync(), 'lo mío');
-    await t.tap(find.byTooltip('Guardar').first);
-    await t.pumpAndSettle();
+    await save();
     await t.tap(find.text('Reemplazar'));
     await t.pumpAndSettle();
     expect(file.readAsStringSync(), contains('Tizas'));

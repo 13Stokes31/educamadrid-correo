@@ -423,12 +423,16 @@ class Outgoing {
   final SendState state;
   final String note;
 
+  /// Cuándo se escribió, en segundos desde 1970.
+  final PlatformInt64 time;
+
   const Outgoing({
     required this.id,
     required this.people,
     required this.subject,
     required this.state,
     required this.note,
+    required this.time,
   });
 
   @override
@@ -437,7 +441,8 @@ class Outgoing {
       people.hashCode ^
       subject.hashCode ^
       state.hashCode ^
-      note.hashCode;
+      note.hashCode ^
+      time.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -448,7 +453,8 @@ class Outgoing {
           people == other.people &&
           subject == other.subject &&
           state == other.state &&
-          note == other.note;
+          note == other.note &&
+          time == other.time;
 }
 
 /// Imagen que viaja dentro del mensaje. El HTML la pide como `cid:` y su `id`.

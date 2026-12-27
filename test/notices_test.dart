@@ -9,6 +9,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _channel = MethodChannel('buzon/avisos');
 const _store = FlutterSecureStorage();
@@ -95,7 +96,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(width, 810);
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(home: Home(accounts)));
+    await t.pumpWidget(app(Home(accounts)));
     await t.pumpAndSettle();
   }
 
@@ -172,8 +173,7 @@ void main() {
     await a.receive(t, [_note(2)]);
     expect(notices(), isEmpty);
     expect(calls.where((c) => c.$1 == 'permiso'), isEmpty);
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
+    await side(t, 'Ajustes');
     expect(find.text('Avisos'), findsNothing);
   });
   testWidgets('Se apagan y se vuelven a encender', (t) async {
@@ -181,12 +181,8 @@ void main() {
     await open(t, [a]);
     expect(calls, contains(('vigilar', true)));
     Future<void> flip() async {
-      await t.tap(find.byTooltip('Cuenta'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Avisos'));
-      await t.pumpAndSettle();
-      await t.tap(find.byType(Switch));
-      await t.pumpAndSettle();
+      await side(t, 'Ajustes');
+      await press(t, 'Avisar del correo nuevo');
     }
 
     await flip();
@@ -210,12 +206,8 @@ void main() {
     await open(t, [a]);
     Future<void> choose(String what) async {
       focus(t, on: true);
-      await t.tap(find.byTooltip('Cuenta'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Avisos'));
-      await t.pumpAndSettle();
-      await t.tap(find.text(what));
-      await t.pumpAndSettle();
+      await side(t, 'Ajustes');
+      await press(t, what);
       focus(t, on: false);
     }
 
@@ -240,10 +232,7 @@ void main() {
   testWidgets('Al cerrar la sesión se dejan de mirar y se retiran', (t) async {
     final a = _Server();
     await open(t, [a]);
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Cerrar sesión'));
-    await t.pumpAndSettle();
+    await signOut(t, 'ana');
     expect(calls, contains(('vigilar', false)));
     expect(await _store.readAll(), isEmpty);
   });
@@ -260,8 +249,7 @@ void main() {
   testWidgets('Pulsar el aviso no quita lo que se está escribiendo', (t) async {
     final a = _Server()..has = [_note(7)];
     await open(t, [a]);
-    await t.tap(find.text('Redactar'));
-    await t.pumpAndSettle();
+    await press(t, 'Redactar');
     await system('abrir', 'ana/7');
     await t.pumpAndSettle();
     expect(find.byType(Compose), findsOneWidget);

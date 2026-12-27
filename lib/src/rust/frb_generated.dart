@@ -1709,14 +1709,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Outgoing dco_decode_outgoing(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return Outgoing(
       id: dco_decode_String(arr[0]),
       people: dco_decode_list_address(arr[1]),
       subject: dco_decode_String(arr[2]),
       state: dco_decode_send_state(arr[3]),
       note: dco_decode_String(arr[4]),
+      time: dco_decode_i_64(arr[5]),
     );
   }
 
@@ -2213,12 +2214,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_subject = sse_decode_String(deserializer);
     var var_state = sse_decode_send_state(deserializer);
     var var_note = sse_decode_String(deserializer);
+    var var_time = sse_decode_i_64(deserializer);
     return Outgoing(
       id: var_id,
       people: var_people,
       subject: var_subject,
       state: var_state,
       note: var_note,
+      time: var_time,
     );
   }
 
@@ -2697,6 +2700,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.subject, serializer);
     sse_encode_send_state(self.state, serializer);
     sse_encode_String(self.note, serializer);
+    sse_encode_i_64(self.time, serializer);
   }
 
   @protected

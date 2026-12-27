@@ -8,6 +8,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _drafts = Folder(
   path: 'Borradores',
@@ -24,30 +25,16 @@ FakeAccount _account([String user = 'ana']) =>
     FakeAccount(user)..folders = const [inboxFolder, _drafts, _trash];
 
 Future<void> _open(WidgetTester t, List<Account> accounts, {Clock? now}) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = const Size(1250, 810);
-  addTearDown(t.view.reset);
-  await t.pumpWidget(
-    MaterialApp(home: Home(accounts, now: now ?? DateTime.now)),
-  );
+  size(t, 1250);
+  await t.pumpWidget(app(Home(accounts, now: now ?? DateTime.now)));
   await t.pumpAndSettle();
 }
 
 typedef Clock = DateTime Function();
 
-Future<void> _press(WidgetTester t, String text) async {
-  await t.tap(find.text(text).last);
-  await t.pumpAndSettle();
-}
-
 Future<void> _write(WidgetTester t, String text) async {
   await t.enterText(find.byType(EditableText).last, text);
   await t.pump();
-}
-
-Future<void> _back(WidgetTester t) async {
-  await t.binding.handlePopRoute();
-  await t.pumpAndSettle();
 }
 
 const _turn = Duration(seconds: 16);
@@ -77,27 +64,27 @@ void main() {
     testWidgets('Un borrador se sigue escribiendo y no se repite', (t) async {
       final a = await demo(t);
       expect(kept(a).length, 1);
-      await _press(t, 'Redactar');
+      await press(t, 'Redactar');
       await t.enterText(find.byType(EditableText).first, 'ines@example.org');
       await t.enterText(find.byType(EditableText).at(1), 'Excursión');
       await _write(t, 'Primera parte');
-      await _back(t);
+      await back(t);
       expect(find.text('Guardado en Borradores.'), findsOneWidget);
-      await _press(t, 'Borradores');
-      await _press(t, 'Excursión');
+      await side(t, 'Borradores');
+      await press(t, 'Excursión');
       // Está todo, también la dirección que no se había confirmado.
       expect(find.byType(Compose), findsOneWidget);
       expect(find.widgetWithText(InputChip, 'Inés Soler'), findsOneWidget);
-      expect(find.text('Primera parte'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Primera parte'), findsOneWidget);
       await _write(t, 'Primera parte y segunda');
       await t.pump(_turn);
       await _write(t, 'Primera parte, segunda y tercera');
-      await _back(t);
+      await back(t);
       expect(kept(a).length, 2);
       expect(kept(a).first.sample!.text, 'Primera parte, segunda y tercera');
       // Al enviarlo deja de ser un borrador.
-      await _press(t, 'Excursión');
-      await _press(t, 'Simular');
+      await press(t, 'Excursión');
+      await press(t, 'Simular el envío');
       await t.pump(Account.hold);
       await t.pumpAndSettle();
       expect(kept(a).length, 1);
@@ -106,19 +93,19 @@ void main() {
     testWidgets('Abrirlo y volver no cambia nada', (t) async {
       final a = await demo(t);
       final before = kept(a).single;
-      await _press(t, 'Borradores');
-      await _press(t, before.title);
-      await _back(t);
+      await side(t, 'Borradores');
+      await press(t, before.title);
+      await back(t);
       expect(kept(a).single, same(before));
       expect(find.textContaining('Guardado'), findsNothing);
     });
     testWidgets('Uno descartado queda en la papelera', (t) async {
       final a = await demo(t);
-      await _press(t, 'Borradores');
-      await _press(t, kept(a).single.title);
-      await _press(t, 'Descartar');
+      await side(t, 'Borradores');
+      await press(t, kept(a).single.title);
+      await press(t, 'Descartar');
       expect(find.text('Irá a la papelera.'), findsOneWidget);
-      await _press(t, 'Descartar');
+      await press(t, 'Descartar');
       expect(kept(a), isEmpty);
       final trash = a.notes(a.folderFor(FolderKind.trash));
       expect(trash.first.title, 'Lecturas para el segundo trimestre');
@@ -127,14 +114,14 @@ void main() {
       t,
     ) async {
       final a = await demo(t);
-      await _press(t, 'Redactar');
+      await press(t, 'Redactar');
       await _write(t, 'Nada');
-      await _press(t, 'Descartar');
+      await press(t, 'Descartar');
       expect(find.text('El texto se perderá.'), findsOneWidget);
-      await _press(t, 'Seguir escribiendo');
+      await press(t, 'Seguir escribiendo');
       expect(find.text('Nada'), findsOneWidget);
-      await _press(t, 'Descartar');
-      await _press(t, 'Descartar');
+      await press(t, 'Descartar');
+      await press(t, 'Descartar');
       expect(find.byType(Compose), findsNothing);
       expect(kept(a).length, 1);
     });
@@ -143,7 +130,7 @@ void main() {
   testWidgets('Se guarda solo, y nada se mueve al hacerlo', (t) async {
     final a = _account();
     await _open(t, [a]);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     await t.pump(_turn);
     await t.pumpAndSettle();
     expect(a.done, isEmpty);
@@ -159,7 +146,7 @@ void main() {
     expect(find.text('Guardando…'), findsOneWidget);
     expect(t.getRect(find.byType(EditableText).last), before);
     await t.pump(const Duration(seconds: 1));
-    expect(find.textContaining('Guardado en Borradores a las'), findsOneWidget);
+    expect(find.textContaining('Guardado a las'), findsOneWidget);
     expect(t.getRect(find.byType(EditableText).last), before);
     expect(a.drafts.values.single.body, 'Hola');
     // Sin cambios no se vuelve a guardar.
@@ -170,7 +157,7 @@ void main() {
   testWidgets('Con adjuntos pesados se guarda menos a menudo', (t) async {
     final a = _account();
     await _open(t, [a]);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     final state = t.state<ComposeState>(find.byType(Compose));
     state.files = [Attachment(name: 'a.pdf', data: Uint8List(12 << 20))];
     for (var i = 0; i < 3; i++) {
@@ -184,7 +171,7 @@ void main() {
   testWidgets('Al enviar se quita el borrador', (t) async {
     final a = _account();
     await _open(t, [a]);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     await t.enterText(find.byType(EditableText).first, 'uno@example.org');
     await t.enterText(find.byType(EditableText).at(1), 'Asunto');
     await _write(t, 'Hola');
@@ -192,7 +179,7 @@ void main() {
     await t.pumpAndSettle();
     // Mientras no sale, no se toca.
     a.down = 'Sin red.';
-    await _press(t, 'Enviar');
+    await press(t, 'Enviar');
     expect(find.byType(Compose), findsNothing);
     await t.pump(Account.hold);
     await t.pumpAndSettle();
@@ -206,31 +193,30 @@ void main() {
   testWidgets('Si no se puede guardar, volver atrás pregunta', (t) async {
     final a = _account()..down = 'Sin red.';
     await _open(t, [a]);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     await _write(t, 'Hola');
     await t.pump(_turn);
     await t.pumpAndSettle();
     expect(find.text('Sin guardar · Sin red.'), findsOneWidget);
-    await _back(t);
+    await back(t);
     expect(find.text('No se ha podido guardar el borrador'), findsOneWidget);
-    await _press(t, 'Seguir escribiendo');
+    await press(t, 'Seguir escribiendo');
     expect(find.text('Hola'), findsOneWidget);
     a.down = null;
-    await _back(t);
+    await back(t);
     expect(find.byType(Compose), findsNothing);
     expect(a.drafts.values.single.body, 'Hola');
   });
   testWidgets('Al cambiar de cuenta, el borrador se va con ella', (t) async {
     final a = _account(), b = _account('tic');
     await _open(t, [a, b]);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     await _write(t, 'Hola');
     await t.pump(_turn);
     await t.pumpAndSettle();
     expect(a.drafts.length, 1);
-    await t.tap(find.byType(DropdownButtonFormField<Account>));
-    await t.pumpAndSettle();
-    await _press(t, b.email);
+    await press(t, 'Cambiar de cuenta');
+    await tap(t, find.widgetWithText(MenuItemButton, b.label));
     await t.pump(_turn);
     await t.pumpAndSettle();
     expect((a.drafts.length, b.drafts.length), (0, 1));
@@ -254,8 +240,8 @@ void main() {
       ),
     );
     await _open(t, [a]);
-    await _press(t, 'Borradores');
-    await _press(t, 'De la web');
+    await side(t, 'Borradores');
+    await press(t, 'De la web');
     expect(find.textContaining('tenía formato'), findsOneWidget);
     // La copia oculta que ya tenía se ve.
     expect(find.text('oculta@example.org'), findsOneWidget);
@@ -274,7 +260,7 @@ void main() {
       var time = DateTime(2026, 12, 26, 9);
       final a = _account();
       await _open(t, [a], now: () => time);
-      await _press(t, 'Redactar');
+      await press(t, 'Redactar');
       await _write(t, 'A medias');
       time = time.add(const Duration(minutes: 4, seconds: 5));
       // El último cambio de texto cuenta como uso.
@@ -297,7 +283,7 @@ void main() {
     testWidgets('Al cerrar la ventana se guarda', (t) async {
       final a = _account();
       await _open(t, [a]);
-      await _press(t, 'Redactar');
+      await press(t, 'Redactar');
       await _write(t, 'A medias');
       final exit = t.binding.handleRequestAppExit();
       await t.pumpAndSettle();
@@ -317,7 +303,7 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(window, null));
       final a = _account()..down = 'Sin red.';
       await _open(t, [a]);
-      await _press(t, 'Redactar');
+      await press(t, 'Redactar');
       await _write(t, 'A medias');
       for (final (answer, result) in [
         ('Seguir escribiendo', AppExitResponse.cancel),
@@ -332,7 +318,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('A medias'), findsOneWidget);
-        await _press(t, answer);
+        await press(t, answer);
         expect(await exit, result);
       }
       // Desde el icono, la ventana podía estar escondida.
@@ -341,7 +327,7 @@ void main() {
     testWidgets('En el móvil se guarda al pasar a segundo plano', (t) async {
       final a = _account();
       await _open(t, [a]);
-      await _press(t, 'Redactar');
+      await press(t, 'Redactar');
       await _write(t, 'A medias');
       for (final s in [
         AppLifecycleState.inactive,

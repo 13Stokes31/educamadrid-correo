@@ -148,6 +148,8 @@ pub struct Outgoing {
     pub subject: String,
     pub state: SendState,
     pub note: String,
+    /// Cuándo se escribió, en segundos desde 1970.
+    pub time: i64,
 }
 
 /// Cómo ha acabado un envío. Si ha salido, `note` está vacío salvo que falte la copia.

@@ -20,7 +20,8 @@ import kotlin.concurrent.thread
 // rutas, sino dando permiso para cada archivo. Lo llaman lib/attachments.dart,
 // lib/message.dart y lib/notices.dart.
 class MainActivity : FlutterActivity() {
-    private class Saving(val data: ByteArray, val result: MethodChannel.Result)
+    // `data`: el contenido de cada archivo, por su nombre. Con varios se elige una carpeta.
+    private class Saving(val data: List<Pair<String, ByteArray>>, val result: MethodChannel.Result)
 
     // Lo que se está guardando, mientras se elige el sitio.
     private var saving: Saving? = null
@@ -40,7 +41,14 @@ class MainActivity : FlutterActivity() {
                             open(call.argument("name")!!, call.argument("data")!!)
                             result.success(null)
                         }
-                        "guardar" -> save(call.argument("name")!!, Saving(call.argument("data")!!, result))
+                        "guardar" -> {
+                            val name = call.argument<String>("name")!!
+                            save(name, Saving(listOf(name to call.argument<ByteArray>("data")!!), result))
+                        }
+                        "guardarTodo" -> {
+                            val names = call.argument<List<String>>("names")!!
+                            saveAll(Saving(names.zip(call.argument<List<ByteArray>>("data")!!), result))
+                        }
                         "enlace" -> {
                             browse(Uri.parse(call.argument("url")!!))
                             result.success(null)
@@ -147,11 +155,28 @@ class MainActivity : FlutterActivity() {
         saving = next
     }
 
+    private fun saveAll(next: Saving) {
+        saving?.result?.success(false)
+        saving = null
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), SAVE_ALL)
+        saving = next
+    }
+
+    // Android cambia el nombre si ya hay un archivo que se llame igual.
+    private fun writeAll(tree: Uri, all: List<Pair<String, ByteArray>>) = runCatching {
+        val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        for ((name, data) in all) {
+            val file = DocumentsContract.createDocument(contentResolver, folder, type(name), name)!!
+            check(write(file, data))
+        }
+    }.isSuccess
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != SAVE) return
+        if (requestCode != SAVE && requestCode != SAVE_ALL) return
         val current = saving
         saving = null
         val uri = data?.data
@@ -160,9 +185,10 @@ class MainActivity : FlutterActivity() {
             return
         }
         thread {
-            val done = current != null && write(uri, current.data)
+            val done = current != null &&
+                if (requestCode == SAVE_ALL) writeAll(uri, current.data) else write(uri, current.data[0].second)
             // El archivo ya existe, vacío: mejor ninguno que uno que parezca bueno.
-            if (!done) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+            if (!done && requestCode == SAVE) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
             runOnUiThread {
                 if (done) current?.result?.success(true) else current?.result?.error("adjunto", null, null)
             }
@@ -176,6 +202,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val SAVE = 1
         private const val NOTICES = 2
+        private const val SAVE_ALL = 3
 
         // Con la aplicación en marcha, por aquí se le pide que mire el correo.
         var notices: MethodChannel? = null

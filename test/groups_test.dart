@@ -9,6 +9,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 String _card(String name, String groups) =>
     'BEGIN:VCARD\r\nFN:$name\r\nEMAIL:${name.toLowerCase()}@example.org\r\n$groups\r\nEND:VCARD\r\n';
@@ -24,14 +25,12 @@ final _book = [
 ];
 
 Future<Addresses> _field(WidgetTester t, {double width = 800}) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(width, 900);
-  addTearDown(t.view.reset);
+  size(t, width, 900);
   final at = Addresses(const []);
   addTearDown(at.dispose);
   await t.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
+    app(
+      Scaffold(
         body: SingleChildScrollView(
           child: AddressField('Para', at, contacts: _book, recent: const []),
         ),
@@ -108,19 +107,15 @@ void main() {
 
       await t.tap(find.text('ESO1B · 12'));
       await t.pumpAndSettle();
-      expect(_chips(t), hasLength(13));
-      expect(find.text('Docente 21'), findsOneWidget);
+      expect(find.text('Docente 10'), findsOneWidget);
       // Quitar a uno deja el grupo con los demás, y lo dice.
-      await t.tap(find.byTooltip('Quitar').last);
-      await t.pumpAndSettle();
-      expect(_put(at), isNot(contains('d21@example.org')));
-      expect(_chips(t).first, 'ESO1B · 11 de 12');
-      await t.tap(find.text('ESO1B · 11 de 12'));
-      await t.pumpAndSettle();
+      await press(t, 'Quitar a Docente 10');
+      expect(_put(at), isNot(contains('d10@example.org')));
+      await back(t);
+      expect(find.text('Docente 11'), findsNothing);
       expect(_chips(t), ['ESO1B · 11 de 12']);
       // Quitar el grupo los quita a todos.
-      await t.tap(find.byTooltip('Quitar el grupo'));
-      await t.pumpAndSettle();
+      await press(t, 'Quitar el grupo');
       expect(at.chosen, isEmpty);
     });
   }
@@ -160,35 +155,29 @@ void main() {
   testWidgets('Al deshacer el envío, los grupos siguen siendo grupos', (
     t,
   ) async {
-    t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(1250, 900);
-    addTearDown(t.view.reset);
+    size(t, 1250, 900);
     final a = FakeAccount()..book = _book;
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
-    Future<void> press(Finder f) async {
-      await t.tap(f);
-      await t.pumpAndSettle();
-    }
-
-    await press(find.text('Redactar'));
+    await press(t, 'Redactar');
     await t.enterText(find.byType(EditableText).first, 'eso1b');
     await t.pumpAndSettle();
-    await press(find.text('ESO1B'));
-    await press(find.text('ESO1B · 12'));
-    await press(find.byTooltip('Quitar').last);
+    await press(t, 'ESO1B');
+    await tap(t, find.text('ESO1B · 12'));
+    await press(t, 'Quitar a Docente 10');
+    await back(t);
     await t.enterText(find.byType(EditableText).first, 'otra@example.org');
     await t.enterText(find.byType(EditableText).at(1), 'Excursión');
-    await press(find.text('Enviar'));
+    await press(t, 'Enviar');
     expect(
       find.textContaining('Enviando sin el texto a 12 direcciones'),
       findsOneWidget,
     );
     expect(a.posted.values.single.to, hasLength(12));
-    await press(find.text('Deshacer'));
+    await press(t, 'Deshacer');
     expect(_chips(t), ['otra@example.org', 'ESO1B · 11 de 12']);
-    await press(find.byTooltip('Quitar').first);
-    await press(find.text('Enviar'));
+    await press(t, 'Quitar');
+    await press(t, 'Enviar');
     expect(find.textContaining('a ESO1B · 11 de 12…'), findsOneWidget);
     await t.pump(Account.hold);
     await t.pumpAndSettle();
@@ -224,19 +213,18 @@ void main() {
     expect(_put(at), ['mateo@example.org']);
   });
   testWidgets('En Contactos se busca por grupo', (t) async {
-    t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(1250, 900);
-    addTearDown(t.view.reset);
+    size(t, 1250, 900);
     final a = Account.sample()..fill();
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
-    await t.tap(find.text('Contactos'));
-    await t.pumpAndSettle();
+    await side(t, 'Contactos');
+    await press(t, 'Buscar en los contactos');
     await t.enterText(find.byType(TextField).first, 'eso1b');
     await t.pumpAndSettle();
     expect(find.text('María García'), findsOneWidget);
     expect(find.text('Inés Soler'), findsOneWidget);
     expect(find.text('Biblioteca'), findsNothing);
+    await tap(t, find.textContaining('Grupos'));
     expect(find.text('2 direcciones'), findsOneWidget);
   });
 }

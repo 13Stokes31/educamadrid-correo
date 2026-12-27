@@ -5,6 +5,8 @@ import 'package:buzon/main.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'pantalla.dart';
+
 // Cuenta de demostración que recuerda el hilo con el que se envía.
 class _Spy extends Account {
   _Spy() : super.sample();
@@ -18,9 +20,7 @@ class _Spy extends Account {
 
 void main() {
   testWidgets('La respuesta lleva el hilo del mensaje original', (t) async {
-    t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(1250, 810);
-    addTearDown(t.view.reset);
+    size(t, 1250);
     final a = _Spy();
     a.mail[inboxFolder.path] = [
       Note(
@@ -35,20 +35,16 @@ void main() {
         sample: plainContent('Hola'),
       ),
     ];
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.tap(find.text('Claustro'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Responder'));
-    await t.pumpAndSettle();
+    await press(t, 'Responder');
     await t.enterText(find.byType(EditableText).at(2), 'Vale');
-    await t.tap(find.text('Simular'));
-    await t.pumpAndSettle();
+    await press(t, 'Simular el envío');
     expect(a.thread, '<cero@example.org> <uno@example.org>');
   });
   Future<void> reply(WidgetTester t, String subject) async {
-    t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(1250, 810);
-    addTearDown(t.view.reset);
+    size(t, 1250);
     await t.pumpWidget(const Buzon());
     await t.pump();
     await t.tap(find.text('Probar con datos ficticios'));
@@ -66,15 +62,13 @@ void main() {
       find.textContaining('La respuesta irá a prestamos@example.org'),
       findsOneWidget,
     );
-    await t.tap(find.text('Responder'));
-    await t.pumpAndSettle();
+    await press(t, 'Responder');
     expect(to(t), 'prestamos@example.org');
   });
   testWidgets('Sin Reply-To responde al remitente y no avisa', (t) async {
     await reply(t, 'Reunión de coordinación');
     expect(find.textContaining('La respuesta irá a'), findsNothing);
-    await t.tap(find.text('Responder'));
-    await t.pumpAndSettle();
+    await press(t, 'Responder');
     expect(to(t), 'Jefatura de estudios  ·  jefatura@example.org');
   });
 }

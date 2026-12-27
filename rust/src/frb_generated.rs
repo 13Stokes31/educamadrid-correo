@@ -2028,12 +2028,14 @@ impl SseDecode for crate::api::Outgoing {
         let mut var_subject = <String>::sse_decode(deserializer);
         let mut var_state = <crate::api::SendState>::sse_decode(deserializer);
         let mut var_note = <String>::sse_decode(deserializer);
+        let mut var_time = <i64>::sse_decode(deserializer);
         return crate::api::Outgoing {
             id: var_id,
             people: var_people,
             subject: var_subject,
             state: var_state,
             note: var_note,
+            time: var_time,
         };
     }
 }
@@ -2474,6 +2476,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::Outgoing {
             self.subject.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
             self.note.into_into_dart().into_dart(),
+            self.time.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2930,6 +2933,7 @@ impl SseEncode for crate::api::Outgoing {
         <String>::sse_encode(self.subject, serializer);
         <crate::api::SendState>::sse_encode(self.state, serializer);
         <String>::sse_encode(self.note, serializer);
+        <i64>::sse_encode(self.time, serializer);
     }
 }
 

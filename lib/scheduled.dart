@@ -1,308 +1,265 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'service.dart';
+import 'icons.dart';
+import 'service.dart' show clock, dayDate;
+import 'theme.dart';
+import 'web_schedule.dart' show two;
 import 'widgets.dart';
-import 'web_schedule.dart';
 
-const _days = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
-const _months = [
-  ...['ene', 'feb', 'mar', 'abr', 'may', 'jun'],
-  ...['jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
+const _days = [
+  ...['lunes', 'martes', 'miércoles', 'jueves'],
+  ...['viernes', 'sábado', 'domingo'],
 ];
 
-String dayName(DateTime d, DateTime now) => switch (DateTime.utc(
+int _until(DateTime d, DateTime now) => DateTime.utc(
   d.year,
   d.month,
   d.day,
-).difference(DateTime.utc(now.year, now.month, now.day)).inDays) {
+).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+
+String dayName(DateTime d, DateTime now) => switch (_until(d, now)) {
   0 => 'hoy',
   1 => 'mañana',
-  _ => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}',
+  > 1 && < 7 => 'el ${_days[d.weekday - 1]}',
+  _ => 'el ${dayDate(d)}',
 };
 String momentName(DateTime d, [DateTime? now]) =>
-    '${dayName(d, now ?? DateTime.now())} a las ${d.hour}:${two(d.minute)}';
+    '${dayName(d, now ?? DateTime.now())} a las ${clock(d)}';
 
-// Pregunta cuándo enviar. El calendario de Flutter saldría en inglés.
-Future<DateTime?> pickMoment(BuildContext context, [DateTime? now]) =>
-    showDialog<DateTime>(
-      context: context,
-      builder: (_) => _Moment(now ?? DateTime.now()),
-    );
+// «mañana a las 8:00» al empezar una frase.
+String capital(String text) => text[0].toUpperCase() + text.substring(1);
+
+// En qué grupo de la lista va un envío programado.
+String dueGroup(DateTime d, DateTime now) => switch (_until(d, now)) {
+  <= 0 => 'Hoy',
+  1 => 'Mañana',
+  final n when n < 8 - now.weekday => 'Esta semana',
+  final n when n < 15 - now.weekday => 'La semana que viene',
+  _ => 'Más adelante',
+};
+
+// Pregunta cuándo enviar, en una ventana pegada al botón. Con `form` se va directamente a
+// elegir día y hora, empezando por los de `at`.
+Future<DateTime?> pickMoment(
+  BuildContext anchor, {
+  DateTime? now,
+  DateTime? at,
+}) => showPop<DateTime>(
+  anchor,
+  right: true,
+  width: roomy(anchor) ? 330 : 312,
+  padding: EdgeInsets.zero,
+  builder: (_) => _Moment(now ?? DateTime.now(), at),
+);
 
 class _Moment extends StatefulWidget {
   final DateTime now;
-  const _Moment(this.now);
+  final DateTime? at;
+  const _Moment(this.now, this.at);
   @override
   State<_Moment> createState() => _MomentState();
 }
 
 class _MomentState extends State<_Moment> {
   late final now = widget.now;
-  int day = 1, hour = 8, minute = 0;
+  late bool form = widget.at != null;
+  late int day = widget.at == null ? 1 : _until(widget.at!, now).clamp(0, 89);
+  late int hour = widget.at?.hour ?? 8;
+  late int minute = widget.at?.minute ?? 0;
   // Sumar días al número, y no horas a la fecha: así no afecta el cambio de hora.
   DateTime at(int days, int hour, [int minute = 0]) =>
       DateTime(now.year, now.month, now.day + days, hour, minute);
   DateTime get chosen => at(day, hour, minute);
-  bool get late_ => !chosen.isAfter(now);
+  bool get past => !chosen.isAfter(now);
 
   Widget pick(
     String label,
     int value,
     Map<int, String> all,
     void Function(int) set,
-  ) => DropdownButtonFormField<int>(
-    initialValue: value,
-    isExpanded: true,
-    decoration: InputDecoration(labelText: label),
-    items: [
-      for (final e in all.entries)
-        DropdownMenuItem(value: e.key, child: Text(e.value)),
-    ],
-    onChanged: (v) => setState(() => set(v!)),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final monday = 8 - now.weekday;
-    final soon = now.add(const Duration(hours: 1));
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('Programar envío'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (label, date) in [
-            ('Dentro de una hora', soon),
-            ('Mañana a las 8:00', at(1, 8)),
-            if (monday > 1) ('El lunes a las 8:00', at(monday, 8)),
-          ])
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.schedule),
-              title: Text(label),
-              onTap: () => Navigator.pop(context, date),
+  ) {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final edge = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(23),
+      borderSide: BorderSide(color: t.edge),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 5,
+      children: [
+        Text(label, style: TextStyle(fontSize: 12, color: t.soft)),
+        Semantics(
+          label: label,
+          child: DropdownButtonFormField<int>(
+            initialValue: value,
+            isExpanded: true,
+            icon: Ico(Glyph.down, size: 14, color: t.soft, weight: 1.9),
+            menuMaxHeight: 320,
+            borderRadius: BorderRadius.circular(14),
+            style: TextStyle(
+              fontFamily: 'Geist',
+              fontSize: big ? 16 : 14,
+              height: 1.3,
+              color: t.ink,
             ),
-          const Divider(),
-          const SizedBox(height: 10),
-          pick('Día', day, {
-            for (var i = 0; i < 90; i++) i: dayName(at(i, 12), now),
-          }, (v) => day = v),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: pick('Hora', hour, {
-                  for (var i = 0; i < 24; i++) i: two(i),
-                }, (v) => hour = v),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: false,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: big ? 12 : 8,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: pick('Minutos', minute, {
-                  for (var i = 0; i < 60; i += 5) i: two(i),
-                }, (v) => minute = v),
-              ),
+              enabledBorder: edge,
+            ),
+            items: [
+              for (final e in all.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
             ],
+            onChanged: (v) => setState(() => set(v!)),
           ),
-          const SizedBox(height: 10),
-          // Siempre ocupa lo mismo, para que el cuadro no cambie de alto.
-          Text(
-            late_
-                ? 'Esa hora ya ha pasado.'
-                : 'Lo envía EducaMadrid, aunque Buzón esté cerrado.',
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: late_ ? null : () => Navigator.pop(context, chosen),
-          child: const Text('Elegir'),
         ),
       ],
     );
   }
-}
 
-// Los envíos pendientes de cada cuenta. Se piden a la web cada vez que se abre.
-class ScheduledPage extends StatefulWidget {
-  final List<Account> accounts;
-  const ScheduledPage(this.accounts, {super.key});
-  @override
-  State<ScheduledPage> createState() => _ScheduledPage();
-}
-
-class _ScheduledPage extends State<ScheduledPage> {
-  late Account a = widget.accounts.first;
-  List<Scheduled>? rows;
-  String? error;
-  bool busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    load();
-  }
-
-  Future<void> load() => _do(() async {});
-
-  // Hace algo en la web y vuelve a pedir la lista.
-  Future<void> _do(Future<void> Function() act) async {
-    final a = this.a;
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      await act();
-      final all = await a.scheduled();
-      if (mounted && a == this.a) setState(() => rows = all);
-    } catch (e) {
-      if (mounted && a == this.a) setState(() => error = failure(e));
-    } finally {
-      if (mounted && a == this.a) setState(() => busy = false);
-    }
-  }
-
-  Future<void> cancel(Scheduled m) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('¿Cancelar este envío?'),
-        content: Text(
-          '«${titled(m.subject)}» no se enviará. Volverá a Borradores.',
+  Widget row(Glyph glyph, String label, String detail, VoidCallback act) {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(26),
+      onTap: act,
+      child: SizedBox(
+        height: big ? 52 : 42,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Ico(glyph, size: 18, color: t.soft),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: big ? 16 : 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              Text(
+                detail,
+                style: TextStyle(fontSize: big ? 15 : 13, color: t.soft),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Mantener'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cancelar envío'),
-          ),
-        ],
       ),
     );
-    if (ok != true || !mounted) return;
-    await _do(() => a.cancelScheduled(m.id));
-    if (mounted && error == null) {
-      toast(context, 'Envío cancelado. Lo tienes en Borradores.');
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    final grey = TextStyle(color: c.onSurfaceVariant);
-    final rows = this.rows ?? const <Scheduled>[];
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Programados'),
-        actions: [
-          IconButton(
-            onPressed: busy ? null : load,
-            tooltip: 'Actualizar',
-            icon: const Icon(Icons.refresh),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 780),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [
-                SizedBox(
-                  height: 4,
-                  child: busy ? const LinearProgressIndicator() : null,
-                ),
-                if (widget.accounts.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final x in widget.accounts)
-                          ChoiceChip(
-                            label: Text(x.label),
-                            selected: x == a,
-                            onSelected: (_) {
-                              setState(() {
-                                a = x;
-                                this.rows = null;
-                              });
-                              load();
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    a.demo ? 'Demo · No se enviará nada.' : 'Los envía EducaMadrid a su hora, aunque Buzón esté cerrado. Para cambiar uno, cancélalo: vuelve a Borradores.',
-                    style: grey,
-                  ),
-                ),
-                if (error != null)
-                  Text(error!, style: TextStyle(color: c.error))
-                else if (this.rows != null && rows.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('No hay envíos programados.'),
-                  ),
-                for (final m in rows)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  titled(m.subject),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text('Sale el ${m.time}'),
-                                Text(
-                                  'Para ${m.to}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: grey,
-                                ),
-                                if (m.problem.isNotEmpty)
-                                  Text(
-                                    'La web avisa: ${m.problem}',
-                                    style: TextStyle(color: c.error),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: busy ? null : () => cancel(m),
-                            child: const Text('Cancelar'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
+    final t = Tones.of(context);
+    final monday = 8 - now.weekday;
+    final soon = now.add(const Duration(hours: 1));
+    if (!form) {
+      return Padding(
+        padding: EdgeInsets.all(roomy(context) ? 8 : 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (label, date, detail) in [
+              ('Dentro de una hora', soon, clock(soon)),
+              ('Mañana a las 8:00', at(1, 8), dayDate(at(1, 8))),
+              if (monday > 1)
+                ('El lunes a las 8:00', at(monday, 8), dayDate(at(monday, 8))),
+            ])
+              row(
+                Glyph.clock,
+                label,
+                detail,
+                () => Navigator.pop(context, date),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: Divider(color: t.line),
             ),
-          ),
+            row(
+              Glyph.calendar,
+              'Elegir día y hora',
+              '',
+              () => setState(() => form = true),
+            ),
+          ],
         ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          pick('Día', day, {
+            for (var i = 0; i < 90; i++) i: longDay(at(i, 12), now),
+          }, (v) => day = v),
+          Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: pick('Hora', hour, {
+                  for (var i = 0; i < 24; i++) i: '$i',
+                }, (v) => hour = v),
+              ),
+              Expanded(
+                child: pick('Minutos', minute, {
+                  for (var i = 0; i < 60; i += 5) i: two(i),
+                  if (minute % 5 != 0) minute: two(minute),
+                }, (v) => minute = v),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Pill(
+                'Volver',
+                look: Look.plain,
+                () => widget.at == null
+                    ? setState(() => form = false)
+                    : Navigator.pop(context),
+              ),
+              // Siempre ocupa lo mismo, para que la ventana no cambie de alto.
+              Expanded(
+                child: Text(
+                  past ? 'Ya ha pasado' : '',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: t.red),
+                ),
+              ),
+              Pill(
+                widget.at == null ? 'Programar' : 'Elegir',
+                past ? null : () => Navigator.pop(context, chosen),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
+
+const _long = [
+  ...['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'],
+  ...['Sábado', 'Domingo'],
+];
+// «Hoy», «Mañana» o «Martes, 13/10/2026».
+String longDay(DateTime d, DateTime now) => switch (_until(d, now)) {
+  0 => 'Hoy, ${dayDate(d)}',
+  1 => 'Mañana, ${dayDate(d)}',
+  _ => '${_long[d.weekday - 1]}, ${dayDate(d)}',
+};
+// Con el día de la semana, aunque sea hoy o mañana.
+String weekDay(DateTime d) => '${_long[d.weekday - 1]}, ${dayDate(d)}';

@@ -3,26 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/compose.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/home.dart';
+import 'package:buzon/mail_card.dart';
 import 'package:buzon/notices.dart';
-import 'package:buzon/outbox.dart';
 import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
 
-Future<void> _press(WidgetTester t, String text) async {
-  await t.tap(find.text(text).last);
-  await t.pumpAndSettle();
-}
-
 Future<FakeAccount> _open(WidgetTester t, {double width = 1250}) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(width, 810);
-  addTearDown(t.view.reset);
+  size(t, width);
   final a = FakeAccount()..folders = const [inboxFolder, _trash];
-  await t.pumpWidget(MaterialApp(home: Home([a])));
+  await t.pumpWidget(app(Home([a])));
   await t.pumpAndSettle();
   return a;
 }
@@ -33,13 +27,11 @@ Future<void> _send(
   String body = 'Hola',
   String subject = 'Excursión',
 ]) async {
-  final narrow = find.byTooltip('Redactar');
-  await t.tap(narrow.evaluate().isEmpty ? find.text('Redactar') : narrow);
-  await t.pumpAndSettle();
+  await press(t, 'Redactar');
   await t.enterText(find.byType(EditableText).first, 'uno@example.org');
   await t.enterText(find.byType(EditableText).at(1), subject);
   await t.enterText(find.byType(EditableText).last, body);
-  await _press(t, 'Enviar');
+  await press(t, 'Enviar');
 }
 
 Future<void> _wait(WidgetTester t, [Duration time = Account.hold]) async {
@@ -55,14 +47,14 @@ void main() {
     expect(find.text('Enviando a uno@example.org…'), findsOneWidget);
     await t.pump(const Duration(seconds: 8));
     expect(a.done, isEmpty);
-    await _press(t, 'Deshacer');
+    await press(t, 'Deshacer');
     expect(find.byType(Compose), findsOneWidget);
     expect(find.text('Hola'), findsOneWidget);
     expect(find.text('uno@example.org'), findsOneWidget);
     // Fuera de la salida solo está aquí: se guarda sin esperar.
     expect(a.out, isEmpty);
     expect(a.done, ['guardar']);
-    await _press(t, 'Enviar');
+    await press(t, 'Enviar');
     await _wait(t);
     expect(find.text('Mensaje enviado.'), findsOneWidget);
     expect(a.done, ['guardar', 'enviar']);
@@ -85,16 +77,18 @@ void main() {
     await _send(t, ' ', '');
     expect(find.textContaining('El mensaje está vacío'), findsOneWidget);
     await t.enterText(find.byType(EditableText).last, 'Hola');
-    await _press(t, 'Enviar');
+    await press(t, 'Enviar');
     await _wait(t);
     expect(a.out, hasLength(1));
-    await _press(t, 'Ver');
-    expect(find.text('(Sin asunto)'), findsOneWidget);
+    // Que no quede delante el aviso de antes.
+    await _wait(t, const Duration(seconds: 5));
+    await press(t, 'Ver');
+    expect(card(t, '(Sin asunto)').wrong, isFalse);
   });
   testWidgets('Al empezar otro mensaje, el anterior ya sale', (t) async {
     final a = await _open(t);
     await _send(t);
-    await _press(t, 'Redactar');
+    await press(t, 'Redactar');
     expect(a.done, ['enviar']);
     expect(find.text('Deshacer'), findsNothing);
   });
@@ -103,12 +97,12 @@ void main() {
     await _send(t);
     await _wait(t);
     expect(find.textContaining('saldrá solo en cuanto se pueda'), findsOne);
-    expect(find.text('Un mensaje sin enviar'), findsOneWidget);
+    expect(find.text('1 mensaje saldrá al volver'), findsOneWidget);
     a.down = null;
     a.tell!(const News(kind: NewsKind.online, folder: ''));
     await t.pumpAndSettle();
     expect(a.done, ['enviar']);
-    expect(find.text('Un mensaje sin enviar'), findsNothing);
+    expect(find.text('1 mensaje saldrá al volver'), findsNothing);
   });
   testWidgets(
     'Tras un corte breve sale enseguida, aunque el motor no lo note',
@@ -119,7 +113,7 @@ void main() {
       a.down = null;
       await _wait(t, const Duration(seconds: 5));
       expect(a.done, ['enviar']);
-      expect(find.text('Un mensaje sin enviar'), findsNothing);
+      expect(find.text('1 mensaje saldrá al volver'), findsNothing);
     },
   );
   testWidgets('Sin red insiste cada vez más despacio, y para', (t) async {
@@ -157,13 +151,14 @@ void main() {
       a.answer = null;
       await _wait(t, const Duration(minutes: 3));
       expect(a.done, isEmpty);
-      await _press(t, 'Ver');
-      expect(find.byType(OutboxPage), findsOneWidget);
+      await press(t, 'Ver');
+      expect(find.text('Bandeja de salida'), findsOneWidget);
       expect(find.textContaining('no acepta el destinatario'), findsOneWidget);
-      await _press(t, 'Editar');
+      await tap(t, find.byType(MailCard));
+      await press(t, 'Editar');
       expect(find.byType(Compose), findsOneWidget);
-      expect(find.byType(OutboxPage), findsNothing);
-      await _press(t, 'Enviar');
+      expect(find.text('Bandeja de salida'), findsNothing);
+      await press(t, 'Enviar');
       await _wait(t);
       expect(a.done, ['guardar', 'enviar']);
     });
@@ -179,30 +174,34 @@ void main() {
     a.answer = null;
     await _wait(t, const Duration(minutes: 3));
     expect(a.done, isEmpty);
-    await _press(t, 'Ver');
-    await _press(t, 'Enviar otra vez');
+    await press(t, 'Ver');
+    await tap(t, find.byType(MailCard));
+    await press(t, 'Enviar otra vez');
     expect(find.text('¿Enviarlo otra vez?'), findsOneWidget);
-    await _press(t, 'Cancelar');
+    await press(t, 'Cancelar');
     expect(a.done, isEmpty);
-    await _press(t, 'Enviar otra vez');
-    await _press(t, 'Enviar otra vez');
+    await press(t, 'Enviar otra vez');
+    await press(t, 'Enviar otra vez');
     expect(a.done, ['enviar']);
     // Ya no queda nada que enseñar.
-    expect(find.byType(OutboxPage), findsNothing);
+    expect(find.text('Bandeja de salida'), findsNothing);
   });
   testWidgets('Descartar uno sin enviar lo deja en la papelera', (t) async {
     final a = (await _open(t))..down = 'Sin red.';
     await _send(t);
     await _wait(t);
-    await _press(t, 'Ver');
-    await _press(t, 'Descartar');
-    await _press(t, 'Descartar');
+    // Que no quede delante el aviso de antes.
+    await _wait(t, const Duration(seconds: 5));
+    await press(t, 'Ver');
+    await tap(t, find.byType(MailCard));
+    await press(t, 'Descartar');
+    await press(t, 'Descartar');
     // Sin red no se puede: sigue en la salida.
     expect(a.out.length, 1);
-    expect(find.byType(OutboxPage), findsOneWidget);
+    expect(find.text('Bandeja de salida'), findsOneWidget);
     a.down = null;
-    await _press(t, 'Descartar');
-    await _press(t, 'Descartar');
+    await press(t, 'Descartar');
+    await press(t, 'Descartar');
     expect(a.out, isEmpty);
     expect(a.done, ['guardar', 'papelera']);
   });
@@ -226,21 +225,17 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Hay un mensaje sin enviar'), findsOneWidget);
     expect(find.text('Si cierras Buzón, se perderá.'), findsOneWidget);
-    await _press(t, 'Seguir aquí');
+    await press(t, 'Seguir aquí');
     expect((await closing).name, 'cancel');
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
-    await _press(t, 'Cerrar sesión');
+    await signOut(t, 'ficticio');
     expect(find.text('Hay mensajes sin enviar'), findsOneWidget);
-    await _press(t, 'Cancelar');
+    await press(t, 'Cancelar');
     expect(a.closed, isFalse);
   });
   testWidgets('Al cerrar la sesión sale antes de borrar la copia', (t) async {
     final a = await _open(t);
     await _send(t);
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
-    await _press(t, 'Cerrar sesión');
+    await signOut(t, 'ficticio');
     expect(a.done, ['enviar']);
     expect(a.closed, isTrue);
   });
@@ -294,12 +289,10 @@ void main() {
       const [Person('Uno', 'uno@educa.madrid.org', 'Remitente')],
     );
     Future<_Long> open(WidgetTester t) async {
-      t.view.devicePixelRatio = 1;
-      t.view.physicalSize = const Size(390, 810);
-      addTearDown(t.view.reset);
+      size(t, 390);
       final a = _Long([for (var i = 450; i > 150; i--) note(i)]);
       a.undone['INBOX'] = [for (var i = 150; i > 0; i--) note(i)];
-      await t.pumpWidget(MaterialApp(home: Home([a])));
+      await t.pumpWidget(app(Home([a])));
       await t.pumpAndSettle();
       return a;
     }
@@ -324,14 +317,15 @@ void main() {
       await down(t, 'Cargar mensajes anteriores');
       expect(a.notes(inboxFolder).length, 300);
       a.down = null;
-      await _press(t, 'Cargar mensajes anteriores');
+      await press(t, 'Cargar mensajes anteriores');
       expect(a.notes(inboxFolder).length, greaterThan(300));
     });
     testWidgets('El buscador mira en todo lo descargado', (t) async {
       await open(t);
+      await press(t, 'Buscar');
       await t.enterText(find.byType(EditableText).first, 'mensaje 160');
       await t.pumpAndSettle();
-      expect(find.text('Mensaje 160'), findsOneWidget);
+      expect(card(t, 'Mensaje 160').title, 'Mensaje 160');
     });
   });
 }

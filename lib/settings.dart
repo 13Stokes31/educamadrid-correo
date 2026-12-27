@@ -1,0 +1,583 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'attachments.dart' show fileSize;
+import 'icons.dart';
+import 'idle.dart';
+import 'notices.dart';
+import 'service.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+// La misma que en pubspec.yaml: una prueba lo comprueba.
+const version = '0.1.3';
+
+class SettingsPage extends StatefulWidget {
+  final List<Account> accounts;
+  final void Function(Account a) onAccount;
+  final VoidCallback? onAdd;
+  // Si este equipo es de quien lo usa. Es nulo si aquí no se elige.
+  final bool? mine;
+  final Future<void> Function(bool mine) onMine;
+  // Si se avisa del correo nuevo, y qué se enseña. Es nulo si aquí no hay avisos.
+  final bool? notices;
+  final NoticeDetail detail;
+  final void Function(bool on) onNotices;
+  final void Function(NoticeDetail detail) onDetail;
+  final bool recent;
+  final void Function(bool recent) onRecent;
+  final VoidCallback onShortcuts;
+  // Para volver al correo, en el móvil.
+  final VoidCallback? back;
+  final Widget? first;
+  const SettingsPage({
+    required this.accounts,
+    required this.onAccount,
+    required this.onAdd,
+    required this.mine,
+    required this.onMine,
+    required this.notices,
+    required this.detail,
+    required this.onNotices,
+    required this.onDetail,
+    required this.recent,
+    required this.onRecent,
+    required this.onShortcuts,
+    this.back,
+    this.first,
+    super.key,
+  });
+  @override
+  State<SettingsPage> createState() => _SettingsPage();
+}
+
+class _SettingsPage extends State<SettingsPage> {
+  int? used;
+  bool changing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    measure();
+  }
+
+  Future<void> measure() async {
+    try {
+      final all = await Future.wait([
+        for (final a in widget.accounts)
+          if (a.remembered) a.used(),
+      ]);
+      if (mounted) setState(() => used = all.fold<int>(0, (x, y) => x + y));
+    } catch (_) {
+      // Solo es un dato: sin él, la línea no sale.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final w = widget;
+    final what = touch ? 'móvil' : 'equipo';
+    final cards = [
+      _Card('Cuentas', [
+        for (final a in w.accounts)
+          _Line(
+            face: Avatar.account(a, size: 34),
+            a.label,
+            sub: a.email,
+            end: Ico(Glyph.right, size: 16, color: t.soft, weight: 1.9),
+            onTap: () => w.onAccount(a),
+          ),
+        if (w.onAdd != null) ...[
+          Divider(color: t.line, height: 11),
+          _Line(
+            face: SizedBox(
+              width: 36,
+              child: Center(child: Ico(Glyph.plus, size: 18, color: t.blue)),
+            ),
+            'Añadir otra cuenta',
+            color: t.blue,
+            onTap: w.onAdd,
+          ),
+        ],
+      ]),
+      if (w.mine case final mine?)
+        _Card('Sesión', [
+          _Line(
+            'Este $what es mío',
+            sub: 'Mantiene la sesión abierta y guarda tus correos, cifrados.',
+            end: _Switch(mine, 'Este $what es mío', changing ? null : flip),
+            onTap: changing ? null : () => flip(!mine),
+          ),
+          if (mine && used != null)
+            _Line(
+              'Correos guardados',
+              end: Text(fileSize(used!), style: TextStyle(color: t.soft)),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              mine
+                  ? 'Apágalo si lo usa más gente: borra lo guardado y cierra la sesión tras ${Idle.limit.inMinutes} minutos sin usarlo.'
+                  : 'Mientras esté apagado, la sesión se cierra al cerrar Buzón o tras ${Idle.limit.inMinutes} minutos sin usarlo, y no queda nada guardado.',
+              style: TextStyle(fontSize: 13, height: 1.45, color: t.soft),
+            ),
+          ),
+        ]),
+      if (w.notices case final on?)
+        _Card('Avisos', [
+          _Line(
+            'Avisar del correo nuevo',
+            sub: touch
+                ? 'Mira el correo cada 15 minutos, también con Buzón cerrado.'
+                : 'También con la ventana cerrada.',
+            end: _Switch(on, 'Avisar del correo nuevo', w.onNotices),
+            onTap: () => w.onNotices(!on),
+          ),
+          if (on) ...[
+            Divider(color: t.line, height: 9),
+            const _Small('Qué enseñan'),
+            for (final d in NoticeDetail.values)
+              _Option(d.label, d == w.detail, () => w.onDetail(d)),
+          ],
+        ]),
+      _Card('Al redactar', [
+        const _Small('Sugerir direcciones de'),
+        for (final recent in [true, false])
+          _Option(
+            recent ? 'Contactos y enviados recientes' : 'Solo contactos',
+            recent == w.recent,
+            () => w.onRecent(recent),
+          ),
+      ]),
+      _Card('Ayuda', [
+        if (!touch)
+          _Line(
+            'Atajos de teclado',
+            end: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Text('F1', style: TextStyle(fontSize: 13, color: t.soft)),
+                Ico(Glyph.right, size: 16, color: t.soft, weight: 1.9),
+              ],
+            ),
+            onTap: w.onShortcuts,
+          ),
+        const _Line(
+          'Buzón $version',
+          sub: 'Aplicación independiente. No es oficial de EducaMadrid.',
+        ),
+      ]),
+    ];
+    // En dos columnas, a la izquierda lo del equipo y a la derecha lo que se elige.
+    bool right(_Card c) => c.title == 'Avisos' || c.title == 'Al redactar';
+    Widget column(Iterable<_Card> some) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: big ? 9 : 12,
+      children: [...some],
+    );
+    return ColoredBox(
+      color: t.read,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Header(
+            'Ajustes',
+            first: w.back == null
+                ? w.first
+                : RoundButton(
+                    Glyph.back,
+                    'Volver',
+                    w.back,
+                    size: big ? 46 : 36,
+                    icon: big ? 22 : 19,
+                  ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (_, box) => SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: big ? 10 : 16,
+                  vertical: big ? 10 : 14,
+                ),
+                child: box.maxWidth < 720
+                    ? column(cards)
+                    : Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 960),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 12,
+                            children: [
+                              Expanded(
+                                child: column(cards.where((c) => !right(c))),
+                              ),
+                              Expanded(child: column(cards.where(right))),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> flip(bool mine) async {
+    setState(() => changing = true);
+    await widget.onMine(mine);
+    if (!mounted) return;
+    setState(() => changing = false);
+    await measure();
+  }
+}
+
+class _Card extends StatelessWidget {
+  final String title;
+  final List<Widget> rows;
+  const _Card(this.title, this.rows);
+  @override
+  Widget build(BuildContext context) => Panel(
+    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+    rim: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: roomy(context) ? 14 : 13,
+                fontWeight: FontWeight.w600,
+                color: Tones.of(context).soft,
+              ),
+            ),
+          ),
+        ),
+        ...rows,
+      ],
+    ),
+  );
+}
+
+class _Line extends StatelessWidget {
+  final Widget? face, end;
+  final String title, sub;
+  final Color? color;
+  final VoidCallback? onTap;
+  const _Line(
+    this.title, {
+    this.face,
+    this.sub = '',
+    this.end,
+    this.color,
+    this.onTap,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final big = roomy(context);
+    final body = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: big ? 58 : 46),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            if (face != null) ...[face!, const SizedBox(width: 13)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: big ? 16 : 14,
+                      fontWeight: FontWeight.w500,
+                      color: color,
+                    ),
+                  ),
+                  if (sub.isNotEmpty)
+                    Text(
+                      sub,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: Tones.of(context).soft,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (end != null) ...[const SizedBox(width: 12), end!],
+          ],
+        ),
+      ),
+    );
+    return onTap == null
+        ? body
+        : InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: body,
+          );
+  }
+}
+
+class _Small extends StatelessWidget {
+  final String text;
+  const _Small(this.text);
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 13, color: Tones.of(context).soft),
+    ),
+  );
+}
+
+class _Option extends StatelessWidget {
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+  const _Option(this.label, this.on, this.onTap);
+  @override
+  Widget build(BuildContext context) {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: on,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(23),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: big ? 46 : 36),
+          child: Row(
+            children: [
+              Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: on ? t.blue : t.soft,
+                    width: on ? 2 : 1.5,
+                  ),
+                ),
+                child: on
+                    ? Center(
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: t.blue,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: big ? 16 : 14,
+                    fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Switch extends StatelessWidget {
+  final bool on;
+  final String label;
+  final void Function(bool on)? onChanged;
+  const _Switch(this.on, this.label, this.onChanged);
+  @override
+  Widget build(BuildContext context) {
+    final t = Tones.of(context);
+    return Semantics(
+      label: label,
+      toggled: on,
+      child: GestureDetector(
+        onTap: onChanged == null ? null : () => onChanged!(!on),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 40,
+          height: 24,
+          padding: const EdgeInsets.all(3),
+          alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: on ? t.blue : t.soft,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              color: on ? t.onBlue : t.card,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// La ficha de una cuenta: cómo se llama aquí y cerrar su sesión. En el ordenador es una
+// ventana y en el móvil, una pantalla. Devuelve lo que se haya elegido.
+typedef AccountChoice = ({String? name, bool leave});
+
+Future<AccountChoice?> showAccount(BuildContext context, Account a) =>
+    roomy(context)
+    ? Navigator.push<AccountChoice>(
+        context,
+        MaterialPageRoute(
+          builder: (ctx) => Scaffold(
+            backgroundColor: Tones.of(ctx).read,
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Header(
+                    'Cuenta',
+                    first: RoundButton(
+                      Glyph.back,
+                      'Volver',
+                      () => Navigator.pop(ctx),
+                      size: 46,
+                      icon: 22,
+                    ),
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(10),
+                      child: Panel(
+                        padding: const EdgeInsets.all(18),
+                        child: _AccountCard(a),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      )
+    : showDialog<AccountChoice>(
+        context: context,
+        builder: (_) => Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+              child: _AccountCard(a),
+            ),
+          ),
+        ),
+      );
+
+class _AccountCard extends StatefulWidget {
+  final Account a;
+  const _AccountCard(this.a);
+  @override
+  State<_AccountCard> createState() => _AccountCardState();
+}
+
+class _AccountCardState extends State<_AccountCard> {
+  late final name = TextEditingController(text: widget.a.label);
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  void end({String? name, bool leave = false}) =>
+      Navigator.pop(context, (name: name, leave: leave));
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final a = widget.a;
+    final soft = TextStyle(fontSize: 13, height: 1.45, color: t.soft);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Avatar.account(a, size: big ? 56 : 46),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    a.label,
+                    style: TextStyle(
+                      fontSize: big ? 19 : 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SelectableText(a.email, style: TextStyle(color: t.soft)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text('Nombre en Buzón', style: TextStyle(fontSize: 14, color: t.soft)),
+        const SizedBox(height: 7),
+        Semantics(
+          label: 'Nombre en Buzón',
+          child: TextField(
+            controller: name,
+            maxLength: 20,
+            onSubmitted: (_) => end(name: name.text),
+            decoration: InputDecoration(
+              counterText: '',
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 17,
+                vertical: big ? 14 : 10,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text('Solo lo ves tú, en las carpetas y en la lista.', style: soft),
+        const SizedBox(height: 20),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Pill('Cerrar sesión', look: Look.danger, () => end(leave: true)),
+            Pill('Guardar', () => end(name: name.text)),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Cerrar sesión quita la cuenta de este ${touch ? 'móvil' : 'equipo'}. En EducaMadrid no se borra nada.',
+          style: soft,
+        ),
+      ],
+    );
+  }
+}

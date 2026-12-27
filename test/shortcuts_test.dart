@@ -5,9 +5,11 @@ import 'package:buzon/compose.dart';
 import 'package:buzon/contacts.dart';
 import 'package:buzon/home.dart';
 import 'package:buzon/service.dart';
+import 'package:buzon/widgets.dart' show SearchBox;
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _archive = Folder(path: 'Ar', name: 'Ar', kind: FolderKind.archive);
 const _trash = Folder(path: 'Pa', name: 'Pa', kind: FolderKind.trash);
@@ -54,11 +56,9 @@ void _desktop(String what, Future<void> Function(WidgetTester t) test) =>
     });
 
 Future<_Fake> _open(WidgetTester t) async {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = const Size(1250, 810);
-  addTearDown(t.view.reset);
+  size(t, 1250);
   final a = _Fake();
-  await t.pumpWidget(MaterialApp(home: Home([a])));
+  await t.pumpWidget(app(Home([a])));
   await t.pumpAndSettle();
   return a;
 }
@@ -124,8 +124,7 @@ void main() {
   });
   _desktop('En la papelera, Supr pregunta antes de eliminar', (t) async {
     final a = await _open(t);
-    await t.tap(find.text('Papelera').first);
-    await t.pumpAndSettle();
+    await side(t, 'Papelera');
     await _key(t, LogicalKeyboardKey.arrowDown);
     await _key(t, LogicalKeyboardKey.delete);
     expect(find.text('¿Eliminar este mensaje?'), findsOneWidget);
@@ -149,8 +148,7 @@ void main() {
       final page = t.widget<Compose>(find.byType(Compose));
       expect(page.subject, subject);
       expect(page.to.length, people);
-      await t.tap(find.byType(BackButton));
-      await t.pumpAndSettle();
+      await back(t);
     }
   });
   _desktop('U marca como leído o no leído', (t) async {
@@ -178,8 +176,7 @@ void main() {
     expect(a.done, isEmpty);
     expect(find.text('Deshacer'), findsNothing);
     await _key(t, LogicalKeyboardKey.escape);
-    expect(t.widget<EditableText>(search).controller.text, isEmpty);
-    expect(t.widget<EditableText>(search).focusNode.hasFocus, isFalse);
+    expect(find.byType(SearchBox), findsNothing);
     // Y otra vez cierra el mensaje.
     expect(find.text('Texto de 40'), findsOneWidget);
     await _key(t, LogicalKeyboardKey.escape);
@@ -201,10 +198,8 @@ void main() {
     await close();
     await _key(t, LogicalKeyboardKey.slash, character: '?');
     await close();
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Atajos de teclado'));
-    await t.pumpAndSettle();
+    await side(t, 'Ajustes');
+    await press(t, 'Atajos de teclado');
     await close();
   });
   _desktop('Ctrl+Intro envía', (t) async {
@@ -221,8 +216,7 @@ void main() {
   });
   testWidgets('En el móvil no se ofrecen', (t) async {
     await _open(t);
-    await t.tap(find.byTooltip('Cuenta'));
-    await t.pumpAndSettle();
+    await side(t, 'Ajustes');
     expect(find.text('Atajos de teclado'), findsNothing);
   });
 }

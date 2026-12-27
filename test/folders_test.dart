@@ -7,6 +7,7 @@ import 'package:buzon/service.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
+import 'pantalla.dart';
 
 const _sent = Folder(path: 'Sent', name: 'Sent', kind: FolderKind.sent);
 const _trash = Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash);
@@ -44,47 +45,30 @@ class _Fake extends FakeAccount {
   }
 }
 
-void _size(WidgetTester t, double width) {
-  t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(width, 810);
-  addTearDown(t.view.reset);
-}
-
 void main() {
   for (final width in [390.0, 1250.0]) {
     testWidgets('Se abren todas las carpetas a $width px', (t) async {
-      _size(t, width);
-      await t.pumpWidget(MaterialApp(home: Home([Account.sample()..fill()])));
-      Future<void> open(String folder) async {
-        if (width < 760) {
-          await t.tap(find.text('Carpetas'));
-          await t.pumpAndSettle();
-        }
-        await t.tap(find.text(folder).last);
-        await t.pumpAndSettle();
-      }
-
-      await open('Papelera');
+      size(t, width);
+      await t.pumpWidget(app(Home([Account.sample()..fill()])));
+      await side(t, 'Papelera');
       expect(find.text('Novedades de enero'), findsOneWidget);
       expect(find.text('Reunión de coordinación'), findsNothing);
-      await open('Cursos / 4.º ESO');
+      await side(t, 'Cursos / 4.º ESO');
       expect(find.text('Ejercicios de repaso'), findsOneWidget);
-      await open('Archivo');
+      await side(t, 'Archivo');
       expect(find.text('Acta de la reunión de tutores'), findsOneWidget);
     });
   }
   testWidgets('Cada carpeta se pide al abrirla y enseña su error', (t) async {
-    _size(t, 1250);
+    size(t, 1250);
     final a = _Fake();
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
     expect(a.asked, ['INBOX', 'Sent']);
-    await t.tap(find.text('Papelera'));
-    await t.pumpAndSettle();
+    await side(t, 'Papelera');
     expect(find.text('Sin actualizar · Fallo de prueba'), findsOneWidget);
-    await t.tap(find.text('Entrada').first);
-    await t.pumpAndSettle();
+    await side(t, 'Entrada');
     expect(find.textContaining('Fallo de prueba'), findsNothing);
     expect(find.text('En INBOX'), findsOneWidget);
     expect(a.asked, ['INBOX', 'Sent', 'Trash', 'INBOX']);
@@ -92,7 +76,7 @@ void main() {
   testWidgets('Entrada sigue marcada con el nombre que da el servidor', (
     t,
   ) async {
-    _size(t, 1250);
+    size(t, 1250);
     final a = _Fake()
       ..entry = const Folder(
         path: 'INBOX',
@@ -100,37 +84,35 @@ void main() {
         kind: FolderKind.inbox,
       );
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
-    final tile = t.widget<ListTile>(find.widgetWithText(ListTile, 'Entrada'));
-    expect(tile.selected, isTrue);
+    expect(
+      t.getSemantics(aside('Entrada')),
+      isSemantics(isSelected: true, label: 'Entrada'),
+    );
   });
   testWidgets('Actualizar prueba una sola vez una contraseña rechazada', (
     t,
   ) async {
-    _size(t, 1250);
+    size(t, 1250);
     final a = _Fake();
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
     a.logins = 0;
     a.rejects = true;
-    await t.tap(find.byTooltip('Actualizar'));
-    await t.pumpAndSettle();
+    await pull(t);
     expect(a.logins, 1);
   });
   testWidgets('La barra de carga no mueve la pantalla', (t) async {
-    _size(t, 1250);
+    size(t, 1250);
     final a = _Fake();
     await a.refresh(inboxFolder);
-    await t.pumpWidget(MaterialApp(home: Home([a])));
+    await t.pumpWidget(app(Home([a])));
     await t.pumpAndSettle();
-    // En el lateral basta el usuario: el dominio es siempre el mismo.
-    expect(find.text('ficticio'), findsOneWidget);
-    expect(find.textContaining('ficticio@'), findsNothing);
     final before = t.getTopLeft(find.text('En INBOX'));
     a.wait = Completer();
-    await t.tap(find.widgetWithText(ListTile, 'Entrada'));
+    await t.tap(aside('Entrada'));
     await t.pump();
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(t.getTopLeft(find.text('En INBOX')), before);

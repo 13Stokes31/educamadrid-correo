@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buzon/main.dart';
 
+import 'pantalla.dart';
+
 // Abre la demo y entra en Redactar.
 Future<void> openCompose(WidgetTester t) async {
   t.view.devicePixelRatio = 1;
@@ -11,13 +13,7 @@ Future<void> openCompose(WidgetTester t) async {
   await t.pump();
   await t.tap(find.text('Probar con datos ficticios'));
   await t.pumpAndSettle();
-  await t.tap(find.text('Redactar'));
-  await t.pumpAndSettle();
-}
-
-Future<void> back(WidgetTester t) async {
-  await t.binding.handlePopRoute();
-  await t.pumpAndSettle();
+  await press(t, 'Redactar');
 }
 
 void main() {

@@ -7,14 +7,27 @@ import 'package:material_ui/material_ui.dart';
 import 'address_field.dart';
 import 'attachments.dart';
 import 'contacts.dart';
+import 'icons.dart';
+import 'message.dart';
 import 'scheduled.dart';
 import 'service.dart';
+import 'theme.dart';
 import 'widgets.dart';
+
+// Cómo ha acabado: lo que hay que contar y, si se ha enviado, el mensaje que se ha dejado
+// en la bandeja de salida. `planned`: ha quedado programado.
+typedef Ending = ({Account a, String status, String? sent, bool planned});
+
+// El mensaje al que se responde o que se reenvía. `quote`: lo que se añade al final del
+// texto al enviarlo.
+typedef Original = ({Account a, Note n, String quote});
 
 class Compose extends StatefulWidget {
   // Cuentas desde las que se puede enviar. Se empieza con la primera.
   final List<Account> accounts;
+  // Con `group`, `to` es toda la gente de ese grupo.
   final List<Person> to, cc;
+  final String group;
   final String subject, thread, body;
   final List<Attachment> files;
   // Carpeta y número del mensaje al que se responde, en la primera cuenta.
@@ -22,9 +35,19 @@ class Compose extends StatefulWidget {
   // Borrador que se sigue escribiendo, y el mensaje que lo guarda en la primera cuenta. Si
   // se acaba de deshacer su envío, todavía no hay ninguno.
   final (OpenDraft, Note?)? draft;
+  final String title;
+  final Original? original;
+  // Se está cambiando un envío programado para entonces.
+  final DateTime? at;
+  final void Function(Ending end) done;
   const Compose(
     this.accounts, {
+    required this.done,
+    this.title = 'Mensaje nuevo',
+    this.original,
+    this.at,
     this.to = const [],
+    this.group = '',
     this.cc = const [],
     this.subject = '',
     this.thread = '',
@@ -42,7 +65,9 @@ class ComposeState extends State<Compose> {
   late Account a = widget.accounts.first;
   late List<Person> recent = recentFor(a);
   late final Draft? opened = widget.draft?.$1.draft;
-  late final to = field(opened?.to, widget.to);
+  late final to = widget.group.isEmpty
+      ? field(opened?.to, widget.to)
+      : (field(null, const [])..addGroup(widget.group, widget.to));
   late final cc = field(opened?.cc, widget.cc);
   late final bcc = field(opened?.bcc, const []);
   Addresses field(List<Address>? kept, List<Person> asked) =>
@@ -59,6 +84,14 @@ class ComposeState extends State<Compose> {
   );
   late List<Attachment> files = opened?.attachments ?? widget.files;
   late bool copies = cc.chosen.isNotEmpty || bcc.chosen.isNotEmpty;
+  // Lo que se añade al reenviar, mientras no se pase al texto para cambiarlo.
+  late String quote = widget.original?.quote ?? '';
+  // Se ve el mensaje original entero.
+  bool unfolded = false;
+  // Cuándo saldrá el envío programado que se está cambiando.
+  late DateTime? at = widget.at;
+  bool get editing => widget.at != null;
+  final writing = FocusNode();
   // `leaving`: se está guardando o descartando para salir.
   bool sending = false, picking = false, leaving = false;
 
@@ -71,6 +104,8 @@ class ComposeState extends State<Compose> {
   Note? replaced;
   // Lo escrito cuando se guardó por última vez o, si no se ha guardado, al empezar.
   late String saved;
+  // Lo que había al empezar.
+  late final String start;
   DateTime? savedAt;
   String? problem;
   bool saving = false;
@@ -81,7 +116,7 @@ class ComposeState extends State<Compose> {
   @override
   void initState() {
     super.initState();
-    saved = written;
+    saved = start = written;
     if (widget.draft case (final open, final note)) {
       if (a.grouped[open.id] case final all?) {
         for (final (i, groups) in all.indexed) {
@@ -116,6 +151,7 @@ class ComposeState extends State<Compose> {
     }
     subject.dispose();
     body.dispose();
+    writing.dispose();
     super.dispose();
   }
 
@@ -137,7 +173,7 @@ class ComposeState extends State<Compose> {
       cc: once(cc),
       bcc: once(bcc),
       subject: subject.text.trim(),
-      body: body.text,
+      body: quote.isEmpty ? body.text : '${body.text}\n\n$quote',
       thread: opened?.thread ?? widget.thread,
       attachments: files,
     );
@@ -150,6 +186,7 @@ class ComposeState extends State<Compose> {
       for (final all in [d.to, d.cc, d.bcc]) [for (final x in all) x.email],
       d.subject,
       d.body,
+      '${at ?? ''}',
       for (final f in files) identityHashCode(f),
     ]);
   }
@@ -224,6 +261,7 @@ class ComposeState extends State<Compose> {
   // Al salir se guarda solo: no hay que decidir nada para no perder el texto.
   Future<void> leave() async {
     if (sending || leaving) return;
+    if (editing) return restore();
     FocusScope.of(context).unfocus();
     setState(() => leaving = true);
     final error = await save();
@@ -234,7 +272,7 @@ class ComposeState extends State<Compose> {
       close(savedAt == null ? '' : 'Guardado en Borradores.');
       return;
     }
-    if (await confirm(
+    if (await stop(
       'No se ha podido guardar el borrador',
       '$error\n\nSi sales, se perderá lo que no se haya guardado.',
       'Salir sin guardar',
@@ -243,11 +281,53 @@ class ComposeState extends State<Compose> {
     }
   }
 
+  // Salir sin cambiar un envío programado: al abrirlo dejó de estarlo, así que se vuelve a
+  // programar como estaba.
+  Future<void> restore() async {
+    final open = widget.draft!.$1;
+    if (written != start &&
+        !await stop(
+          '¿Salir sin guardar los cambios?',
+          'El mensaje saldrá como estaba, ${momentName(widget.at!)}.',
+          'Salir sin guardar',
+        )) {
+      return;
+    }
+    // Con formato, programarlo otra vez desde aquí se lo quitaría.
+    if (open.formatted) {
+      if (await stop(
+        'Este mensaje tiene formato',
+        'Buzón no puede volver a programarlo como estaba. Si sales, se queda en Borradores y no se enviará.',
+        'Dejarlo en Borradores',
+      )) {
+        close('Ya no está programado. Lo tienes en Borradores.');
+      }
+      return;
+    }
+    setState(() => leaving = true);
+    try {
+      await queue;
+      await widget.accounts.first.schedule(open.draft, widget.at!);
+      final gone = await clear();
+      if (mounted) close(gone ? '' : _left, planned: true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => leaving = false);
+      if (await stop(
+        'No se ha podido volver a programar',
+        '${failure(e)}\n\nSi sales, se queda en Borradores y no se enviará.',
+        'Dejarlo en Borradores',
+      )) {
+        close('Ya no está programado. Lo tienes en Borradores.');
+      }
+    }
+  }
+
   Future<void> discard() async {
     if (sending || leaving) return;
     final stored = kept.isNotEmpty || replaced != null;
     if (!stored && written == saved) return close('');
-    if (!await confirm(
+    if (!await stop(
       '¿Descartar el borrador?',
       stored ? 'Irá a la papelera.' : 'El texto se perderá.',
       'Descartar',
@@ -271,30 +351,11 @@ class ComposeState extends State<Compose> {
   }
 
   // Dice si se ha elegido `yes`. Lo contrario siempre es seguir escribiendo.
-  Future<bool> confirm(String title, String text, String yes) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(text),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(yes),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Seguir escribiendo'),
-          ),
-        ],
-      ),
-    );
-    return ok == true && mounted;
-  }
+  Future<bool> stop(String title, String text, String yes) =>
+      confirm(context, title, text, yes, no: 'Seguir escribiendo');
 
-  // `sent`: el mensaje que se ha dejado en la bandeja de salida.
-  void close(String status, {String? sent}) =>
-      Navigator.pop(context, (a: a, status: status, sent: sent));
+  void close(String status, {String? sent, bool planned = false}) =>
+      widget.done((a: a, status: status, sent: sent, planned: planned));
 
   Future<void> attach() async {
     if (picking || sending || leaving) return;
@@ -348,40 +409,59 @@ class ComposeState extends State<Compose> {
   }
 
   // Lo deja en la bandeja de salida, y la pantalla principal lo entrega pasado el tiempo de
-  // deshacer: por eso no se pregunta antes. Con `later`, pregunta cuándo y lo deja
-  // programado en la web.
-  Future<void> send({bool later = false}) async {
+  // deshacer: por eso no se pregunta antes.
+  Future<void> send() async {
     if (sending || picking || leaving) return;
+    if (editing) return plan(at!);
     late final Draft? draft;
     setState(() => draft = ready());
     if (draft == null) return;
     final d = draft!;
-    final date = later ? await pickMoment(context) : null;
-    if (!mounted || later && date == null) return;
-    if (date != null && !await agreed(d, date) || !mounted) return;
     setState(() => sending = true);
     try {
-      if (date == null) {
-        remember();
-        await queue;
-        await a.post(d, id);
-        // Su borrador se quita al entregarlo. Las demás versiones ya sobran.
-        kept.remove(a);
-        final gone = await clear();
-        final status =
-            '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'}${missing(d)} a ${whom(d)}…';
-        if (mounted) close(gone ? status : '$status $_left', sent: id);
-        return;
+      remember();
+      await queue;
+      await a.post(d, id);
+      // Su borrador se quita al entregarlo. Las demás versiones ya sobran.
+      kept.remove(a);
+      final gone = await clear();
+      final status =
+          '${a.demo ? 'Demo · Simulando el envío' : 'Enviando'}${missing(d)} a ${whom(d)}…';
+      if (mounted) close(gone ? status : '$status $_left', sent: id);
+    } catch (e) {
+      if (mounted) {
+        setState(() => sending = false);
+        toast(context, failure(e));
       }
+    }
+  }
+
+  // Pregunta cuándo y lo deja programado en la web. `button`: donde sale la pregunta.
+  Future<void> later(BuildContext button) async {
+    if (sending || picking || leaving) return;
+    late final Draft? draft;
+    setState(() => draft = ready());
+    if (draft == null) return;
+    final date = await pickMoment(button);
+    if (date != null && mounted) await plan(date);
+  }
+
+  Future<void> plan(DateTime date) async {
+    late final Draft? draft;
+    setState(() => draft = ready());
+    if (draft == null) return;
+    setState(() => sending = true);
+    try {
+      await queue;
       await a.schedule(
-        d,
+        draft!,
         date,
         reply: a == widget.accounts.first ? widget.reply : null,
       );
       final status =
-          '${a.demo ? 'Demo · ' : ''}Programado: sale ${momentName(date)}. Lo tienes en Programados.';
+          '${a.demo ? 'Demo · ' : ''}Programado${missing(draft!)}: sale ${momentName(date)}.';
       final gone = await clear();
-      if (mounted) close(gone ? status : '$status $_left');
+      if (mounted) close(gone ? status : '$status $_left', planned: true);
     } catch (e) {
       if (mounted) {
         setState(() => sending = false);
@@ -403,257 +483,369 @@ class ComposeState extends State<Compose> {
       ? ' sin el texto'
       : '';
 
-  Future<bool> agreed(Draft d, DateTime date) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: const Text('¿Programar este correo?'),
-        content: Text(
-          [
-            'Sale ${momentName(date)}\n',
-            if (widget.accounts.length > 1) 'De ${a.email}',
-            for (final (label, field) in [
-              ('Para', to),
-              ('CC', cc),
-              ('CCO', bcc),
-            ])
-              if (field.chosen.isNotEmpty)
-                '$label ${field.chosen.map((e) => e.label).join(', ')}',
-            '\n${titled(d.subject)}',
-            if (files.isNotEmpty)
-              files.length == 1 ? '1 adjunto' : '${files.length} adjuntos',
-          ].join('\n'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
+  static const _left =
+      'Su borrador sigue en Borradores: no lo envíes otra vez.';
+
+  Widget addressField(
+    String label,
+    Addresses field, {
+    Widget? action,
+    String hint = '',
+  }) => AddressField(
+    label,
+    field,
+    key: ValueKey(label),
+    contacts: a.book,
+    recent: recent,
+    enabled: !sending,
+    action: action,
+    hint: hint,
+  );
+
+  void change(Account x) => setState(() {
+    a = x;
+    recent = recentFor(a);
+    for (final f in [to, cc, bcc]) {
+      f.names = a.names;
+    }
+  });
+
+  // Quién envía. Con varias cuentas, se elige.
+  Widget sender() {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    Widget who(bool more) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Avatar.account(a, size: big ? 24 : 22),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            a.name.isEmpty ? a.email : a.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: big ? 15 : 14,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Programar'),
+        ),
+        if (more) ...[
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 130),
+            child: Text(
+              a.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: big ? 15 : 14, color: t.soft),
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Ico(Glyph.down, size: 14, weight: 1.9),
+        ],
+      ],
+    );
+    if (widget.accounts.length == 1) {
+      return Tooltip(message: a.email, child: who(false));
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: MenuButton(
+        blocks: () => [
+          [
+            for (final x in widget.accounts)
+              Act(
+                Glyph.people,
+                x.label,
+                () => change(x),
+                hint: big ? '' : x.email,
+                on: x == a ? true : null,
+                face: Avatar.account(x, size: big ? 26 : 22),
+              ),
+          ],
+        ],
+        width: 330,
+        builder: (_, press) => Tooltip(
+          message: 'Cambiar de cuenta',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(17),
+            onTap: sending ? null : press,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: who(true),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget header() {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final still = sending || picking || leaving;
+    final wrong = !saving && problem != null;
+    final state = saving
+        ? 'Guardando…'
+        : wrong
+        ? 'Sin guardar · $problem'
+        : savedAt != null
+        ? 'Guardado a las ${clock(savedAt!)}'
+        : 'Sin guardar todavía';
+    return Container(
+      constraints: BoxConstraints(minHeight: big ? 60 : 50),
+      padding: EdgeInsets.fromLTRB(big ? 6 : 12, 2, big ? 8 : 14, 2),
+      decoration: BoxDecoration(
+        color: t.paper,
+        border: Border(bottom: BorderSide(color: t.line)),
+      ),
+      child: Row(
+        spacing: big ? 0 : 3,
+        children: [
+          RoundButton.of(
+            context,
+            Glyph.close,
+            editing
+                ? 'Salir sin cambiar nada'
+                : 'Cerrar y guardar en Borradores',
+            leaving || sending ? null : leave,
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: big ? 17 : 15,
+                        height: 1.25,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  // Siempre ocupa lo mismo: al guardarse solo no se mueve nada.
+                  if (!editing)
+                    Tooltip(
+                      message: state,
+                      triggerMode: TooltipTriggerMode.tap,
+                      showDuration: const Duration(seconds: 6),
+                      child: Text(
+                        state,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.25,
+                          color: wrong ? t.red : t.soft,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          RoundButton.of(
+            context,
+            Glyph.clip,
+            'Adjuntar archivos',
+            still ? null : attach,
+          ),
+          if (editing) ...[
+            const SizedBox(width: 8),
+            Pill('Guardar', still ? null : send),
+          ] else ...[
+            Builder(
+              builder: (button) => RoundButton.of(
+                context,
+                Glyph.clock,
+                'Programar el envío',
+                still ? null : () => later(button),
+              ),
+            ),
+            RoundButton.of(
+              context,
+              Glyph.trash,
+              'Descartar',
+              still ? null : discard,
+              color: t.red,
+            ),
+            const SizedBox(width: 6),
+            IconButton.filled(
+              tooltip: a.demo ? 'Simular el envío' : 'Enviar',
+              onPressed: still ? null : send,
+              style: IconButton.styleFrom(
+                foregroundColor: t.onBlue,
+                fixedSize: Size.square(big ? 44 : 38),
+                minimumSize: Size.square(big ? 44 : 38),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: Ico(Glyph.send, size: big ? 20 : 18),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget fields() {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final line = TextStyle(
+      fontSize: big ? 16 : 15,
+      height: 1.3,
+      fontWeight: FontWeight.w600,
+    );
+    return Panel(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      child: Column(
+        children: [
+          if (at case final date?)
+            Builder(
+              builder: (row) => FieldRow(
+                'Sale',
+                Row(
+                  children: [
+                    Ico(Glyph.clock, size: 18, color: t.blue),
+                    const SizedBox(width: 9),
+                    Flexible(
+                      child: Text(capital(momentName(date)), style: line),
+                    ),
+                  ],
+                ),
+                end: SmallLink(
+                  'Cambiar',
+                  sending
+                      ? null
+                      : () async {
+                          final next = await pickMoment(row, at: date);
+                          if (next != null && mounted) {
+                            setState(() => at = next);
+                          }
+                        },
+                ),
+              ),
+            ),
+          FieldRow('De', sender()),
+          addressField(
+            'Para',
+            to,
+            action: copies
+                ? null
+                : SmallLink(
+                    'CC y CCO',
+                    sending ? null : () => setState(() => copies = true),
+                  ),
+          ),
+          if (copies) ...[
+            addressField('CC', cc),
+            addressField('CCO', bcc, hint: 'Los demás no los ven'),
+          ],
+          FieldRow(
+            'Asunto',
+            Semantics(
+              label: 'Asunto',
+              child: TextField(
+                enabled: !sending,
+                controller: subject,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) => writing.requestFocus(),
+                style: line,
+                decoration: bare(''),
+              ),
+            ),
+            last: true,
           ),
         ],
       ),
     );
-    return ok == true;
   }
 
-  static const _left =
-      'Su borrador sigue en Borradores: no lo envíes otra vez.';
+  Widget text() => Panel(
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: sending ? null : writing.requestFocus,
+      child: Container(
+        alignment: Alignment.topLeft,
+        constraints: const BoxConstraints(minHeight: 150),
+        padding: const EdgeInsets.all(16),
+        child: TextField(
+          controller: body,
+          focusNode: writing,
+          enabled: !sending,
+          maxLines: null,
+          textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(fontSize: roomy(context) ? 16 : 15, height: 1.55),
+          decoration: bare('Escribe tu mensaje…'),
+        ),
+      ),
+    ),
+  );
 
-  Widget addressField(String label, Addresses field, {Widget? action}) =>
-      AddressField(
-        label,
-        field,
-        key: ValueKey(label),
-        contacts: a.book,
-        recent: recent,
-        enabled: !sending,
-        action: action,
-      );
+  late final Future<Content> before = widget.original!.a.read(
+    widget.original!.n,
+  );
 
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) leave();
-      },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.enter, control: true): send,
-        },
-        child: Scaffold(
-          appBar: AppBar(
-            // En estrecho no cabe entero junto a los botones.
-            title: MediaQuery.sizeOf(context).width < 600
-                ? null
-                : const Text('Redactar'),
-            actions: [
-              if (MediaQuery.sizeOf(context).width < 600)
-                IconButton(
-                  onPressed: sending || picking ? null : attach,
-                  tooltip: 'Adjuntar archivos',
-                  icon: const Icon(Icons.attach_file),
-                )
-              else
-                TextButton.icon(
-                  onPressed: sending || picking ? null : attach,
-                  icon: const Icon(Icons.attach_file, size: 20),
-                  label: const Text('Adjuntar'),
-                ),
-              IconButton(
-                onPressed: sending || picking ? null : () => send(later: true),
-                tooltip: 'Programar envío',
-                icon: const Icon(Icons.schedule_send_outlined),
-              ),
-              const SizedBox(width: 6),
-              FilledButton.icon(
-                onPressed: sending ? null : send,
-                icon: const Icon(Icons.send_outlined, size: 18),
-                label: Text(a.demo ? 'Simular' : 'Enviar'),
-              ),
-              const SizedBox(width: 12),
-            ],
-          ),
-          // Siempre ocupa lo mismo: al guardarse solo no se mueve nada.
-          bottomNavigationBar: SafeArea(
-            child: SizedBox(
-              height: 48,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 780),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            saving
-                                ? 'Guardando…'
-                                : problem != null
-                                ? 'Sin guardar · $problem'
-                                : savedAt != null
-                                ? 'Guardado en Borradores a las ${clock(savedAt!)}'
-                                : '',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: !saving && problem != null
-                                  ? c.error
-                                  : c.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: sending ? null : discard,
-                          icon: const Icon(Icons.delete_outline, size: 20),
-                          label: const Text('Descartar'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          body: SafeArea(
-            child: AbsorbPointer(
-              absorbing: leaving,
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 780),
-                  child: ListView(
-                    padding: const EdgeInsets.all(18),
+  // El mensaje al que se responde o que se reenvía, plegado debajo de lo que se escribe.
+  Widget original(Original o) {
+    final t = Tones.of(context);
+    final n = o.n;
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            container: true,
+            button: true,
+            child: InkWell(
+              onTap: () => setState(() => unfolded = !unfolded),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 46),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    spacing: 10,
                     children: [
-                      SizedBox(
-                        height: 4,
-                        child: sending || leaving
-                            ? const LinearProgressIndicator()
-                            : null,
-                      ),
-                      if (widget.draft?.$1.formatted ?? false)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: Text(
-                            'Este borrador tenía formato y aquí sigue como texto sencillo. Si lo cambias, el original irá a la papelera.',
-                            style: TextStyle(color: c.onSurfaceVariant),
-                          ),
+                      n.outgoing
+                          ? Avatar.account(o.a, size: 26)
+                          : Avatar(n.sender, size: 26),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Text(
+                          n.outgoing ? 'Tú' : n.sender,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
-                      if (widget.accounts.length == 1)
-                        Text(
-                          'De  ·  ${a.person(a.email).full}',
-                          style: TextStyle(color: c.onSurfaceVariant),
-                        )
-                      else
-                        DropdownButtonFormField<Account>(
-                          initialValue: a,
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'De'),
-                          items: [
-                            for (final x in widget.accounts)
-                              DropdownMenuItem(
-                                value: x,
-                                child: Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        x.person(x.email).full,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    AccountTag(x),
-                                  ],
-                                ),
-                              ),
-                          ],
-                          onChanged: sending
-                              ? null
-                              : (x) => setState(() {
-                                  a = x!;
-                                  recent = recentFor(a);
-                                  for (final f in [to, cc, bcc]) {
-                                    f.names = a.names;
-                                  }
-                                }),
-                        ),
-                      const SizedBox(height: 16),
-                      addressField(
-                        'Para',
-                        to,
-                        action: copies
-                            ? null
-                            : TextButton(
-                                onPressed: sending
-                                    ? null
-                                    : () => setState(() => copies = true),
-                                child: const Text('CC y CCO'),
-                              ),
                       ),
-                      if (copies) ...[
-                        const SizedBox(height: 12),
-                        addressField('CC', cc),
-                        const SizedBox(height: 12),
-                        addressField('CCO (los demás no la ven)', bcc),
-                      ],
-                      const SizedBox(height: 12),
-                      TextField(
-                        enabled: !sending,
-                        controller: subject,
-                        decoration: const InputDecoration(labelText: 'Asunto'),
-                      ),
-                      const SizedBox(height: 12),
-                      if (files.isNotEmpty) ...[
-                        AttachmentCards(
-                          files,
-                          action: (f) => IconButton(
-                            onPressed: sending
-                                ? null
-                                : () => setState(
-                                    () => files = [
-                                      for (final x in files)
-                                        if (!identical(x, f)) x,
-                                    ],
-                                  ),
-                            tooltip: 'Quitar',
-                            icon: const Icon(Icons.close),
-                          ),
+                      Expanded(
+                        child: Text(
+                          unfolded ? '' : n.glimpse,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: t.soft),
                         ),
-                        const SizedBox(height: 14),
-                      ],
-                      TextField(
-                        controller: body,
-                        enabled: !sending,
-                        minLines: 9,
-                        maxLines: null,
-                        decoration: const InputDecoration(
-                          hintText: 'Escribe tu mensaje…',
+                      ),
+                      Text(
+                        n.longDate,
+                        style: TextStyle(fontSize: 13, color: t.soft),
+                      ),
+                      RotatedBox(
+                        quarterTurns: unfolded ? 2 : 0,
+                        child: Ico(
+                          Glyph.down,
+                          size: 15,
+                          color: t.soft,
+                          label: unfolded ? 'Plegar' : 'Ver el mensaje',
                         ),
                       ),
                     ],
@@ -662,8 +854,157 @@ class ComposeState extends State<Compose> {
               ),
             ),
           ),
+          if (unfolded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: quote.isEmpty
+                  ? FutureBuilder<Content>(
+                      future: before,
+                      builder: (_, snap) => snap.hasError
+                          ? Text(failure(snap.error!))
+                          : !snap.hasData
+                          ? const LinearProgressIndicator()
+                          : MessageBody(
+                              snap.data!,
+                              offline: o.a.demo,
+                              write: (email) =>
+                                  setState(() => to.add(a.person(email))),
+                              notify: (m) => toast(context, m),
+                            ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 10,
+                      children: [
+                        SelectableText(
+                          quote,
+                          style: const TextStyle(fontSize: 15, height: 1.55),
+                        ),
+                        Pill(
+                          'Cambiar este texto',
+                          look: Look.soft,
+                          sending
+                              ? null
+                              : () => setState(() {
+                                  body.text = '${body.text}\n\n$quote';
+                                  quote = '';
+                                }),
+                        ),
+                      ],
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tones.of(context);
+    final gap = roomy(context) ? 10.0 : 12.0;
+    // Pasado al texto para cambiarlo, ya no hay nada que enseñar aparte.
+    final o = switch (widget.original) {
+      final o? when o.quote.isEmpty || quote.isNotEmpty => o,
+      _ => null,
+    };
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): send,
+      },
+      child: Material(
+        color: t.read,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header(),
+            Expanded(
+              child: AbsorbPointer(
+                absorbing: leaving,
+                child: Busy(
+                  on: sending || leaving,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: CustomScrollView(
+                          slivers: [
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(gap, gap, gap, 8),
+                              sliver: SliverList.list(
+                                children: [
+                                  if (widget.draft?.$1.formatted ?? false)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        4,
+                                        0,
+                                        4,
+                                        gapUnder,
+                                      ),
+                                      child: Text(
+                                        'Este borrador tenía formato y aquí sigue como texto sencillo. Si lo cambias, el original irá a la papelera.',
+                                        style: TextStyle(color: t.soft),
+                                      ),
+                                    ),
+                                  fields(),
+                                ],
+                              ),
+                            ),
+                            if (o != null && unfolded) ...[
+                              SliverPadding(
+                                padding: EdgeInsets.symmetric(horizontal: gap),
+                                sliver: SliverToBoxAdapter(child: text()),
+                              ),
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(gap, 8, gap, gap),
+                                sliver: SliverToBoxAdapter(child: original(o)),
+                              ),
+                            ] else
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    gap,
+                                    0,
+                                    gap,
+                                    o == null ? gap : 8,
+                                  ),
+                                  child: text(),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      // Plegado, siempre a la vista debajo del texto.
+                      if (o != null && !unfolded)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(gap, 0, gap, gap),
+                          child: original(o),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (files.isNotEmpty)
+              AttachmentStrip(
+                files,
+                editing: true,
+                notify: (m) => toast(context, m),
+                onAdd: sending || picking ? null : attach,
+                onRemove: sending
+                    ? null
+                    : (f) => setState(
+                        () => files = [
+                          for (final x in files)
+                            if (!identical(x, f)) x,
+                        ],
+                      ),
+              ),
+          ],
         ),
       ),
     );
   }
+
+  static const gapUnder = 12.0;
 }
