@@ -1,0 +1,50 @@
+# Compila Buzón para Windows: aquí no hay un Windows donde hacerlo. Deja el instalador, la
+# versión portable y capturas de la demo. Se lanza al subir la rama `windows` o a mano:
+#   gh workflow run windows.yml --ref <rama>
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      FLUTTER: 3.50.3
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Flutter
+        shell: bash
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/flutter.zip" "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_$FLUTTER-stable.zip"
+          7z x -y -bso0 -bsp0 -o"$(cygpath -w "$RUNNER_TEMP")" "$RUNNER_TEMP/flutter.zip"
+          cygpath -w "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Pruebas del motor
+        run: cargo test --manifest-path rust/Cargo.toml --release --locked
+
+      - name: Compilar
+        run: .\compilar.ps1
+
+      - name: Preparar las dos versiones
+        run: .\windows\instalador\preparar.ps1
+
+      - name: Abrir la demo
+        run: .\windows\instalador\probar.ps1
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: buzon-windows
+          path: build/entrega
+          retention-days: 5
