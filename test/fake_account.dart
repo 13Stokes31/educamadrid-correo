@@ -1,7 +1,7 @@
 import 'package:buzon/contacts.dart';
 import 'package:buzon/service.dart';
 import 'package:buzon/web_schedule.dart' show Scheduled;
-import 'package:buzon/src/rust/api.dart' show Tally;
+import 'package:buzon/src/rust/api.dart' show Quota, Tally;
 
 // Direcciones sin nombre, y al revés.
 List<Address> to(List<String> emails) => [
@@ -58,6 +58,10 @@ class FakeAccount extends Account {
       talks.where((all) => all.any(n.same)).firstOrNull ?? [n];
   @override
   Future<int> used() async => 0;
+  // Lo que ocupa su buzón y lo que cabe. Sin decir nada, no hay límite.
+  Quota? room;
+  @override
+  Future<Quota?> quotaOnServer() async => room;
   // La web, que tampoco se toca: lo programado y lo que falla.
   final plans = <Scheduled>[];
   String? webError;

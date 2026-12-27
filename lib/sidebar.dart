@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'attachments.dart';
 import 'icons.dart';
 import 'service.dart';
 import 'theme.dart';
@@ -199,51 +200,60 @@ class Sidebar extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: t.sideLine)),
                 ),
-                child: Row(
+                child: Column(
                   children: [
-                    _Foot(
-                      Glyph.gear,
-                      'Ajustes',
-                      on: place == Place.settings,
-                      onTap: () => onPlace(Place.settings),
-                    ),
-                    _Foot(
-                      Glyph.people,
-                      'Contactos',
-                      on: place == Place.contacts,
-                      onTap: () => onPlace(Place.contacts),
-                    ),
-                    Expanded(
-                      child: MenuButton(
-                        right: true,
-                        width: big ? 224 : 204,
-                        blocks: () => [
-                          [
-                            for (final (glyph, name, value) in const [
-                              (Glyph.sun, 'Claro', ThemeMode.light),
-                              (Glyph.moon, 'Oscuro', ThemeMode.dark),
-                              (Glyph.auto, 'Como el sistema', ThemeMode.system),
-                            ])
-                              Act(
-                                glyph,
-                                name,
-                                () => onMode(value),
-                                color: t.ink,
-                                on: value == mode,
-                              ),
-                          ],
-                        ],
-                        builder: (open, press) => Row(
-                          children: [
-                            _Foot(
-                              Glyph.moon,
-                              'Claro u oscuro',
-                              on: open,
-                              onTap: press,
-                            ),
-                          ],
+                    _Space(seen, all: shown == null && accounts.length > 1),
+                    Row(
+                      children: [
+                        _Foot(
+                          Glyph.gear,
+                          'Ajustes',
+                          on: place == Place.settings,
+                          onTap: () => onPlace(Place.settings),
                         ),
-                      ),
+                        _Foot(
+                          Glyph.people,
+                          'Contactos',
+                          on: place == Place.contacts,
+                          onTap: () => onPlace(Place.contacts),
+                        ),
+                        Expanded(
+                          child: MenuButton(
+                            right: true,
+                            width: big ? 224 : 204,
+                            blocks: () => [
+                              [
+                                for (final (glyph, name, value) in const [
+                                  (Glyph.sun, 'Claro', ThemeMode.light),
+                                  (Glyph.moon, 'Oscuro', ThemeMode.dark),
+                                  (
+                                    Glyph.auto,
+                                    'Como el sistema',
+                                    ThemeMode.system,
+                                  ),
+                                ])
+                                  Act(
+                                    glyph,
+                                    name,
+                                    () => onMode(value),
+                                    color: t.ink,
+                                    on: value == mode,
+                                  ),
+                              ],
+                            ],
+                            builder: (open, press) => Row(
+                              children: [
+                                _Foot(
+                                  Glyph.moon,
+                                  'Claro u oscuro',
+                                  on: open,
+                                  onTap: press,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -356,6 +366,104 @@ class _Row extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// Cuánto ocupa el buzón en EducaMadrid y cuánto queda. Con todas las cuentas a la vista, el
+// de la más llena: el sitio de una no le sirve a otra.
+class _Space extends StatelessWidget {
+  final List<Account> accounts;
+  final bool all;
+  const _Space(this.accounts, {required this.all});
+
+  static double _part(Account a) => switch (a.quota) {
+    final q? => (q.used / q.limit).clamp(0, 1).toDouble(),
+    null => 0,
+  };
+  static String _said(Account a) =>
+      '${roomSize(a.quota!.used)} de ${roomSize(a.quota!.limit)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final known = [
+      for (final a in accounts)
+        if (a.quota != null) a,
+    ];
+    // Mientras se pregunta, la barra vacía guarda el sitio: así no se mueve nada al llegar.
+    if (known.isEmpty && accounts.every((a) => a.weighed)) {
+      return const SizedBox.shrink();
+    }
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final a = known.isEmpty
+        ? null
+        : known.reduce((a, b) => _part(b) > _part(a) ? b : a);
+    final part = a == null ? 0.0 : _part(a);
+    final full = part >= .9;
+    final style = TextStyle(fontSize: big ? 13 : 12, color: t.soft);
+    final bar = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                a == null ? '' : _said(a),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            ),
+            if (a != null)
+              Text(
+                part == 1
+                    ? 'Lleno'
+                    : '${roomSize(a.quota!.limit - a.quota!.used)} libres',
+                style: full
+                    ? style.copyWith(color: t.red, fontWeight: FontWeight.w600)
+                    : style,
+              ),
+          ],
+        ),
+        SizedBox(height: big ? 7 : 6),
+        // El texto de encima ya lo dice.
+        ExcludeSemantics(
+          child: LinearProgressIndicator(
+            value: part,
+            minHeight: big ? 6 : 5,
+            borderRadius: BorderRadius.circular(3),
+            color: full ? t.red : t.blue,
+            backgroundColor: t.picked,
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        big ? 12 : 9,
+        big ? 10 : 8,
+        big ? 12 : 9,
+        big ? 9 : 7,
+      ),
+      child: Tooltip(
+        message: [
+          for (final a in known)
+            '${all ? '${a.label}: ' : 'Espacio en EducaMadrid: '}${_said(a)} (${(_part(a) * 100).round()} %)',
+        ].join('\n'),
+        child: all
+            ? Row(
+                children: [
+                  if (a == null)
+                    const SizedBox(width: 22)
+                  else
+                    Avatar.account(a, size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(child: bar),
+                ],
+              )
+            : bar,
       ),
     );
   }

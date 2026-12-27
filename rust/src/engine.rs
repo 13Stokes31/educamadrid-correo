@@ -14,7 +14,7 @@ use std::{
 use crate::{
     api::{
         Content, Draft, Folder, FolderKind, Found, Listing, News, NewsKind, OpenDraft, Outgoing,
-        SendState, Sent, Server, Tally,
+        Quota, SendState, Sent, Server, Tally,
     },
     mail::{self, Fault, Head, Mark, Marks, CHANGED, HEADERS},
     server::{enter, reach, validate, Line, Open, DENIED, NETWORK},
@@ -293,6 +293,15 @@ impl Engine {
         again: bool,
         mut work: impl FnMut(&mut Session) -> Result<R, String>,
     ) -> Result<R, String> {
+        self.with_open(who, again, |o| work(&mut o.session))
+    }
+
+    fn with_open<R>(
+        &self,
+        who: Who,
+        again: bool,
+        mut work: impl FnMut(&mut Open) -> Result<R, String>,
+    ) -> Result<R, String> {
         if who != Who::Alone {
             *lock(&self.asked) = Some(Instant::now());
         }
@@ -309,10 +318,10 @@ impl Engine {
             Some(open) => open,
             None => self.enter(who)?,
         };
-        let mut result = work(&mut open.session);
+        let mut result = work(&mut open);
         if result.is_err() && open.broken() && reused && again {
             open = self.enter(who)?;
-            result = work(&mut open.session);
+            result = work(&mut open);
         }
         while open.session.unsolicited_responses.try_recv().is_ok() {}
         if !open.broken() {
@@ -363,6 +372,12 @@ impl Engine {
 
     pub fn tally(&self) -> Result<Vec<Tally>, String> {
         self.with_store(|s| s.tally())
+    }
+
+    // Lo que ocupa el buzón en el servidor, con todas sus carpetas, y lo que cabe.
+    pub fn quota(&self) -> Result<Option<Quota>, String> {
+        let found = self.with_open(Who::Alone, true, |o| o.quota())?;
+        Ok(found.map(|(used, limit)| Quota { used, limit }))
     }
 
     pub fn used(&self) -> Result<i64, String> {
@@ -1727,6 +1742,29 @@ mod tests {
         let state = fake.state().mailbox("INBOX").mails[0].clone();
         assert!(state.seen && !state.flagged);
         assert!(e.gather(true, 9).unwrap().is_empty());
+    }
+    #[test]
+    fn se_sabe_cuanto_ocupa_el_buzon_y_la_sesion_sigue_valiendo() {
+        let fake = server(2);
+        let e = open(&fake, None);
+        // Sin límite, no hay nada que decir.
+        assert_eq!(e.quota().unwrap(), None);
+        fake.state().quota = Some((561_023, 5_242_880));
+        let quota = Quota {
+            used: 561_023 * 1024,
+            limit: 5 << 30,
+        };
+        assert_eq!(e.quota().unwrap(), Some(quota));
+        // La respuesta se ha leído entera: la orden siguiente recibe la suya.
+        e.sync("INBOX", Who::Retry).unwrap();
+        assert_eq!(e.tally().unwrap()[0].all, 2);
+        assert_eq!(e.quota().unwrap(), Some(quota));
+        assert_eq!(fake.state().logins, 1);
+        // Si se corta a la mitad, se vuelve a preguntar con otra conexión.
+        fake.state().cut = Some(("GETQUOTAROOT", 20));
+        assert_eq!(e.quota().unwrap(), Some(quota));
+        e.sync("INBOX", Who::Retry).unwrap();
+        assert_eq!(fake.state().logins, 2);
     }
     #[test]
     fn la_lista_dice_como_empieza_el_texto_y_si_lleva_adjuntos() {

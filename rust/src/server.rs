@@ -5,11 +5,11 @@ use rustls::{
     ClientConfig, ClientConnection, RootCertStore, StreamOwned,
 };
 use std::{
-    io::{self, Read, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex, PoisonError,
     },
     time::{Duration, Instant},
 };
@@ -50,12 +50,17 @@ pub fn validate(user: &str, password: &str) -> Result<(), String> {
 
 // Conexión cifrada que recuerda si se ha roto. Tras un corte o una espera agotada no se
 // puede reutilizar: la siguiente respuesta podría ser la de otra orden.
+#[derive(Clone)]
 pub struct Line {
-    stream: StreamOwned<ClientConnection, TcpStream>,
+    stream: Arc<Mutex<StreamOwned<ClientConnection, TcpStream>>>,
     broken: Arc<AtomicBool>,
 }
 
 impl Line {
+    fn with<R>(&self, work: impl FnOnce(&mut StreamOwned<ClientConnection, TcpStream>) -> R) -> R {
+        work(&mut self.stream.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     fn watch<T>(&self, result: io::Result<T>) -> io::Result<T> {
         if result.is_err() {
             self.broken.store(true, Ordering::Relaxed);
@@ -66,7 +71,7 @@ impl Line {
 
 impl Read for Line {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let result = self.stream.read(buf);
+        let result = self.with(|s| s.read(buf));
         if matches!(result, Ok(0)) && !buf.is_empty() {
             self.broken.store(true, Ordering::Relaxed);
         }
@@ -76,11 +81,11 @@ impl Read for Line {
 
 impl Write for Line {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let result = self.stream.write(buf);
+        let result = self.with(|s| s.write(buf));
         self.watch(result)
     }
     fn flush(&mut self) -> io::Result<()> {
-        let result = self.stream.flush();
+        let result = self.with(|s| s.flush());
         self.watch(result)
     }
 }
@@ -90,13 +95,47 @@ pub struct Open {
     pub session: imap::Session<Line>,
     // Para cortar desde otro hilo.
     pub socket: Arc<TcpStream>,
-    broken: Arc<AtomicBool>,
+    // La misma conexión, sin pasar por la biblioteca de IMAP.
+    line: Line,
     pub used: Instant,
 }
 
 impl Open {
     pub fn broken(&self) -> bool {
-        self.broken.load(Ordering::Relaxed)
+        self.line.broken.load(Ordering::Relaxed)
+    }
+
+    // Cuánto ocupa el buzón y cuánto cabe, en bytes. Nada si el servidor no lo dice. La
+    // biblioteca de IMAP no conoce esta respuesta y se quedaría a la mitad, dejando el resto
+    // para la orden siguiente. Por eso se lee aquí entera.
+    pub fn quota(&mut self) -> Result<Option<(i64, i64)>, String> {
+        const TAG: &str = "espacio";
+        let result = (|| {
+            write!(self.line, "{TAG} GETQUOTAROOT INBOX\r\n")?;
+            self.line.flush()?;
+            // De uno en uno, para no llevarse nada de lo que venga después.
+            let mut lines = BufReader::with_capacity(1, &mut self.line).take(1 << 16);
+            let mut said = String::new();
+            loop {
+                let mut line = vec![];
+                if lines.read_until(b'\n', &mut line)? == 0 {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
+                }
+                let line = String::from_utf8_lossy(&line);
+                if let Some(end) = line.strip_prefix(TAG) {
+                    return Ok(end.trim_start().starts_with("OK").then_some(said));
+                }
+                said += &line;
+            }
+        })();
+        match result {
+            Ok(said) => Ok(said.and_then(|s| fullest(&s))),
+            Err(e) => {
+                // Lo que quede por llegar no puede leerse como la respuesta de otra orden.
+                self.line.broken.store(true, Ordering::Relaxed);
+                Err(cause(&e).into())
+            }
+        }
     }
 
     // Comprueba con poca espera que sigue viva. En el móvil la red puede cambiar sin
@@ -107,6 +146,22 @@ impl Open {
         let _ = self.socket.set_read_timeout(Some(WAIT));
         alive
     }
+}
+
+// De una respuesta como `* QUOTA "ROOT" (STORAGE 561023 5242880)`, en kibibytes. Si hay
+// varios límites, cuenta el que está más cerca.
+fn fullest(said: &str) -> Option<(i64, i64)> {
+    let words: Vec<_> = said
+        .split(|c: char| c.is_whitespace() || "()".contains(c))
+        .filter(|w| !w.is_empty())
+        .collect();
+    words
+        .windows(3)
+        .filter(|w| w[0].eq_ignore_ascii_case("STORAGE"))
+        .filter_map(|w| Some((w[1].parse::<i64>().ok()?, w[2].parse::<i64>().ok()?)))
+        .filter(|(used, limit)| *used >= 0 && *limit > 0)
+        .map(|(used, limit)| (used.saturating_mul(1024), limit.saturating_mul(1024)))
+        .min_by_key(|(used, limit)| limit - used)
 }
 
 // Llega hasta el servidor y se pone de acuerdo en el cifrado, sin entrar todavía.
@@ -142,7 +197,7 @@ pub fn reach(server: &Server) -> Result<(Line, TcpStream), String> {
         .complete_io(&mut stream.sock)
         .map_err(|e| cause(&e))?;
     let line = Line {
-        stream,
+        stream: Arc::new(Mutex::new(stream)),
         broken: Arc::default(),
     };
     Ok((line, other))
@@ -153,11 +208,10 @@ pub fn enter(
     user: &str,
     password: &str,
 ) -> Result<Open, String> {
-    let broken = line.broken.clone();
     Ok(Open {
-        session: login(line, user, password)?,
+        session: login(line.clone(), user, password)?,
         socket: Arc::new(socket),
-        broken,
+        line,
         used: Instant::now(),
     })
 }

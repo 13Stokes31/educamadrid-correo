@@ -467,6 +467,7 @@ class _Home extends State<Home> {
   void prepare(Account a, int tint) {
     a.tint = tint;
     if (a.demo) {
+      weigh(a);
       a.book = const [
         Person('Biblioteca', 'biblioteca@example.org', 'Libreta'),
         Person('Departamento de Matemáticas', 'mates@example.org', 'Libreta'),
@@ -815,6 +816,7 @@ class _Home extends State<Home> {
     for (final a in accounts) {
       if (!a.denied) sendWaiting(a).ignore();
       loadDue(a).ignore();
+      if (!a.denied) weigh(a);
       // El móvil puede haber cambiado de wifi a datos, o al revés.
       a.stock();
     }
@@ -828,6 +830,11 @@ class _Home extends State<Home> {
     }
   }
 
+  // Cuánto sitio queda en el buzón.
+  void weigh(Account a) => a.weigh().then((_) {
+    if (mounted) setState(() {});
+  });
+
   // Las carpetas y Enviados, que hace falta para las sugerencias al redactar.
   Future<void> loadRest(Account a, {bool asked = false}) async {
     try {
@@ -839,6 +846,7 @@ class _Home extends State<Home> {
     }
     if (!mounted || a.denied) return;
     setState(() {});
+    weigh(a);
     final sent = a.sentFolder;
     if (sent != null && !visible(a, sent)) await load(a, sent);
   }
@@ -1799,6 +1807,7 @@ class _Home extends State<Home> {
     gone.forEach(a.hidden.remove);
     if (!mounted) return;
     regather().ignore();
+    weigh(a);
     setState(() {});
     toast(context, about(a, error ?? done));
   }

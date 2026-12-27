@@ -24,9 +24,18 @@ const maxAttachments = 10 * 1024 * 1024;
 String fileSize(int bytes) {
   if (bytes < 1024) return '$bytes bytes';
   final kb = bytes / 1024;
-  return kb < 1024
-      ? '${kb.round()} kB'
-      : '${(kb / 1024).toStringAsFixed(1).replaceAll('.', ',')} MB';
+  if (kb < 1024) return '${kb.round()} kB';
+  String one(double n) => n.toStringAsFixed(1).replaceAll('.', ',');
+  final mb = kb / 1024;
+  return mb < 1024 ? '${one(mb)} MB' : '${one(mb / 1024)} GB';
+}
+
+// Lo mismo, para el buzón entero: sin decimales que no digan nada.
+String roomSize(int bytes) {
+  final mb = bytes / (1024 * 1024);
+  return mb.round() < 1000
+      ? '${mb.round()} MB'
+      : fileSize(bytes < 1 << 30 ? 1 << 30 : bytes).replaceFirst(',0', '');
 }
 
 extension AttachmentInfo on Attachment {

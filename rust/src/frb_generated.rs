@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1338723591;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 406800810;
 
 // Section: executor
 
@@ -1097,6 +1097,55 @@ fn wire__crate__api__Engine_prefetch_impl(
         },
     )
 }
+fn wire__crate__api__Engine_quota_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Engine_quota",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Engine>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::Engine::quota(&*api_that_guard)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__Engine_read_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2009,6 +2058,17 @@ impl SseDecode for Option<crate::api::LocalCopy> {
     }
 }
 
+impl SseDecode for Option<crate::api::Quota> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::Quota>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::Server> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2048,6 +2108,18 @@ impl SseDecode for crate::api::Picture {
         return crate::api::Picture {
             id: var_id,
             data: var_data,
+        };
+    }
+}
+
+impl SseDecode for crate::api::Quota {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_used = <i64>::sse_decode(deserializer);
+        let mut var_limit = <i64>::sse_decode(deserializer);
+        return crate::api::Quota {
+            used: var_used,
+            limit: var_limit,
         };
     }
 }
@@ -2211,16 +2283,17 @@ fn pde_ffi_dispatcher_primary_impl(
         18 => wire__crate__api__Engine_outbox_impl(port, ptr, rust_vec_len, data_len),
         19 => wire__crate__api__Engine_post_impl(port, ptr, rust_vec_len, data_len),
         20 => wire__crate__api__Engine_prefetch_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__Engine_read_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__Engine_rest_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__Engine_save_draft_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__Engine_search_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__Engine_sync_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__Engine_sync_folders_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__Engine_talk_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__Engine_tally_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__Engine_unpost_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__Engine_used_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__Engine_quota_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__Engine_read_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__Engine_rest_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__Engine_save_draft_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__Engine_search_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__Engine_sync_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__Engine_sync_folders_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__Engine_talk_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__Engine_tally_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__Engine_unpost_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__Engine_used_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2500,6 +2573,22 @@ impl flutter_rust_bridge::IntoDart for crate::api::Picture {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::Picture {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::Picture> for crate::api::Picture {
     fn into_into_dart(self) -> crate::api::Picture {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::Quota {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.used.into_into_dart().into_dart(),
+            self.limit.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::Quota {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::Quota> for crate::api::Quota {
+    fn into_into_dart(self) -> crate::api::Quota {
         self
     }
 }
@@ -2915,6 +3004,16 @@ impl SseEncode for Option<crate::api::LocalCopy> {
     }
 }
 
+impl SseEncode for Option<crate::api::Quota> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::Quota>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::Server> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2942,6 +3041,14 @@ impl SseEncode for crate::api::Picture {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
         <Vec<u8>>::sse_encode(self.data, serializer);
+    }
+}
+
+impl SseEncode for crate::api::Quota {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.used, serializer);
+        <i64>::sse_encode(self.limit, serializer);
     }
 }
 

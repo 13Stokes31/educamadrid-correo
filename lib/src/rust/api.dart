@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `who`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `partial_cmp`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `cmp`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `partial_cmp`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Engine>>
 abstract class Engine implements RustOpaqueInterface {
@@ -112,6 +112,9 @@ abstract class Engine implements RustOpaqueInterface {
   /// Descarga poco a poco también el contenido, hasta ocupar `mebibytes`. Solo si la copia
   /// se guarda en este equipo. Con cero se deja de descargar.
   Future<void> prefetch({required int mebibytes});
+
+  /// Nada si el servidor no pone límite o no lo dice.
+  Future<Quota?> quota();
 
   Future<Content> read({
     required String folder,
@@ -474,6 +477,25 @@ class Picture {
           runtimeType == other.runtimeType &&
           id == other.id &&
           data == other.data;
+}
+
+/// Lo que ocupa el buzón en el servidor y lo que cabe en él, en bytes.
+class Quota {
+  final PlatformInt64 used;
+  final PlatformInt64 limit;
+
+  const Quota({required this.used, required this.limit});
+
+  @override
+  int get hashCode => used.hashCode ^ limit.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Quota &&
+          runtimeType == other.runtimeType &&
+          used == other.used &&
+          limit == other.limit;
 }
 
 /// Cómo está un mensaje de la bandeja de salida. `Waiting`: saldrá solo cuando se pueda.

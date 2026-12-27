@@ -87,6 +87,13 @@ pub struct Tally {
     pub flagged: u32,
 }
 
+/// Lo que ocupa el buzón en el servidor y lo que cabe en él, en bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quota {
+    pub used: i64,
+    pub limit: i64,
+}
+
 /// `data` llega vacío si el adjunto está dañado.
 pub struct Attachment {
     pub name: String,
@@ -289,6 +296,11 @@ impl Engine {
 
     pub fn tally(&self) -> Result<Vec<Tally>, String> {
         self.0.tally()
+    }
+
+    /// Nada si el servidor no pone límite o no lo dice.
+    pub fn quota(&self) -> Result<Option<Quota>, String> {
+        self.0.quota()
     }
 
     /// Lo que ocupan los mensajes guardados enteros, en bytes.

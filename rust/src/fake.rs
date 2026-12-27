@@ -72,6 +72,8 @@ pub struct State {
     // Al enviar, saluda sin cifrar y espera STARTTLS, como hace EducaMadrid cuando el primer
     // dato le llega tarde. Con `Some(false)`, ni siquiera ofrece cifrar.
     pub late: Option<bool>,
+    // Lo que ocupa el buzón y lo que cabe, en kibibytes.
+    pub quota: Option<(u32, u32)>,
 }
 
 impl State {
@@ -132,6 +134,7 @@ impl Fake {
                 knocks: 0,
                 patience: None,
                 late: None,
+                quota: None,
             })),
         };
         let config =
@@ -369,6 +372,13 @@ impl Client {
         let (verb, rest) = order.split_once(' ').unwrap_or((order, ""));
         if verb == "NOOP" {
             return Some(out);
+        }
+        if verb == "GETQUOTAROOT" {
+            let (used, limit) = state.quota?;
+            return Some(
+                format!("* QUOTAROOT \"INBOX\" \"ROOT\"\r\n* QUOTA \"ROOT\" (STORAGE {used} {limit} MESSAGE 2 500000000)\r\n")
+                    .into(),
+            );
         }
         if verb == "LIST" {
             for m in &state.mailboxes {

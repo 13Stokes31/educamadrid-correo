@@ -68,6 +68,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LocalCopy dco_decode_box_autoadd_local_copy(dynamic raw);
 
   @protected
+  Quota dco_decode_box_autoadd_quota(dynamic raw);
+
+  @protected
   Server dco_decode_box_autoadd_server(dynamic raw);
 
   @protected
@@ -146,6 +149,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LocalCopy? dco_decode_opt_box_autoadd_local_copy(dynamic raw);
 
   @protected
+  Quota? dco_decode_opt_box_autoadd_quota(dynamic raw);
+
+  @protected
   Server? dco_decode_opt_box_autoadd_server(dynamic raw);
 
   @protected
@@ -153,6 +159,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Picture dco_decode_picture(dynamic raw);
+
+  @protected
+  Quota dco_decode_quota(dynamic raw);
 
   @protected
   SendState dco_decode_send_state(dynamic raw);
@@ -227,6 +236,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LocalCopy sse_decode_box_autoadd_local_copy(SseDeserializer deserializer);
+
+  @protected
+  Quota sse_decode_box_autoadd_quota(SseDeserializer deserializer);
 
   @protected
   Server sse_decode_box_autoadd_server(SseDeserializer deserializer);
@@ -309,6 +321,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Quota? sse_decode_opt_box_autoadd_quota(SseDeserializer deserializer);
+
+  @protected
   Server? sse_decode_opt_box_autoadd_server(SseDeserializer deserializer);
 
   @protected
@@ -316,6 +331,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Picture sse_decode_picture(SseDeserializer deserializer);
+
+  @protected
+  Quota sse_decode_quota(SseDeserializer deserializer);
 
   @protected
   SendState sse_decode_send_state(SseDeserializer deserializer);
@@ -400,6 +418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     LocalCopy self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_quota(Quota self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_server(Server self, SseSerializer serializer);
@@ -495,6 +516,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_quota(Quota? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_server(
     Server? self,
     SseSerializer serializer,
@@ -505,6 +529,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_picture(Picture self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_quota(Quota self, SseSerializer serializer);
 
   @protected
   void sse_encode_send_state(SendState self, SseSerializer serializer);

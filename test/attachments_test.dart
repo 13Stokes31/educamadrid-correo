@@ -39,6 +39,10 @@ void main() {
     expect(_file('a', 900).size, '900 bytes');
     expect(_file('a', 2048).size, '2 kB');
     expect(_file('a', 1572864).size, '1,5 MB');
+    expect(fileSize(3 << 29), '1,5 GB');
+    expect(roomSize(5 << 30), '5 GB');
+    expect(roomSize(561023 * 1024), '548 MB');
+    expect(roomSize(1010 << 20), '1 GB');
   });
   test('La copia abierta es privada, de solo lectura y se borra', () async {
     final files = AttachmentFiles();

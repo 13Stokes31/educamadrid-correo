@@ -638,6 +638,23 @@ class Account {
       .where((f) => gathers(f, flagged: flagged))
       .fold(0, (sum, f) => sum + (flagged ? flaggedIn(f) : unreadIn(f)));
 
+  // Lo que ocupa el buzón en EducaMadrid y lo que cabe. Es nulo si aún no se sabe o no hay
+  // límite; `weighed` dice si ya ha contestado.
+  rust.Quota? quota;
+  bool weighed = false;
+  Future<void> weigh() async {
+    try {
+      quota = await quotaOnServer();
+      weighed = true;
+    } catch (_) {
+      // Solo es un dato: sin red se queda el último.
+    }
+  }
+
+  Future<rust.Quota?> quotaOnServer() async => demo
+      ? rust.Quota(used: (user == 'demo' ? 1340 : 2970) << 20, limit: 5 << 30)
+      : await (await engine).quota();
+
   // Lo que ocupan en este equipo los mensajes guardados enteros, en bytes.
   Future<int> used() async => demo ? 0 : await (await engine).used();
 
