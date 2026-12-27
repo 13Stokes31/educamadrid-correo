@@ -10,6 +10,7 @@ import 'package:buzon/theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -116,6 +117,11 @@ void main() {
     await side(t, 'Entrada');
     await tap(t, find.text('Asunto 5').first);
     expect(under(), Tones.light.read);
+  });
+  // Los usa el menú de copiar y pegar de Android cuando no caben todos los botones.
+  testWidgets('Van los iconos que usa el propio Flutter', (t) async {
+    final fonts = await rootBundle.loadString('FontManifest.json');
+    expect(fonts, contains('MaterialIcons'));
   });
   testWidgets('El modo oscuro se recuerda, si la cuenta también', (t) async {
     addTearDown(() => themeMode.value = ThemeMode.system);

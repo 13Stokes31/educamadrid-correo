@@ -324,6 +324,8 @@ class _Line extends StatelessWidget {
         ? body
         : InkWell(
             borderRadius: BorderRadius.circular(10),
+            // El texto llega hasta el borde: un fondo al pasar el ratón quedaría pegado a él.
+            hoverColor: Colors.transparent,
             onTap: onTap,
             child: body,
           );
