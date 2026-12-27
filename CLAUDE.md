@@ -56,6 +56,7 @@ flutter test
 ## Mapa del código
 
 - `lib/main.dart`: arranque. Las pantallas: `lib/login.dart` (entrar), `lib/home.dart` (principal: qué se ve y qué hace cada acción), `lib/sidebar.dart` (lateral; en estrecho va en el cajón de `lib/side_drawer.dart`), `lib/mail_card.dart` (tarjetas de la lista y deslizar), `lib/reader.dart` (lectura y conversación), `lib/compose.dart` (redactar), `lib/settings.dart` (ajustes) y `lib/contacts_page.dart` (contactos). `lib/widgets.dart`: botones, menús, avisos y etiquetas que comparten.
+- `lib/layers.dart`: cómo entra y sale lo que se abre. Los tiempos están en `Pace`, en `lib/theme.dart`.
 - `lib/idle.dart`: tiempo sin usar la aplicación, para cerrar la sesión en equipos compartidos. `lib/tray.dart`: seguir en segundo plano al cerrar la ventana; en Linux lo hacen `linux/runner/my_application.cc` y `linux/runner/tray.cc`.
 - `lib/notices.dart`: avisos de correo nuevo. En Linux los enseña `my_application.cc`; en Android, `Notices.kt`, y `MailJob.kt` mira el correo con Buzón cerrado llamando a `checkMail`.
 - `lib/theme.dart`: colores (`Tones`, en claro y en oscuro), letra y formas del diseño. Es el único sitio donde se escriben colores, salvo los de los dibujos de `lib/file_icons.dart`.
@@ -68,7 +69,7 @@ flutter test
 - `lib/attachments.dart`: elegir, enseñar, abrir y guardar adjuntos. En Android lo hace `MainActivity.kt`.
 - `lib/service.dart`: cuenta, demo y llamadas al motor.
 - `lib/webmail.dart`: sesión en la web del correo, para lo que no dan IMAP ni SMTP.
-- `lib/web_contacts.dart`: descarga de la libreta desde la web.
+- `lib/web_contacts.dart`: descarga de la libreta desde la web. `lib/web_signature.dart`: lectura de la firma.
 - `lib/web_schedule.dart`: programar envíos en la web, verlos, cambiarlos y cancelarlos. `lib/scheduled.dart`: elegir la hora y cómo se dice.
 - `lib/contacts.dart`: lectura del VCF, búsqueda y sugerencias.
 - `rust/src/api.rs`: funciones expuestas a Dart.

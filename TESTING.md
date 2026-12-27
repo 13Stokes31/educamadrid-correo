@@ -33,8 +33,11 @@ En el ordenador y en el móvil:
 - [ ] **Modo oscuro.** Con la luna, elige **Oscuro** y vuelve a abrir Buzón: sigue oscuro.
 - [ ] **Ajustes y Contactos.** Cambia el nombre de una cuenta y busca a alguien en Contactos.
 - [ ] **Junto al reloj.** El sobre no se mueve al aparecer el número.
-- [ ] **Espacio (0.1.4).** Encima de los tres iconos salen lo ocupado y lo libre, y coinciden con lo que dice la web. Con **Todas** se ve la cuenta más llena.
-- [ ] **Animaciones (0.1.4).** Abrir las carpetas, un correo, un menú y un aviso va más rápido y sin saltos.
+- [ ] **Espacio (0.1.4).** Encima de los tres iconos salen lo ocupado y lo libre, y coinciden con lo que dice la web. Con **Todas** hay una línea por cuenta (0.1.5).
+- [ ] **Animaciones (0.1.5).** Ni lentas ni bruscas. En el móvil, un correo entra desde la derecha y redactar sube desde abajo; en el ordenador aparecen en su columna.
+- [ ] **Firma (0.1.5).** En **Ajustes** sale la de tu correo. Cámbiala, redacta y mira que esté debajo del texto. Con dos cuentas, al cambiar **De** cambia la firma.
+- [ ] **Guardar (0.1.5).** En Linux se abre la ventana de archivos de tu escritorio. En el móvil, **Guardar todo** los deja en **Descargas** sin preguntar.
+- [ ] **Mover entre cuentas (0.1.5).** En **Todas**, arrastra un correo a una carpeta propia de la otra cuenta: no se mueve y dice por qué.
 
 ## Con una cuenta de pruebas autorizada
 

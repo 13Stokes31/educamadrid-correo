@@ -94,6 +94,8 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Menú con el botón derecho; en el móvil, al seleccionar.
 - [x] Editar un envío programado sin cancelarlo antes: cuándo sale, de, para, asunto, texto y adjuntos (pedido por el autor el 27-12-2026).
 - [x] Vista por fecha.
+- [x] Firma de cada cuenta: se trae de la web la primera vez y se cambia en Ajustes (pedida por el autor el 27-12-2026).
+- [x] Al mover, explicar por qué un mensaje no puede ir a la carpeta de otra cuenta. Si se eligen de varias, van los que pueden y los demás siguen seleccionados (27-12-2026).
 - [ ] Visto bueno del autor en el ordenador y en el móvil. Con él, versión 1.0.0.
 
 ## Fase 6. Lo que la diferencia
@@ -101,6 +103,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [ ] Modo proyector: una tecla oculta remitentes y textos.
 - [ ] Aviso para usar CCO con muchos destinatarios externos.
 - [ ] Aplazar según el horario del docente.
+- [ ] Idea del autor (27-12-2026), sin decidir: preparar borradores de respuesta con un asistente de IA. Quien lo haga no recibiría la dirección de quien escribe; el resto del mensaje no sería anónimo. Apagado de serie, con el texto a la vista antes de que salga y sin poder enviar nada. Los mensajes del alumnado y las familias llevan datos personales: antes, consultarlo con protección de datos.
 - [x] Android: compilación y mismas funciones que en Linux, comprobadas en el emulador.
 - [x] Android: sincronización periódica y notificaciones, también con Buzón cerrado (lo espera el autor, 26-12-2026). Sin servidor propio no hay aviso inmediato: decidido mirar cada cierto tiempo, no quedarse siempre activo. Cada 15 minutos, el mínimo de Android, que puede retrasarlo con el móvil en reposo; solo con red y sin batería baja. Con un interruptor para apagarlo (aceptado por el autor).
 - [ ] Windows, en dos versiones (pedido por el autor el 26-12-2026): instalable y portable, una carpeta que se abre sin instalar nada. La portable le interesa para ordenadores donde no se pueden instalar programas. Falta compilarla en Windows, incluir las bibliotecas de Visual C++ y hacer allí el icono de segundo plano y las notificaciones, al momento como en Linux.

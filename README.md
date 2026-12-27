@@ -18,7 +18,7 @@ En el ordenador hay tres columnas: las carpetas, los correos de la elegida y el 
 
 - **Lateral:** las cuentas, si hay más de una; **Entrada**, **Sin leer** y **Marcados**; las demás carpetas; y abajo el espacio ocupado y libre del buzón, **Ajustes**, **Contactos** y la luna, que elige entre claro, oscuro o como el sistema. **Sin leer** y **Marcados** reúnen los de todas las carpetas, salvo correo no deseado y papelera.
 - **Lista:** una tarjeta por correo, agrupadas por día. La barra azul de la izquierda es que está sin leer; a la derecha salen el clip, la flecha de respondido y la bandera. La lupa abre el buscador.
-- **Lectura:** los mensajes anteriores de la conversación van plegados encima. Buzón los reúne por los identificadores del correo, no por el asunto. Los adjuntos quedan abajo, siempre a la vista, y **Guardar todo** los guarda juntos.
+- **Lectura:** los mensajes anteriores de la conversación van plegados encima. Buzón los reúne por los identificadores del correo, no por el asunto. Los adjuntos quedan abajo, siempre a la vista, y **Guardar todo** los guarda juntos; en el móvil, en Descargas.
 - **Botón derecho** sobre un correo: todo lo que se puede hacer con él, sin abrirlo. En el móvil, mantén pulsado y usa los tres puntos.
 - Con el modo oscuro, un correo que trae sus propios colores se deja sobre papel blanco, para que se lea bien.
 
@@ -139,6 +139,10 @@ Las tildes dan igual en el remitente y el asunto. Dentro del texto el servidor s
 
 En el ordenador, **F1** los enseña todos. Los más útiles: Ctrl+N redacta, R responde, F reenvía, A archiva, Supr manda a la papelera, U marca como leído o no leído, las flechas pasan de un mensaje a otro y Ctrl+Intro envía.
 
+## Firma
+
+La primera vez, Buzón trae la firma que tengas en la web del correo. En **Ajustes → Firma** se cambia, se apaga o se vuelve a traer, una por cuenta. Va como texto, sin negritas, enlaces ni imágenes, y la de la web no se cambia. En un equipo compartido no se guarda.
+
 ## Envíos programados
 
 Al redactar, el reloj que hay junto a **Enviar** deja el mensaje programado: dentro de una hora, mañana, el lunes o el día y la hora que elijas. **Programados**, en el lateral, enseña los pendientes y permite cambiarlos o cancelarlos.
@@ -179,7 +183,7 @@ El autor ha probado con su cuenta (25-12-2026, Linux) la entrada, la lectura, el
 
 Buzón tiene que comportarse igual en Linux y en Android. El 25-12-2026 se recorrió la demo en un emulador con Android 16: dos cuentas, adjuntos, contactos, recordar la contraseña, modo oscuro y botón Atrás. El 26-12-2026 se comprobó en el emulador, con la cuenta del autor, la conexión con EducaMadrid: Entrada, contactos y lista de programados. El 27-12-2026 se recorrió la demo con la interfaz nueva: lista, carpetas, lectura, redactar, selección y su menú, deslizar, guardar todos los adjuntos, Ajustes, Contactos, modo oscuro y botón Atrás. En un móvil real, el autor ha probado hasta la 0.1.2.
 
-Dos cosas las decide el sistema y no son idénticas: al guardar un adjunto se usa la pantalla de archivos de Android, y al salir de Buzón se confirma el movimiento que se pudiera deshacer, porque Android puede cerrar la aplicación sin avisar.
+Dos cosas las decide el sistema y no son idénticas: al guardar un adjunto suelto se usa la pantalla de archivos de Android, y al salir de Buzón se confirma el movimiento que se pudiera deshacer, porque Android puede cerrar la aplicación sin avisar.
 
 ## Compilar desde el paquete de fuentes
 
