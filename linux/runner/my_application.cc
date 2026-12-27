@@ -221,11 +221,29 @@ static gboolean my_application_local_command_line(GApplication* application,
   return TRUE;
 }
 
+// Con el portal del escritorio, los diálogos de archivos son los suyos (en KDE, los de
+// Dolphin) y no los de GTK. GTK solo lo usa si se le pide con esta variable. lib/attachments.dart
+// también la mira: ese diálogo ya pregunta antes de reemplazar un archivo.
+static void use_desktop_dialogs(GApplication* application) {
+  GDBusConnection* bus = g_application_get_dbus_connection(application);
+  if (bus == nullptr) return;
+  g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
+      bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+      "org.freedesktop.DBus", "ListActivatableNames", nullptr,
+      G_VARIANT_TYPE("(as)"), G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr);
+  if (reply == nullptr) return;
+  g_autofree const gchar** names = nullptr;
+  g_variant_get(reply, "(^a&s)", &names);
+  if (g_strv_contains(names, "org.freedesktop.portal.Desktop")) {
+    g_setenv("GTK_USE_PORTAL", "1", FALSE);
+  }
+}
+
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
   // MyApplication* self = MY_APPLICATION(object);
 
-  // Perform any actions required at application startup.
+  use_desktop_dialogs(application);
 
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
 }

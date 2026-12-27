@@ -71,6 +71,9 @@ class AttachmentFiles {
   // Se cambian en las pruebas, donde no hay diálogos ni programas que abrir.
   Future<String?> Function(String name) askPath = (name) async =>
       (await getSaveLocation(suggestedName: name))?.path;
+  // Si el diálogo de guardar pregunta él mismo antes de reemplazar. El del escritorio sí; el
+  // de GTK, no. Lo decide linux/runner/my_application.cc al arrancar.
+  bool asksToReplace = Platform.environment['GTK_USE_PORTAL'] == '1';
   Future<void> Function(String path) launch = (path) =>
       Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
 
@@ -114,15 +117,19 @@ class AttachmentFiles {
 
   Future<String?> Function() askFolder = getDirectoryPath;
 
-  // Guarda varios en la carpeta que se elija, sin pisar nada de lo que haya. Dice cuál, si
-  // se sabe, o nulo si no se ha elegido ninguna.
+  // Guarda varios en una carpeta, sin pisar nada de lo que haya. Dice cuál, si se sabe, o
+  // nulo si se ha dejado sin elegir.
   Future<String?> saveAll(List<Attachment> all) async {
     if (Platform.isAndroid) {
-      final done = await _android.invokeMethod<bool>('guardarTodo', {
+      // Va a Descargas sin preguntar. Antes de Android 10 no se puede, y se elige una carpeta.
+      return switch (await _android.invokeMethod<Object>('guardarTodo', {
         'names': [for (final a in all) a.name],
         'data': [for (final a in all) a.data],
-      });
-      return done! ? '' : null;
+      })) {
+        final String where => where,
+        true => '',
+        _ => null,
+      };
     }
     final folder = await askFolder();
     if (folder == null) return null;
@@ -206,8 +213,8 @@ class AttachmentStrip extends StatelessWidget {
       }
       final path = await attachmentFiles.askPath(a.name);
       if (path == null || !context.mounted) return;
-      // El diálogo del sistema no siempre avisa de que ya existe.
-      if (File(path).existsSync() &&
+      if (!attachmentFiles.asksToReplace &&
+          File(path).existsSync() &&
           !await confirm(
             context,
             '¿Reemplazar el archivo?',

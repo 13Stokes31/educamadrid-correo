@@ -2,13 +2,17 @@ package org.proyectocorreo.buzon
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -47,7 +51,17 @@ class MainActivity : FlutterActivity() {
                         }
                         "guardarTodo" -> {
                             val names = call.argument<List<String>>("names")!!
-                            saveAll(Saving(names.zip(call.argument<List<ByteArray>>("data")!!), result))
+                            val all = names.zip(call.argument<List<ByteArray>>("data")!!)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                thread {
+                                    val done = download(all)
+                                    runOnUiThread {
+                                        if (done) result.success("Descargas") else result.error("adjunto", null, null)
+                                    }
+                                }
+                            } else {
+                                saveAll(Saving(all, result))
+                            }
                         }
                         "enlace" -> {
                             browse(Uri.parse(call.argument("url")!!))
@@ -155,6 +169,33 @@ class MainActivity : FlutterActivity() {
         saving = next
     }
 
+    // Desde Android 10 se puede escribir en Descargas sin permiso ni preguntas. Elegir la
+    // carpeta confundía: Android no deja escoger Descargas, solo una que haya dentro. Si ya hay
+    // un archivo que se llame igual, le cambia el nombre al nuevo.
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun download(all: List<Pair<String, ByteArray>>): Boolean {
+        val made = mutableListOf<Uri>()
+        return runCatching {
+            for ((name, data) in all) {
+                val about = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, type(name))
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    // Nadie más lo ve hasta que está entero.
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, about)!!
+                made += uri
+                check(write(uri, data))
+            }
+            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            for (uri in made) check(contentResolver.update(uri, ready, null, null) == 1)
+        }.onFailure {
+            for (uri in made) runCatching { contentResolver.delete(uri, null, null) }
+        }.isSuccess
+    }
+
+    // Antes de Android 10 hay que elegir la carpeta.
     private fun saveAll(next: Saving) {
         saving?.result?.success(false)
         saving = null

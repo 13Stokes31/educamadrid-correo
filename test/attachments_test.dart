@@ -90,6 +90,16 @@ void main() {
     await t.pumpAndSettle();
     expect(file.readAsStringSync(), 'lo mío');
     await save();
+    // El diálogo de KDE pregunta él mismo: no se pregunta dos veces.
+    await t.tap(find.text('Cancelar'));
+    await t.pumpAndSettle();
+    attachmentFiles.asksToReplace = true;
+    await save();
+    expect(find.text('Reemplazar'), findsNothing);
+    expect(file.readAsStringSync(), contains('Tizas'));
+    file.writeAsStringSync('lo mío');
+    attachmentFiles.asksToReplace = false;
+    await save();
     await t.tap(find.text('Reemplazar'));
     await t.pumpAndSettle();
     expect(file.readAsStringSync(), contains('Tizas'));
