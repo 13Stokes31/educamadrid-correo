@@ -76,6 +76,30 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+  testWidgets('El menú del botón derecho se cierra al pulsar en otro sitio', (
+    t,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    try {
+      await _open(t);
+      // El hueco de la lista, otra ficha, y la columna de la lectura.
+      final card = t.getCenter(find.text('Asunto 1').first);
+      for (final at in [
+        const Offset(420, 760),
+        card,
+        const Offset(1000, 400),
+      ]) {
+        await t.tap(find.text('Asunto 5').first, buttons: kSecondaryButton);
+        await t.pumpAndSettle();
+        expect(find.text('Reenviar'), findsOneWidget);
+        await t.tapAt(at);
+        await t.pumpAndSettle();
+        expect(find.text('Reenviar'), findsNothing, reason: '$at');
+      }
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
   for (final width in [390.0, 1250.0]) {
     testWidgets('Sin leer y Marcados reúnen los suyos, a $width px', (t) async {
       final a = await _open(t, width: width);

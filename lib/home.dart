@@ -2663,6 +2663,8 @@ class _Home extends State<Home> {
                   MenuAnchor(
                     key: listing,
                     controller: menu,
+                    // Pulsar fuera solo lo cierra: no abre lo que haya debajo.
+                    consumeOutsideTap: true,
                     menuChildren: menuRows(context, switch (pointed) {
                       null => const [],
                       final m when chosen.contains(keyOf(m)) => deeds(marked),
@@ -2674,9 +2676,7 @@ class _Home extends State<Home> {
                             setState(() => pointed = null);
                           }
                         }),
-                    child: touch
-                        ? RefreshIndicator(onRefresh: refresh, child: body)
-                        : body,
+                    child: const IgnorePointer(child: SizedBox.expand()),
                   ),
                   if (empty != null)
                     IgnorePointer(
