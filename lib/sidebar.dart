@@ -117,137 +117,139 @@ class Sidebar extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(right: BorderSide(color: t.sideLine)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (hide != null)
-              Container(
-                height: 50,
-                padding: const EdgeInsets.only(left: 11),
-                alignment: Alignment.centerLeft,
-                child: RoundButton(
-                  Glyph.panel,
-                  'Ocultar las carpetas',
-                  hide,
-                  size: 36,
-                  icon: 18,
-                ),
-              )
-            else
-              const SizedBox(height: 10),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                children: [
-                  if (accounts.length > 1) ...[
-                    const _Head('Cuentas'),
-                    _Row(
-                      icon(Glyph.all),
-                      'Todas',
-                      count: accounts.fold(0, (n, a) => n + a.unread),
-                      bold: shown == null,
-                      onTap: () => onAccount(null),
-                    ),
-                    for (final a in accounts)
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (hide != null)
+                Container(
+                  height: 50,
+                  padding: const EdgeInsets.only(left: 11),
+                  alignment: Alignment.centerLeft,
+                  child: RoundButton(
+                    Glyph.panel,
+                    'Ocultar las carpetas',
+                    hide,
+                    size: 36,
+                    icon: 18,
+                  ),
+                )
+              else
+                const SizedBox(height: 10),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  children: [
+                    if (accounts.length > 1) ...[
+                      const _Head('Cuentas'),
                       _Row(
-                        Avatar.account(a, size: lead + 5),
-                        a.label,
-                        count: a.unread,
-                        bold: a == shown,
-                        onTap: () => onAccount(a),
+                        icon(Glyph.all),
+                        'Todas',
+                        count: accounts.fold(0, (n, a) => n + a.unread),
+                        bold: shown == null,
+                        onTap: () => onAccount(null),
                       ),
+                      for (final a in accounts)
+                        _Row(
+                          Avatar.account(a, size: lead + 5),
+                          a.label,
+                          count: a.unread,
+                          bold: a == shown,
+                          onTap: () => onAccount(a),
+                        ),
+                    ],
+                    const _Head('Bandeja'),
+                    folder(inboxFolder),
+                    _Row(
+                      Container(
+                        width: 5,
+                        height: lead + 2,
+                        decoration: BoxDecoration(
+                          color: t.blue,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      'Sin leer',
+                      count: sum((a) => a.marks(flagged: false)),
+                      on: place == Place.unread,
+                      onTap: () => onPlace(Place.unread),
+                    ),
+                    _Row(
+                      icon(Glyph.flag, t.red),
+                      'Marcados',
+                      count: sum((a) => a.marks(flagged: true)),
+                      on: place == Place.flagged,
+                      onTap: () => onPlace(Place.flagged),
+                    ),
+                    const _Head('Carpetas'),
+                    if (sent != null) folder(sent),
+                    _Row(
+                      icon(Glyph.clock),
+                      'Programados',
+                      count: sum((a) => a.planned.length),
+                      on: place == Place.scheduled,
+                      onTap: () => onPlace(Place.scheduled),
+                    ),
+                    for (final f in rest) folder(f!),
                   ],
-                  const _Head('Bandeja'),
-                  folder(inboxFolder),
-                  _Row(
-                    Container(
-                      width: 5,
-                      height: lead + 2,
-                      decoration: BoxDecoration(
-                        color: t.blue,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: t.sideLine)),
+                ),
+                child: Row(
+                  children: [
+                    _Foot(
+                      Glyph.gear,
+                      'Ajustes',
+                      on: place == Place.settings,
+                      onTap: () => onPlace(Place.settings),
                     ),
-                    'Sin leer',
-                    count: sum((a) => a.marks(flagged: false)),
-                    on: place == Place.unread,
-                    onTap: () => onPlace(Place.unread),
-                  ),
-                  _Row(
-                    icon(Glyph.flag, t.red),
-                    'Marcados',
-                    count: sum((a) => a.marks(flagged: true)),
-                    on: place == Place.flagged,
-                    onTap: () => onPlace(Place.flagged),
-                  ),
-                  const _Head('Carpetas'),
-                  if (sent != null) folder(sent),
-                  _Row(
-                    icon(Glyph.clock),
-                    'Programados',
-                    count: sum((a) => a.planned.length),
-                    on: place == Place.scheduled,
-                    onTap: () => onPlace(Place.scheduled),
-                  ),
-                  for (final f in rest) folder(f!),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: t.sideLine)),
-              ),
-              child: Row(
-                children: [
-                  _Foot(
-                    Glyph.gear,
-                    'Ajustes',
-                    on: place == Place.settings,
-                    onTap: () => onPlace(Place.settings),
-                  ),
-                  _Foot(
-                    Glyph.people,
-                    'Contactos',
-                    on: place == Place.contacts,
-                    onTap: () => onPlace(Place.contacts),
-                  ),
-                  Expanded(
-                    child: MenuButton(
-                      right: true,
-                      width: big ? 224 : 204,
-                      blocks: () => [
-                        [
-                          for (final (glyph, name, value) in const [
-                            (Glyph.sun, 'Claro', ThemeMode.light),
-                            (Glyph.moon, 'Oscuro', ThemeMode.dark),
-                            (Glyph.auto, 'Como el sistema', ThemeMode.system),
-                          ])
-                            Act(
-                              glyph,
-                              name,
-                              () => onMode(value),
-                              color: t.ink,
-                              on: value == mode,
+                    _Foot(
+                      Glyph.people,
+                      'Contactos',
+                      on: place == Place.contacts,
+                      onTap: () => onPlace(Place.contacts),
+                    ),
+                    Expanded(
+                      child: MenuButton(
+                        right: true,
+                        width: big ? 224 : 204,
+                        blocks: () => [
+                          [
+                            for (final (glyph, name, value) in const [
+                              (Glyph.sun, 'Claro', ThemeMode.light),
+                              (Glyph.moon, 'Oscuro', ThemeMode.dark),
+                              (Glyph.auto, 'Como el sistema', ThemeMode.system),
+                            ])
+                              Act(
+                                glyph,
+                                name,
+                                () => onMode(value),
+                                color: t.ink,
+                                on: value == mode,
+                              ),
+                          ],
+                        ],
+                        builder: (open, press) => Row(
+                          children: [
+                            _Foot(
+                              Glyph.moon,
+                              'Claro u oscuro',
+                              on: open,
+                              onTap: press,
                             ),
-                        ],
-                      ],
-                      builder: (open, press) => Row(
-                        children: [
-                          _Foot(
-                            Glyph.moon,
-                            'Claro u oscuro',
-                            on: open,
-                            onTap: press,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

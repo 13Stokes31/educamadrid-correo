@@ -103,6 +103,20 @@ void main() {
       expect(find.text('3 mensajes anteriores'), findsNothing);
     });
   }
+  testWidgets('Las barras del móvil no tapan nada', (t) async {
+    t.view.padding = const FakeViewPadding(top: 50, bottom: 30);
+    await _open(t, width: 390);
+    // La franja de abajo es del color de lo que hay encima.
+    Color under() =>
+        t.widget<ColoredBox>(find.byKey(const ValueKey('franja'))).color;
+    expect(under(), Tones.light.list);
+    await press(t, 'Carpetas');
+    expect(t.getTopLeft(find.text('Bandeja')).dy, greaterThan(50));
+    expect(t.getBottomLeft(find.byTooltip('Ajustes')).dy, lessThan(780));
+    await side(t, 'Entrada');
+    await tap(t, find.text('Asunto 5').first);
+    expect(under(), Tones.light.read);
+  });
   testWidgets('El modo oscuro se recuerda, si la cuenta también', (t) async {
     addTearDown(() => themeMode.value = ThemeMode.system);
     size(t, 1250);

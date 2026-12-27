@@ -2180,47 +2180,66 @@ class _Home extends State<Home> {
         key: scaffold,
         backgroundColor: t.paper,
         drawer: fixed ? null : Drawer(width: 304, child: sidebar),
-        body: SafeArea(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (fixed) SizedBox(width: side, child: sidebar),
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
+        // Las barras del móvil no tapan nada, y detrás de cada una sigue el color de lo que
+        // tiene al lado.
+        body: ColoredBox(
+          key: const ValueKey('franja'),
+          color: wide
+              ? t.paper
+              : place == Place.settings || reading != null
+              ? t.read
+              : t.list,
+          child: SafeArea(
+            top: false,
+            child: ColoredBox(
+              color: t.paper,
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (place == Place.settings)
-                      list
-                    else if (wide)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    if (fixed) SizedBox(width: side, child: sidebar),
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          Container(
-                            width: column,
-                            decoration: BoxDecoration(
-                              color: t.list,
-                              border: Border(right: BorderSide(color: t.line)),
+                          if (place == Place.settings)
+                            list
+                          else if (wide)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Container(
+                                  width: column,
+                                  decoration: BoxDecoration(
+                                    color: t.list,
+                                    border: Border(
+                                      right: BorderSide(color: t.line),
+                                    ),
+                                  ),
+                                  child: list,
+                                ),
+                                Expanded(child: reading ?? nothing()),
+                              ],
+                            )
+                          else ...[
+                            // Debajo sigue la lista, para volver al mismo sitio.
+                            Offstage(offstage: reading != null, child: list),
+                            ?reading,
+                          ],
+                          if (pencil)
+                            Positioned(
+                              right: wide ? 28 : 18,
+                              bottom: wide ? 28 : 22,
+                              child: Pencil(compose),
                             ),
-                            child: list,
-                          ),
-                          Expanded(child: reading ?? nothing()),
                         ],
-                      )
-                    else ...[
-                      // Debajo sigue la lista, para volver al mismo sitio.
-                      Offstage(offstage: reading != null, child: list),
-                      ?reading,
-                    ],
-                    if (pencil)
-                      Positioned(
-                        right: wide ? 28 : 18,
-                        bottom: wide ? 28 : 22,
-                        child: Pencil(compose),
                       ),
+                    ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
