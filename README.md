@@ -1,4 +1,4 @@
-# Buzón · 1.0.1
+# Buzón · 1.0.2
 
 Cliente de correo libre para EducaMadrid, en Linux, Android y Windows. Junta varias cuentas, trae los contactos y los grupos de la web, programa envíos, avisa del correo nuevo y busca al instante, porque guarda una copia cifrada en el equipo.
 
@@ -12,8 +12,8 @@ Cliente de correo libre para EducaMadrid, en Linux, Android y Windows. Junta var
 
 Los archivos están en [la última versión](https://github.com/13Stokes31/educamadrid-correo/releases/latest).
 
-- **Arch y derivados:** `sudo pacman -U` con el archivo `.pkg.tar.zst`. Queda en el menú de aplicaciones y como `buzon` en el terminal. Se quita con `sudo pacman -R educamadrid-correo`.
-- **Otro Linux x86-64:** descomprime el `.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.38 o posterior.
+- **Arch y derivados:** está en AUR como [`educamadrid-correo-bin`](https://aur.archlinux.org/packages/educamadrid-correo-bin); por ejemplo, `paru -S educamadrid-correo-bin`. Queda en el menú de aplicaciones y como `buzon` en el terminal, y se actualiza con el resto del sistema.
+- **Otro Linux x86-64:** descomprime el `.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.35 o posterior (Ubuntu 22.04, Debian 12).
 - **Android 7 o posterior, de 64 bits:** abre el `.apk` en el móvil. Para actualizar, instálalo encima, sin desinstalar: así no se pierden las cuentas.
 - **Windows 10 y 11, de 64 bits:** hay dos versiones. La que acaba en `-instalador.exe` se instala solo para tu usuario y no pide administrador. La que acaba en `-portable.zip` no se instala: descomprímela y abre `buzon.exe`. Windows puede avisar de que no conoce la aplicación, porque no está firmada: **Más información** y **Ejecutar de todas formas**. Si el equipo tiene bloqueados los programas, puede que no la deje abrir. Aún no tiene avisos de correo nuevo ni icono junto al reloj, y no se ha probado con una cuenta real.
 
@@ -202,7 +202,7 @@ Dos cosas las decide el sistema y no son idénticas: al guardar un adjunto suelt
 
 Se ha usado Flutter 3.50.3, Dart 3.14.3 y Rust estable con Cargo. El código generado del puente se incluye. Comprueba los requisitos locales con `flutter doctor -v`.
 
-- Linux x86-64. Instala el entorno Flutter para Linux, Clang, CMake, Ninja, pkg-config y las cabeceras GTK 3 y libsecret. Ejecuta `./compilar.sh linux`. El programa queda en `build/linux/x64/release/bundle/`. Para el paquete de Arch, ejecuta después `makepkg -f` en `linux/paquete/`.
+- Linux x86-64. Instala el entorno Flutter para Linux, Clang, CMake, Ninja, pkg-config y las cabeceras GTK 3 y libsecret. Ejecuta `./compilar.sh linux`. El programa queda en `build/linux/x64/release/bundle/`. El que se reparte se compila en GitHub, con `.github/workflows/linux.yml`, para que se abra también en distribuciones y procesadores antiguos.
 - Android ARM64. Requiere el SDK de Android, NDK, JDK y Flutter configurados. Define ANDROID_NDK_HOME con la ruta del NDK instalado. Instala cargo-ndk mediante `cargo install cargo-ndk --locked` y ejecuta `./compilar.sh android`. Si existe `android/key.properties`, firma con la clave que indica; si no, con la de pruebas de tu equipo, que no sirve para repartirla. Un APK con otra firma no se puede instalar encima.
 - Windows x64. Usa el entorno de Visual Studio con desarrollo de escritorio de C++, Rust MSVC y Flutter para Windows. Desde PowerShell ejecuta `.\compilar.ps1`. Conserva el directorio Release completo. También se compila en GitHub, con `.github/workflows/windows.yml`, que prepara el instalador y la versión portable y comprueba que se abren.
 

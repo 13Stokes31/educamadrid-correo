@@ -14,6 +14,7 @@ foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
   Copy-Item (Join-Path $crt $dll) $salida
 }
 Copy-Item assets\letra\OFL.txt (Join-Path $salida 'Licencia de la letra.txt')
+Copy-Item LICENSE (Join-Path $salida 'LICENSE.txt')
 
 Compress-Archive -Path $salida -DestinationPath "build\entrega\buzon-$version-windows-portable.zip"
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$version" windows\instalador\buzon.iss

@@ -61,7 +61,7 @@ flutter test
 - `lib/notices.dart`: avisos de correo nuevo. En Linux los enseña `my_application.cc`; en Android, `Notices.kt`, y `MailJob.kt` mira el correo con Buzón cerrado llamando a `checkMail`.
 - `lib/theme.dart`: colores (`Tones`, en claro y en oscuro), letra y formas del diseño. Es el único sitio donde se escriben colores, salvo los de los dibujos de `lib/file_icons.dart`.
 - `lib/icons.dart` y `lib/file_icons.dart`: iconos propios, escritos como SVG; los pinta `lib/drawing.dart`.
-- `windows/instalador/`: instalador, versión portable y su prueba; lo compila GitHub con `.github/workflows/windows.yml`. `linux/paquete/`: paquete de Arch.
+- `windows/instalador/`: instalador, versión portable y su prueba; lo compila GitHub con `.github/workflows/windows.yml`. `linux/paquete/`: el archivo de Linux que se reparte, que compila GitHub con `.github/workflows/linux.yml`, y la receta de AUR.
 - `tool/icono/`: originales del icono y `generar.sh`, que crea los de cada sistema; `bandeja.py` dibuja los de junto al reloj, que están en `linux/bandeja/`. No edites los PNG, esos SVG ni el `.ico` a mano. `linux/share/`: icono y acceso del menú, que van dentro de la aplicación.
 - `lib/message.dart`: texto de un mensaje, con su formato, enlaces e imágenes. Ninguna imagen de internet se pide sin permiso. `lib/mail_layout.dart`: columnas, medidas y letra como en un navegador.
 - `lib/compose.dart` guarda los borradores en el servidor; los borra del todo solo al enviarlos o al sustituirlos por otra versión.

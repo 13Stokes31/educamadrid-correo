@@ -1,12 +1,12 @@
 # Compila Buzón para Windows: aquí no hay un Windows donde hacerlo. Deja el instalador, la
-# versión portable y capturas de la demo. Se lanza al subir la rama `windows` o a mano:
+# versión portable y capturas de la demo. Se lanza al subir la rama `publicar` o a mano:
 #   gh workflow run windows.yml --ref <rama>
 name: Windows
 
 on:
   workflow_dispatch:
   push:
-    branches: [windows]
+    branches: [publicar]
 
 permissions:
   contents: read
