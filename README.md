@@ -1,4 +1,4 @@
-# Buzón · 0.1.5
+# Buzón · 1.0.0
 
 Prototipo independiente para EducaMadrid. Interfaz adaptativa en Flutter, motor de correo en Rust y enlace mediante flutter_rust_bridge. El nombre es provisional. No existe un servidor intermedio del proyecto.
 

@@ -20,24 +20,24 @@ Compila con `./compilar.sh linux`, abre `build/linux/x64/release/bundle/buzon` y
 
 ## Interfaz nueva (0.1.3)
 
-En el ordenador y en el móvil:
+En el ordenador y en el móvil. Visto bueno del autor el 27-12-2026, en Linux y en su Android:
 
-- [ ] **Parecido.** Las pantallas son las del boceto que cerraste.
-- [ ] **Carpetas.** Se abren todas. **Sin leer** y **Marcados** reúnen los de todas tus carpetas, y el número coincide.
-- [ ] **Cuentas.** Con **Todas** se juntan y cada correo dice de cuál es; al elegir una se ve solo lo suyo.
-- [ ] **Bandera y respondido.** Marca un correo con bandera: en la web sale marcado. Responde a uno: le sale la flecha.
-- [ ] **Conversación.** Abre un correo con varias respuestas: las anteriores salen plegadas y se abren al pulsarlas.
-- [ ] **Adjuntos.** Las imágenes tienen miniatura, y **Guardar todo** los guarda juntos.
-- [ ] **Menú.** Botón derecho sobre un correo en el ordenador. En el móvil, mantén pulsado y usa los tres puntos; «Atrás» cierra solo el menú.
-- [ ] **Editar un programado.** Programa uno, cámbiale el asunto con **Editar** y mira en la web que sale el nuevo. Entra otra vez y sal sin guardar: sigue programado.
-- [ ] **Modo oscuro.** Con la luna, elige **Oscuro** y vuelve a abrir Buzón: sigue oscuro.
-- [ ] **Ajustes y Contactos.** Cambia el nombre de una cuenta y busca a alguien en Contactos.
-- [ ] **Junto al reloj.** El sobre no se mueve al aparecer el número.
-- [ ] **Espacio (0.1.4).** Encima de los tres iconos salen lo ocupado y lo libre, y coinciden con lo que dice la web. Con **Todas** hay una línea por cuenta (0.1.5).
-- [ ] **Animaciones (0.1.5).** Ni lentas ni bruscas. En el móvil, un correo entra desde la derecha y redactar sube desde abajo; en el ordenador aparecen en su columna.
-- [ ] **Firma (0.1.5).** En **Ajustes** sale la de tu correo. Cámbiala, redacta y mira que esté debajo del texto. Con dos cuentas, al cambiar **De** cambia la firma.
-- [ ] **Guardar (0.1.5).** En Linux se abre la ventana de archivos de tu escritorio. En el móvil, **Guardar todo** los deja en **Descargas** sin preguntar.
-- [ ] **Mover entre cuentas (0.1.5).** En **Todas**, arrastra un correo a una carpeta propia de la otra cuenta: no se mueve y dice por qué.
+- [x] **Parecido.** Las pantallas son las del boceto que cerraste.
+- [x] **Carpetas.** Se abren todas. **Sin leer** y **Marcados** reúnen los de todas tus carpetas, y el número coincide.
+- [x] **Cuentas.** Con **Todas** se juntan y cada correo dice de cuál es; al elegir una se ve solo lo suyo.
+- [x] **Bandera y respondido.** Marca un correo con bandera: en la web sale marcado. Responde a uno: le sale la flecha.
+- [x] **Conversación.** Abre un correo con varias respuestas: las anteriores salen plegadas y se abren al pulsarlas.
+- [x] **Adjuntos.** Las imágenes tienen miniatura, y **Guardar todo** los guarda juntos.
+- [x] **Menú.** Botón derecho sobre un correo en el ordenador. En el móvil, mantén pulsado y usa los tres puntos; «Atrás» cierra solo el menú.
+- [x] **Editar un programado.** Programa uno, cámbiale el asunto con **Editar** y mira en la web que sale el nuevo. Entra otra vez y sal sin guardar: sigue programado.
+- [x] **Modo oscuro.** Con la luna, elige **Oscuro** y vuelve a abrir Buzón: sigue oscuro.
+- [x] **Ajustes y Contactos.** Cambia el nombre de una cuenta y busca a alguien en Contactos.
+- [x] **Junto al reloj.** El sobre no se mueve al aparecer el número.
+- [x] **Espacio (0.1.4).** Encima de los tres iconos sale lo libre de cada cuenta, y coincide con lo que dice la web. Con **Todas** hay una línea por cuenta; con una elegida, la suya, igual (1.0.0).
+- [x] **Animaciones (0.1.5).** Ni lentas ni bruscas. En el móvil, un correo entra desde la derecha y redactar sube desde abajo; en el ordenador aparecen en su columna.
+- [x] **Firma (0.1.5).** En **Ajustes** sale la de tu correo. Cámbiala, redacta y mira que esté debajo del texto. Con dos cuentas, al cambiar **De** cambia la firma.
+- [x] **Guardar (0.1.5).** En Linux se abre la ventana de archivos de tu escritorio. En el móvil, **Guardar todo** los deja en **Descargas** sin preguntar.
+- [x] **Mover entre cuentas (0.1.5).** En **Todas**, arrastra un correo a una carpeta propia de la otra cuenta: no se mueve y dice por qué.
 
 ## Con una cuenta de pruebas autorizada
 

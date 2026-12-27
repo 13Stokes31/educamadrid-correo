@@ -96,7 +96,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Vista por fecha.
 - [x] Firma de cada cuenta: se trae de la web la primera vez y se cambia en Ajustes (pedida por el autor el 27-12-2026).
 - [x] Al mover, explicar por qué un mensaje no puede ir a la carpeta de otra cuenta. Si se eligen de varias, van los que pueden y los demás siguen seleccionados (27-12-2026).
-- [ ] Visto bueno del autor en el ordenador y en el móvil. Con él, versión 1.0.0.
+- [x] Visto bueno del autor en el ordenador y en el móvil (27-12-2026). Con él, versión 1.0.0.
 
 ## Fase 6. Lo que la diferencia
 

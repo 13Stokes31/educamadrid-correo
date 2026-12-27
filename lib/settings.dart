@@ -9,7 +9,7 @@ import 'theme.dart';
 import 'widgets.dart';
 
 // La misma que en pubspec.yaml: una prueba lo comprueba.
-const version = '0.1.5';
+const version = '1.0.0';
 
 class SettingsPage extends StatefulWidget {
   final List<Account> accounts;
