@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -15,7 +17,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "org.proyectocorreo.buzon"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +30,22 @@ android {
         versionName = flutter.versionName
     }
 
+    // La clave propia vive fuera de git, en android/key.properties. Quien compile por su
+    // cuenta no la tiene, y firma con la de pruebas de su equipo.
+    val keyFile = rootProject.file("key.properties")
+    if (keyFile.exists()) {
+        val key = Properties().apply { keyFile.inputStream().use { load(it) } }
+        signingConfigs.create("propia") {
+            storeFile = rootProject.file(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("propia") ?: signingConfigs.getByName("debug")
         }
     }
 }
