@@ -23,6 +23,7 @@ import 'reader.dart';
 import 'scheduled.dart';
 import 'service.dart';
 import 'settings.dart';
+import 'side_drawer.dart';
 import 'sidebar.dart';
 import 'theme.dart';
 import 'tray.dart';
@@ -59,7 +60,7 @@ class _Home extends State<Home> {
       const {Place.folder, Place.unread, Place.flagged}.contains(place);
   // Se han escondido las carpetas.
   bool tucked = false;
-  final scaffold = GlobalKey<ScaffoldState>();
+  final drawer = GlobalKey<SideDrawerState>();
   final book = GlobalKey<ContactsListState>();
   // Lo elegido en la lista: un mensaje, un envío programado, uno sin enviar o un contacto.
   Mail? selected;
@@ -177,7 +178,8 @@ class _Home extends State<Home> {
       now: widget.now,
       soon: () {
         if (guests.isEmpty) return;
-        warning = ScaffoldMessenger.of(context).showSnackBar(
+        warning = notify(
+          ScaffoldMessenger.of(context),
           SnackBar(
             duration: Idle.notice,
             content: Text(
@@ -395,7 +397,8 @@ class _Home extends State<Home> {
     final messenger = ScaffoldMessenger.of(context);
     Future<void> tell() async {
       if (await saving == null) return;
-      messenger.showSnackBar(
+      notify(
+        messenger,
         const SnackBar(
           content: Text('No se ha podido guardar el borrador que escribías.'),
         ),
@@ -892,6 +895,7 @@ class _Home extends State<Home> {
       if (!mounted) return;
       final remember = await showDialog<bool>(
         context: context,
+        animationStyle: Pace.box,
         builder: (ctx) => SimpleDialog(
           title: Text(directions(snapshot.length)),
           children: [
@@ -1287,6 +1291,7 @@ class _Home extends State<Home> {
   Future<void> askPlace(List<Mail> all) async {
     final to = await showDialog<Folder>(
       context: context,
+      animationStyle: Pace.box,
       builder: (ctx) => SimpleDialog(
         title: const Text('Mover a'),
         children: [
@@ -1445,6 +1450,7 @@ class _Home extends State<Home> {
   void showShortcuts() {
     showDialog<void>(
       context: context,
+      animationStyle: Pace.box,
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: const Text('Atajos de teclado'),
@@ -1814,7 +1820,7 @@ class _Home extends State<Home> {
 
   // Cambia lo que hay delante. Lo que se esté escribiendo se guarda antes.
   Future<void> go(Account? a, Folder f, [Place to = Place.folder]) async {
-    scaffold.currentState?.closeDrawer();
+    if (drawer.currentState?.isOpen ?? false) drawer.currentState!.close();
     if (await putAway()) change(a, f, to);
   }
 
@@ -1907,7 +1913,8 @@ class _Home extends State<Home> {
         ...forgetSettings(a),
         if (!accounts.any((a) => a.remembered)) store.delete(key: modeKey),
       ]).catchError((_) {
-        messenger.showSnackBar(
+        notify(
+          messenger,
           const SnackBar(
             content: Text(
               'No se pudo comprobar el almacén seguro. Si habías guardado la contraseña, puede seguir en él.',
@@ -2147,7 +2154,7 @@ class _Home extends State<Home> {
             'Carpetas',
             () => room
                 ? setState(() => tucked = false)
-                : scaffold.currentState!.openDrawer(),
+                : drawer.currentState!.open(),
             size: wide ? 36 : 46,
             icon: wide ? 18 : 22,
           );
@@ -2182,72 +2189,74 @@ class _Home extends State<Home> {
       canPop: out == null,
       onPopInvokedWithResult: (done, _) {
         if (done || MenuButton.close()) return;
-        if (scaffold.currentState?.isDrawerOpen ?? false) {
-          return scaffold.currentState!.closeDrawer();
+        if (drawer.currentState?.isOpen ?? false) {
+          return drawer.currentState!.close();
         }
         backwards?.call();
       },
-      child: Scaffold(
-        key: scaffold,
-        backgroundColor: t.paper,
-        drawer: fixed ? null : Drawer(width: 304, child: sidebar),
-        // Las barras del móvil no tapan nada, y detrás de cada una sigue el color de lo que
-        // tiene al lado.
-        body: ColoredBox(
-          key: const ValueKey('franja'),
-          color: wide
-              ? t.paper
-              : place == Place.settings || reading != null
-              ? t.read
-              : t.list,
-          child: SafeArea(
-            top: false,
-            child: ColoredBox(
-              color: t.paper,
-              child: SafeArea(
-                bottom: false,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (fixed) SizedBox(width: side, child: sidebar),
-                    Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (place == Place.settings)
-                            list
-                          else if (wide)
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Container(
-                                  width: column,
-                                  decoration: BoxDecoration(
-                                    color: t.list,
-                                    border: Border(
-                                      right: BorderSide(color: t.line),
+      child: SideDrawer(
+        key: drawer,
+        drawer: fixed ? null : sidebar,
+        child: Scaffold(
+          backgroundColor: t.paper,
+          // Las barras del móvil no tapan nada, y detrás de cada una sigue el color de lo que
+          // tiene al lado.
+          body: ColoredBox(
+            key: const ValueKey('franja'),
+            color: wide
+                ? t.paper
+                : place == Place.settings || reading != null
+                ? t.read
+                : t.list,
+            child: SafeArea(
+              top: false,
+              child: ColoredBox(
+                color: t.paper,
+                child: SafeArea(
+                  bottom: false,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (fixed) SizedBox(width: side, child: sidebar),
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (place == Place.settings)
+                              list
+                            else if (wide)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Container(
+                                    width: column,
+                                    decoration: BoxDecoration(
+                                      color: t.list,
+                                      border: Border(
+                                        right: BorderSide(color: t.line),
+                                      ),
                                     ),
+                                    child: list,
                                   ),
-                                  child: list,
-                                ),
-                                Expanded(child: reading ?? nothing()),
-                              ],
-                            )
-                          else ...[
-                            // Debajo sigue la lista, para volver al mismo sitio.
-                            Offstage(offstage: reading != null, child: list),
-                            ?reading,
+                                  Expanded(child: reading ?? nothing()),
+                                ],
+                              )
+                            else ...[
+                              // Debajo sigue la lista, para volver al mismo sitio.
+                              Offstage(offstage: reading != null, child: list),
+                              ?reading,
+                            ],
+                            if (pencil)
+                              Positioned(
+                                right: wide ? 28 : 18,
+                                bottom: wide ? 28 : 22,
+                                child: Pencil(compose),
+                              ),
                           ],
-                          if (pencil)
-                            Positioned(
-                              right: wide ? 28 : 18,
-                              bottom: wide ? 28 : 22,
-                              child: Pencil(compose),
-                            ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

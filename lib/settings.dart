@@ -9,7 +9,7 @@ import 'theme.dart';
 import 'widgets.dart';
 
 // La misma que en pubspec.yaml: una prueba lo comprueba.
-const version = '0.1.3';
+const version = '0.1.4';
 
 class SettingsPage extends StatefulWidget {
   final List<Account> accounts;
@@ -419,7 +419,7 @@ class _Switch extends StatelessWidget {
       child: GestureDetector(
         onTap: onChanged == null ? null : () => onChanged!(!on),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
+          duration: Pace.flip,
           width: 40,
           height: 24,
           padding: const EdgeInsets.all(3),
@@ -484,6 +484,7 @@ Future<AccountChoice?> showAccount(BuildContext context, Account a) =>
       )
     : showDialog<AccountChoice>(
         context: context,
+        animationStyle: Pace.box,
         builder: (_) => Dialog(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),

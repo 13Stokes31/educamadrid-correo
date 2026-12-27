@@ -327,6 +327,8 @@ class Swipe extends StatelessWidget {
           : trash == null
           ? DismissDirection.startToEnd
           : DismissDirection.horizontal,
+      movementDuration: Pace.swipe,
+      resizeDuration: Pace.shrink,
       background: under(Glyph.archive, t.green, Alignment.centerLeft),
       secondaryBackground: under(Glyph.trash, t.red, Alignment.centerRight),
       onDismissed: (side) =>

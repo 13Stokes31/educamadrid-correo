@@ -19,6 +19,7 @@ class Buzon extends StatelessWidget {
       theme: buzonTheme(Brightness.light),
       darkTheme: buzonTheme(Brightness.dark),
       themeMode: mode,
+      themeAnimationStyle: Pace.mode,
       home: const Start(),
     ),
   );

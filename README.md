@@ -1,4 +1,4 @@
-# Buzón · 0.1.3
+# Buzón · 0.1.4
 
 Prototipo independiente para EducaMadrid. Interfaz adaptativa en Flutter, motor de correo en Rust y enlace mediante flutter_rust_bridge. El nombre es provisional. No existe un servidor intermedio del proyecto.
 
@@ -16,7 +16,7 @@ En Linux x86-64, descomprime el paquete binario completo y abre la carpeta desde
 
 En el ordenador hay tres columnas: las carpetas, los correos de la elegida y el que se lee o se escribe. En el móvil es lo mismo, una detrás de otra, y las carpetas salen con el botón de arriba a la izquierda. En el ordenador ese botón las oculta.
 
-- **Lateral:** las cuentas, si hay más de una; **Entrada**, **Sin leer** y **Marcados**; las demás carpetas; y abajo **Ajustes**, **Contactos** y la luna, que elige entre claro, oscuro o como el sistema. **Sin leer** y **Marcados** reúnen los de todas las carpetas, salvo correo no deseado y papelera.
+- **Lateral:** las cuentas, si hay más de una; **Entrada**, **Sin leer** y **Marcados**; las demás carpetas; y abajo el espacio ocupado y libre del buzón, **Ajustes**, **Contactos** y la luna, que elige entre claro, oscuro o como el sistema. **Sin leer** y **Marcados** reúnen los de todas las carpetas, salvo correo no deseado y papelera.
 - **Lista:** una tarjeta por correo, agrupadas por día. La barra azul de la izquierda es que está sin leer; a la derecha salen el clip, la flecha de respondido y la bandera. La lupa abre el buscador.
 - **Lectura:** los mensajes anteriores de la conversación van plegados encima. Buzón los reúne por los identificadores del correo, no por el asunto. Los adjuntos quedan abajo, siempre a la vista, y **Guardar todo** los guarda juntos.
 - **Botón derecho** sobre un correo: todo lo que se puede hacer con él, sin abrirlo. En el móvil, mantén pulsado y usa los tres puntos.

@@ -20,7 +20,8 @@ Lo mismo en el ordenador y en el móvil, con los mismos iconos. Lo que se pulsa 
 1. **Cuentas**, si hay más de una: «Todas» y cada una con su color.
 2. **Bandeja:** Entrada, Sin leer y Marcados. La marca de Sin leer es la misma barra que llevan los correos, y la de Marcados, la misma bandera.
 3. **Carpetas:** Enviados, Programados, Borradores, Archivo, las del usuario, Correo no deseado y Papelera.
-4. Al pie, sin nombre pero con descripción: Ajustes, Contactos y la luna (claro, oscuro o como el sistema).
+4. **Espacio** (pedido por el autor el 27-12-2026): justo encima de los tres iconos, lo ocupado y lo libre del buzón, con una barra. Desde el 90 % se pone roja. Con «Todas» sale la cuenta más llena, con su avatar, porque el sitio de una no le sirve a otra. Mientras se pregunta, la barra vacía guarda el sitio.
+5. Al pie, sin nombre pero con descripción: Ajustes, Contactos y la luna (claro, oscuro o como el sistema).
 
 **Lista** (366 px). Cabecera con el nombre de la carpeta y, debajo, de qué cuenta es; una lupa que se convierte en buscador. Los correos van agrupados en Hoy, Ayer, Esta semana, Este mes y, después, por meses. Cada tarjeta ocupa siempre lo mismo:
 
@@ -71,6 +72,21 @@ Geist, incluida en la aplicación para que no se descargue de internet. Licencia
 | Cuerpo del mensaje | 15 en ordenador, 16 en móvil, interlineado 1,55 |
 | Lateral | 14 en ordenador, 16 en móvil |
 | Datos secundarios | 12-13 |
+
+## Animaciones
+
+Cortas, a petición del autor (27-12-2026): acompañan, pero no hacen esperar. Los tiempos están juntos en `Pace`, en `lib/theme.dart`.
+
+| Qué | Antes | Ahora |
+|---|---|---|
+| Cambiar de pantalla | 450 ms en Android, 300 en Linux | 200 ms |
+| Cajón de las carpetas | unos 300 ms | 170 ms |
+| Avisos al pie | 250 ms | 150 ms |
+| Preguntas y menús | 150 y 100 ms | 100 y 70 ms |
+| Deslizar un correo | 200 ms, y 300 en cerrar el hueco | 130 y 150 ms |
+| Claro y oscuro | 200 ms | 120 ms |
+
+El cajón es propio (`lib/side_drawer.dart`) porque el de Flutter no deja cambiar su velocidad.
 
 ## Icono
 

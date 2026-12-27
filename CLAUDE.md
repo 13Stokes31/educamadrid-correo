@@ -55,7 +55,7 @@ flutter test
 
 ## Mapa del código
 
-- `lib/main.dart`: arranque. Las pantallas: `lib/login.dart` (entrar), `lib/home.dart` (principal: qué se ve y qué hace cada acción), `lib/sidebar.dart` (lateral), `lib/mail_card.dart` (tarjetas de la lista y deslizar), `lib/reader.dart` (lectura y conversación), `lib/compose.dart` (redactar), `lib/settings.dart` (ajustes) y `lib/contacts_page.dart` (contactos). `lib/widgets.dart`: botones, menús, avisos y etiquetas que comparten.
+- `lib/main.dart`: arranque. Las pantallas: `lib/login.dart` (entrar), `lib/home.dart` (principal: qué se ve y qué hace cada acción), `lib/sidebar.dart` (lateral; en estrecho va en el cajón de `lib/side_drawer.dart`), `lib/mail_card.dart` (tarjetas de la lista y deslizar), `lib/reader.dart` (lectura y conversación), `lib/compose.dart` (redactar), `lib/settings.dart` (ajustes) y `lib/contacts_page.dart` (contactos). `lib/widgets.dart`: botones, menús, avisos y etiquetas que comparten.
 - `lib/idle.dart`: tiempo sin usar la aplicación, para cerrar la sesión en equipos compartidos. `lib/tray.dart`: seguir en segundo plano al cerrar la ventana; en Linux lo hacen `linux/runner/my_application.cc` y `linux/runner/tray.cc`.
 - `lib/notices.dart`: avisos de correo nuevo. En Linux los enseña `my_application.cc`; en Android, `Notices.kt`, y `MailJob.kt` mira el correo con Buzón cerrado llamando a `checkMail`.
 - `lib/theme.dart`: colores (`Tones`, en claro y en oscuro), letra y formas del diseño. Es el único sitio donde se escriben colores, salvo los de los dibujos de `lib/file_icons.dart`.

@@ -28,23 +28,30 @@ String failure(Object e) => e is String
     ? e
     : 'No se pudo completar la operación. Revisa la conexión y la instalación.';
 
+// Todos los avisos salen por aquí, a la misma velocidad: si uno pidiera otra, Flutter dejaría
+// a medias el que estuviera cerrándose y no se iría de la pantalla.
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notify(
+  ScaffoldMessengerState messenger,
+  SnackBar bar,
+) => messenger.showSnackBar(bar, snackBarAnimationStyle: Pace.notice);
+
 void toast(
   BuildContext context,
   String msg, {
   SnackBarAction? action,
   Duration duration = const Duration(seconds: 4),
 }) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        action: action,
-        duration: duration,
-        // En pantallas anchas, sin tapar el lápiz.
-        width: narrow(context) ? null : 440,
-      ),
-    );
+  final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+  notify(
+    messenger,
+    SnackBar(
+      content: Text(msg),
+      action: action,
+      duration: duration,
+      // En pantallas anchas, sin tapar el lápiz.
+      width: narrow(context) ? null : 440,
+    ),
+  );
 }
 
 // Pregunta antes de algo que no tiene vuelta atrás. Lo contrario de `yes` es `no`.
@@ -59,6 +66,7 @@ Future<bool> confirm(
   final c = Theme.of(context).colorScheme;
   final ok = await showDialog<bool>(
     context: context,
+    animationStyle: Pace.box,
     builder: (ctx) => AlertDialog(
       title: Text(title),
       content: Text(text),
@@ -777,7 +785,7 @@ Future<T?> showPop<T>(
     barrierDismissible: true,
     barrierLabel: 'Cerrar',
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 100),
+    transitionDuration: Pace.pop,
     transitionBuilder: (_, show, _, child) =>
         FadeTransition(opacity: show, child: child),
     pageBuilder: (context, _, _) {

@@ -104,6 +104,7 @@ class _MessageBody extends State<MessageBody> {
 
   Future<bool?> confirm(Uri link) => showDialog<bool>(
     context: context,
+    animationStyle: Pace.box,
     builder: (dialog) => AlertDialog(
       title: Text('¿Abrir ${link.host}?'),
       content: ConstrainedBox(

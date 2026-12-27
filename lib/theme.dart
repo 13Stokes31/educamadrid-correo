@@ -6,6 +6,35 @@ import 'package:material_ui/material_ui.dart';
 const modeKey = 'buzon.mode.v1';
 final themeMode = ValueNotifier(ThemeMode.system);
 
+// Lo que duran las animaciones: acompañan, pero no hacen esperar.
+abstract final class Pace {
+  static const page = Duration(milliseconds: 200);
+  static const drawer = Duration(milliseconds: 170);
+  // Preguntas, menús y avisos.
+  static const box = AnimationStyle(duration: Duration(milliseconds: 100));
+  static const pop = Duration(milliseconds: 70);
+  static const notice = AnimationStyle(duration: Duration(milliseconds: 150));
+  // Un interruptor, y pasar de claro a oscuro.
+  static const flip = Duration(milliseconds: 90);
+  static const mode = AnimationStyle(duration: Duration(milliseconds: 120));
+  // Una tarjeta que se desliza, y las demás al ocupar su sitio.
+  static const swipe = Duration(milliseconds: 130);
+  static const shrink = Duration(milliseconds: 150);
+}
+
+// Cambiar de pantalla se ve como en cada sistema, solo que en menos tiempo.
+class _Zoom extends ZoomPageTransitionsBuilder {
+  const _Zoom();
+  @override
+  Duration get transitionDuration => Pace.page;
+}
+
+class _Back extends PredictiveBackPageTransitionsBuilder {
+  const _Back();
+  @override
+  Duration get transitionDuration => Pace.page;
+}
+
 class Tones {
   // Texto, y texto secundario.
   final Color ink, soft;
@@ -196,6 +225,13 @@ ThemeData buzonTheme(Brightness brightness) {
         fontWeight: FontWeight.w600,
       ),
     ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _Back(),
+        TargetPlatform.linux: _Zoom(),
+        TargetPlatform.windows: _Zoom(),
+      },
+    ),
     // Las mismas medidas en ordenador y móvil.
     visualDensity: VisualDensity.standard,
     colorScheme: scheme,
@@ -248,13 +284,6 @@ ThemeData buzonTheme(Brightness brightness) {
       shape: const CircleBorder(),
       elevation: 4,
       hoverElevation: 6,
-    ),
-    drawerTheme: DrawerThemeData(
-      backgroundColor: t.side,
-      shape: const RoundedRectangleBorder(),
-      elevation: 12,
-      shadowColor: Tones.shadow,
-      scrimColor: Tones.veil,
     ),
     chipTheme: ChipThemeData(
       backgroundColor: t.chip,
