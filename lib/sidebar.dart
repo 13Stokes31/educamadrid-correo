@@ -382,64 +382,19 @@ class _Space extends StatelessWidget {
     final q? => (q.used / q.limit).clamp(0, 1).toDouble(),
     null => 0,
   };
-  static String _said(Account a) =>
-      '${roomSize(a.quota!.used)} de ${roomSize(a.quota!.limit)}';
+  static String _free(Account a) => _part(a) == 1
+      ? 'Lleno'
+      : '${roomSize(a.quota!.limit - a.quota!.used)} libres';
 
   @override
   Widget build(BuildContext context) {
+    // Mientras se pregunta, la barra vacía guarda el sitio: así no se mueve nada al llegar.
     final known = [
       for (final a in accounts)
-        if (a.quota != null) a,
+        if (a.quota != null || !a.weighed) a,
     ];
-    // Mientras se pregunta, la barra vacía guarda el sitio: así no se mueve nada al llegar.
-    if (known.isEmpty && accounts.every((a) => a.weighed)) {
-      return const SizedBox.shrink();
-    }
-    final t = Tones.of(context);
+    if (known.isEmpty) return const SizedBox.shrink();
     final big = roomy(context);
-    final a = known.isEmpty
-        ? null
-        : known.reduce((a, b) => _part(b) > _part(a) ? b : a);
-    final part = a == null ? 0.0 : _part(a);
-    final full = part >= .9;
-    final style = TextStyle(fontSize: big ? 13 : 12, color: t.soft);
-    final bar = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                a == null ? '' : _said(a),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style,
-              ),
-            ),
-            if (a != null)
-              Text(
-                part == 1
-                    ? 'Lleno'
-                    : '${roomSize(a.quota!.limit - a.quota!.used)} libres',
-                style: full
-                    ? style.copyWith(color: t.red, fontWeight: FontWeight.w600)
-                    : style,
-              ),
-          ],
-        ),
-        SizedBox(height: big ? 7 : 6),
-        // El texto de encima ya lo dice.
-        ExcludeSemantics(
-          child: LinearProgressIndicator(
-            value: part,
-            minHeight: big ? 6 : 5,
-            borderRadius: BorderRadius.circular(3),
-            color: full ? t.red : t.blue,
-            backgroundColor: t.picked,
-          ),
-        ),
-      ],
-    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         big ? 12 : 9,
@@ -447,24 +402,77 @@ class _Space extends StatelessWidget {
         big ? 12 : 9,
         big ? 9 : 7,
       ),
-      child: Tooltip(
-        message: [
-          for (final a in known)
-            '${all ? '${a.label}: ' : 'Espacio en EducaMadrid: '}${_said(a)} (${(_part(a) * 100).round()} %)',
-        ].join('\n'),
-        child: all
-            ? Row(
-                children: [
-                  if (a == null)
-                    const SizedBox(width: 22)
-                  else
-                    Avatar.account(a, size: 22),
-                  const SizedBox(width: 8),
-                  Expanded(child: bar),
-                ],
-              )
-            : bar,
+      child: Column(
+        spacing: big ? 7 : 5,
+        children: [for (final a in known) _line(context, a)],
       ),
+    );
+  }
+
+  // Con todas las cuentas, una línea para cada una: el sitio de una no le sirve a otra.
+  Widget _line(BuildContext context, Account a) {
+    final t = Tones.of(context);
+    final big = roomy(context);
+    final q = a.quota, part = _part(a);
+    final full = part >= .9;
+    final soft = TextStyle(fontSize: big ? 13 : 12, color: t.soft);
+    final free = Text(
+      q == null ? '' : _free(a),
+      maxLines: 1,
+      textAlign: TextAlign.end,
+      style: full
+          ? soft.copyWith(color: t.red, fontWeight: FontWeight.w600)
+          : soft,
+    );
+    final said = q == null ? '' : '${roomSize(q.used)} de ${roomSize(q.limit)}';
+    // El texto ya lo dice.
+    final bar = ExcludeSemantics(
+      child: LinearProgressIndicator(
+        value: part,
+        minHeight: big ? 6 : 5,
+        borderRadius: BorderRadius.circular(3),
+        color: full ? t.red : t.blue,
+        backgroundColor: t.picked,
+      ),
+    );
+    return Tooltip(
+      message: q == null
+          ? ''
+          : '${all ? a.label : 'Espacio en EducaMadrid'}: $said (${(part * 100).round()} %)',
+      child: all
+          ? Row(
+              children: [
+                Avatar.account(a, size: big ? 24 : 20),
+                const SizedBox(width: 9),
+                Expanded(child: bar),
+                // Todas las barras acaban a la misma altura.
+                Container(
+                  constraints: BoxConstraints(minWidth: big ? 104 : 92),
+                  padding: const EdgeInsets.only(left: 8),
+                  child: free,
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: big ? 7 : 6,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        said,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: soft,
+                      ),
+                    ),
+                    free,
+                  ],
+                ),
+                bar,
+              ],
+            ),
     );
   }
 }

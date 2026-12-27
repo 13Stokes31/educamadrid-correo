@@ -50,23 +50,32 @@ void main() {
     );
   });
 
-  testWidgets('Con todas las cuentas se ve la más llena, y avisa en rojo', (
-    t,
-  ) async {
+  testWidgets('Con todas las cuentas se ve el sitio de cada una', (t) async {
     size(t, 1280);
-    final a = FakeAccount('docente')..room = taken(548);
-    final b = FakeAccount('tic')..room = taken(4800);
+    final a = _Slow('docente')..room = taken(548);
+    final b = _Slow('tic')..room = taken(4800);
     await t.pumpWidget(app(Home([a, b])));
-    await t.pumpAndSettle();
-    expect(find.text('4,7 GB de 5 GB'), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+    final before = t.getRect(find.byType(LinearProgressIndicator).last);
+    await t.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('4,5 GB libres'), findsOneWidget);
     expect(find.text('320 MB libres'), findsOneWidget);
-    expect(bar(t).color, Tones.light.red);
-    final both = find.byTooltip(
-      '${a.label}: 548 MB de 5 GB (11 %)\n${b.label}: 4,7 GB de 5 GB (94 %)',
-    );
-    expect(both, findsOneWidget);
+    final [one, other] = [
+      ...t.widgetList<LinearProgressIndicator>(
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.byType(LinearProgressIndicator),
+        ),
+      ),
+    ];
+    expect([one.color, other.color], [Tones.light.blue, Tones.light.red]);
+    // Al llegar los datos no se mueve nada.
+    expect(t.getRect(find.byType(LinearProgressIndicator).last), before);
+    expect(find.byTooltip('${b.label}: 4,7 GB de 5 GB (94 %)'), findsOneWidget);
+    // Con una sola a la vista, la suya.
     await side(t, a.label);
     expect(find.text('548 MB de 5 GB'), findsOneWidget);
+    expect(find.text('320 MB libres'), findsNothing);
     expect(bar(t).color, Tones.light.blue);
   });
 
