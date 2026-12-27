@@ -70,14 +70,18 @@ String _imageKind(List<int> data) => switch (data) {
 class AttachmentFiles {
   // Se cambian en las pruebas, donde no hay diálogos ni programas que abrir.
   Future<String?> Function(String name) askPath = (name) async =>
-      (await getSaveLocation(suggestedName: name))?.path;
+      (await getSaveLocation(
+        suggestedName: name,
+        confirmButtonText: 'Guardar',
+      ))?.path;
   // Si el diálogo de guardar pregunta él mismo antes de reemplazar. El del escritorio sí; el
   // de GTK, no. Lo decide linux/runner/my_application.cc al arrancar.
   bool asksToReplace = Platform.environment['GTK_USE_PORTAL'] == '1';
   Future<void> Function(String path) launch = (path) =>
       Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
 
-  Future<List<XFile>> Function() askFiles = openFiles;
+  Future<List<XFile>> Function() askFiles = () =>
+      openFiles(confirmButtonText: 'Adjuntar');
 
   // Archivos elegidos para enviar. `used` es lo que ya ocupan los demás.
   Future<List<Attachment>> pick(int used) async {
@@ -115,7 +119,8 @@ class AttachmentFiles {
   Future<bool> saveOnAndroid(Attachment a) async =>
       await _android.invokeMethod('guardar', {'name': a.name, 'data': a.data});
 
-  Future<String?> Function() askFolder = getDirectoryPath;
+  Future<String?> Function() askFolder = () =>
+      getDirectoryPath(confirmButtonText: 'Guardar aquí');
 
   // Guarda varios en una carpeta, sin pisar nada de lo que haya. Dice cuál, si se sabe, o
   // nulo si se ha dejado sin elegir.
