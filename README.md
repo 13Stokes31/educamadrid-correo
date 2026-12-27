@@ -13,7 +13,7 @@ Cliente de correo libre para EducaMadrid, en Linux, Android y Windows. Junta var
 Los archivos están en [la última versión](https://github.com/13Stokes31/educamadrid-correo/releases/latest).
 
 - **Arch y derivados:** está en AUR como [`educamadrid-correo-bin`](https://aur.archlinux.org/packages/educamadrid-correo-bin); por ejemplo, `paru -S educamadrid-correo-bin`. Queda en el menú de aplicaciones y como `buzon` en el terminal, y se actualiza con el resto del sistema.
-- **Otro Linux x86-64:** descomprime el `.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.35 o posterior (Ubuntu 22.04, Debian 12).
+- **Otro Linux x86-64:** descomprime el `.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.34 o posterior, como en Ubuntu 22.04 o Debian 12.
 - **Android 7 o posterior, de 64 bits:** abre el `.apk` en el móvil. Para actualizar, instálalo encima, sin desinstalar: así no se pierden las cuentas.
 - **Windows 10 y 11, de 64 bits:** hay dos versiones. La que acaba en `-instalador.exe` se instala solo para tu usuario y no pide administrador. La que acaba en `-portable.zip` no se instala: descomprímela y abre `buzon.exe`. Windows puede avisar de que no conoce la aplicación, porque no está firmada: **Más información** y **Ejecutar de todas formas**. Si el equipo tiene bloqueados los programas, puede que no la deje abrir. Aún no tiene avisos de correo nuevo ni icono junto al reloj, y no se ha probado con una cuenta real.
 
