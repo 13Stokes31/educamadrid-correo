@@ -1175,7 +1175,8 @@ class _Home extends State<Home> {
 
   // El servidor no se toca hasta que pasa el tiempo de deshacer. Así, deshacer no
   // depende de encontrar después el mensaje en la otra carpeta.
-  void moveAll(List<Shift> all) {
+  // `left`: los que se quedan donde están, y por qué.
+  void moveAll(List<Shift> all, {List<Mail> left = const [], String why = ''}) {
     if (all.isEmpty) return;
     commitMove();
     final gone = {
@@ -1188,7 +1189,9 @@ class _Home extends State<Home> {
       }
       if (selected case final m? when gone.contains(keyOf(m))) selected = null;
       pointed = null;
-      chosen.clear();
+      chosen
+        ..clear()
+        ..addAll(left.map(keyOf));
       moving = all;
     });
     undoTimer = Timer(const Duration(seconds: 6), commitMove);
@@ -1196,13 +1199,14 @@ class _Home extends State<Home> {
     final (what, ending) = gone.length == 1
         ? ('Mensaje', '')
         : ('${gone.length} mensajes', 's');
+    final done = switch (to.kind) {
+      FolderKind.archive => '$what archivado$ending.',
+      FolderKind.trash => '$what movido$ending a la papelera.',
+      _ => '$what movido$ending a ${to.label}.',
+    };
     toast(
       context,
-      switch (to.kind) {
-        FolderKind.archive => '$what archivado$ending.',
-        FolderKind.trash => '$what movido$ending a la papelera.',
-        _ => '$what movido$ending a ${to.label}.',
-      },
+      left.isEmpty ? done : '$done $why',
       duration: const Duration(seconds: 6),
       action: SnackBarAction(label: 'Deshacer', onPressed: undoMove),
     );
@@ -1285,15 +1289,46 @@ class _Home extends State<Home> {
     return [...parts.values];
   }
 
-  // Las carpetas adonde pueden ir todos. Las de una cuenta no son las de otra.
+  // Las carpetas adonde pueden ir todos: con mensajes de varias cuentas, las que tienen todas.
   List<Folder> placesFor(List<Mail> all) => [
-    if (all.isNotEmpty && all.every((m) => m.a == all.first.a))
+    if (all.isNotEmpty)
       for (final f in all.first.a.folders)
-        if (all.any((m) => fits(m, m.a, f))) f,
+        if (all.every((m) => sameFolder(m.a, f) != null) &&
+            all.any((m) => placeOf(m, f) != null))
+          f,
   ];
 
-  void moveTo(List<Mail> all, Folder to) =>
-      moveAll(shifts(all, (a, n) => fits((a: a, n: n), a, to) ? to : null));
+  // Lleva cada mensaje a esa carpeta de su cuenta. Si la suya no la tiene, se queda donde
+  // está, sigue marcado y se dice por qué.
+  void moveTo(List<Mail> all, Folder to) {
+    final left = [
+      for (final m in all)
+        if (sameFolder(m.a, to) == null) m,
+    ];
+    final able = shifts(all, (a, n) => placeOf((a: a, n: n), to));
+    if (left.isEmpty) return moveAll(able);
+    String named(Iterable<Account> some) =>
+        some.map((a) => a.label).join(' y ');
+    final owners = named(accounts.where((a) => sameFolder(a, to) != null));
+    if (able.isEmpty) {
+      final one = left.length == 1;
+      toast(
+        context,
+        '${one ? 'No se ha movido' : 'No se han movido'}: «${to.label}» es de la cuenta $owners, y ${one ? 'este mensaje' : 'los mensajes'}, de ${named({for (final m in left) m.a})}.',
+      );
+      return;
+    }
+    final stay = left.length > 1
+        ? 'Los otros ${left.length} se quedan'
+        : all.length == 2
+        ? 'El otro se queda'
+        : 'El que falta se queda';
+    moveAll(
+      able,
+      left: left,
+      why: '$stay: esa carpeta es de la cuenta $owners.',
+    );
+  }
 
   Future<void> askPlace(List<Mail> all) async {
     final to = await showDialog<Folder>(
@@ -1414,6 +1449,8 @@ class _Home extends State<Home> {
 
   // Quita lo último que se haya hecho: la selección, la búsqueda o lo abierto.
   void escape() {
+    if (MenuButton.close()) return;
+    if (menu.isOpen) return menu.close();
     if (chosen.isNotEmpty) return setState(chosen.clear);
     if (book.currentState?.forget() ?? false) return;
     setState(() => seeking ? forgetSearch() : unpick());
@@ -2183,8 +2220,7 @@ class _Home extends State<Home> {
       onPlace: (p) => go(shown, current, p),
       onMode: (mode) => setState(() => setMode(mode)),
       accepts: (all, f) => all.any((m) => placeOf(m, f) != null),
-      onDrop: (all, f) =>
-          moveAll(shifts(all, (a, n) => placeOf((a: a, n: n), f))),
+      onDrop: moveTo,
     );
     // En el móvil, el lápiz solo va con las listas de correo.
     final pencil =

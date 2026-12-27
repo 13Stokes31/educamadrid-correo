@@ -34,7 +34,7 @@ class Sidebar extends StatelessWidget {
   final void Function(Folder f) onFolder;
   final void Function(Place p) onPlace;
   final void Function(ThemeMode mode) onMode;
-  // Mensajes arrastrados desde la lista.
+  // Mensajes arrastrados desde la lista. `accepts`: si alguno puede ir a esa carpeta.
   final bool Function(List<Mail> all, Folder f) accepts;
   final void Function(List<Mail> all, Folder f) onDrop;
   const Sidebar({
@@ -510,9 +510,10 @@ class _Drop extends StatelessWidget {
     required this.builder,
   });
   @override
+  // Se puede soltar en cualquiera, para poder decir por qué no se mueve. Solo se resaltan
+  // las que valen.
   Widget build(BuildContext context) => DragTarget<List<Mail>>(
-    onWillAcceptWithDetails: (d) => accepts(d.data),
     onAcceptWithDetails: (d) => onDrop(d.data),
-    builder: (_, over, _) => builder(over.isNotEmpty),
+    builder: (_, over, _) => builder(over.any((all) => accepts(all!))),
   );
 }

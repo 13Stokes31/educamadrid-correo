@@ -14,6 +14,7 @@ import 'pantalla.dart';
 
 const _archive = Folder(path: 'Ar', name: 'Ar', kind: FolderKind.archive);
 const _course = Folder(path: '1B', name: 'Curso 1B', kind: FolderKind.other);
+const _faults = Folder(path: 'Av', name: 'Averías', kind: FolderKind.other);
 const _sent = Folder(path: 'En', name: 'En', kind: FolderKind.sent);
 const _trash = Folder(path: 'Pa', name: 'Pa', kind: FolderKind.trash);
 
@@ -246,10 +247,9 @@ void main() {
     await t.longPress(row(5));
     await t.pumpAndSettle();
     await tap(t, find.text('Entrada 6 de tic'));
-    // Las carpetas de una no son las de la otra.
     await press(t, 'Más acciones');
     expect(find.text('Marcar con bandera'), findsOneWidget);
-    expect(find.text('Mover a…'), findsNothing);
+    expect(find.text('Mover a…'), findsOneWidget);
     // «Atrás» cierra el menú, no la selección.
     await back(t);
     expect(find.text('Marcar con bandera'), findsNothing);
@@ -378,5 +378,79 @@ void main() {
     await t.pumpAndSettle();
     expect(ana.done, isEmpty);
     expect(tic.done, ['mover 6 a 1B']);
+  });
+
+  Future<void> drag(WidgetTester t, String title, String folder) async {
+    final mouse = await t.startGesture(
+      t.getCenter(find.text(title)),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveBy(const Offset(-40, 0));
+    await t.pump();
+    await mouse.moveTo(t.getCenter(aside(folder)));
+    await t.pump();
+    await mouse.up();
+    await t.pumpAndSettle();
+  }
+
+  _desktop('A una carpeta de otra cuenta no se mueve, y dice por qué', (
+    t,
+  ) async {
+    final [ana, tic] = await _open(t, users: ['ana', 'tic']);
+    tic.folders = [...tic.folders, _faults];
+    await side(t, 'Todas');
+    await drag(t, 'Entrada 6 de ana', 'Averías');
+    expect(
+      find.text(
+        'No se ha movido: «Averías» es de la cuenta tic, y este mensaje, de ana.',
+      ),
+      findsOneWidget,
+    );
+    await t.pump(_undo);
+    await t.pumpAndSettle();
+    expect(ana.done, isEmpty);
+    expect(find.text('Entrada 6 de ana'), findsOneWidget);
+    // Soltarlo en la carpeta donde ya está no es ningún error.
+    await drag(t, 'Entrada 6 de ana', 'Entrada');
+    expect(find.textContaining('No se ha movido'), findsNothing);
+  });
+
+  _desktop('Con mensajes de dos cuentas van los que pueden', (t) async {
+    final [ana, tic] = await _open(t, users: ['ana', 'tic']);
+    tic.folders = [...tic.folders, _faults];
+    await side(t, 'Todas');
+    for (final title in ['Entrada 6 de ana', 'Entrada 6 de tic']) {
+      await _with(t, LogicalKeyboardKey.controlLeft, find.text(title));
+    }
+    // En el menú, solo las carpetas que tienen las dos.
+    await press(t, 'Más acciones');
+    await tap(t, find.text('Mover a').last);
+    expect(find.text('Curso 1B'), findsNWidgets(2));
+    expect(find.text('Averías'), findsOneWidget);
+    // Con un menú abierto, Esc cierra el menú y deja la selección.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('Mover a'), findsNothing);
+    expect(find.text('2 seleccionados'), findsOneWidget);
+    await t.tap(find.text('Entrada 6 de tic'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('Mover a'), findsNothing);
+    expect(find.text('2 seleccionados'), findsOneWidget);
+    await drag(t, 'Entrada 6 de ana', 'Averías');
+    expect(
+      find.text(
+        'Mensaje movido a Averías. El otro se queda: esa carpeta es de la cuenta tic.',
+      ),
+      findsOneWidget,
+    );
+    // El que se queda sigue seleccionado, para llevarlo a otro sitio.
+    expect(card(t, 'Entrada 6 de ana').marked, isTrue);
+    expect(find.text('Entrada 6 de tic'), findsNothing);
+    await t.pump(_undo);
+    await t.pumpAndSettle();
+    expect(ana.done, isEmpty);
+    expect(tic.done, ['mover 6 a Av']);
   });
 }
