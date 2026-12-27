@@ -89,14 +89,14 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Sin leer.** Marca un mensaje de Entrada como no leído y cierra la ventana: el sobre junto al reloj lleva el número de mensajes sin leer dentro de una circunferencia, y el icono de la barra de ventanas también. Al leerlo baja en los dos. Si cambias la barra a oscura, el sobre se aclara.
 - [x] **Fase 4 (26-12-2026, pantalla virtual, servidor falso con 330 mensajes).** Iconos al pasar el ratón, Ctrl+clic, arrastrar, mensajes anteriores al bajar, búsqueda y ayuda de los atajos.
 - [x] **Deshacer un envío.** Escríbete, pulsa **Enviar** y **Deshacer** antes de 10 segundos: vuelve lo escrito y no llega nada. Repítelo sin deshacer: llega una vez. *(El autor, en su escritorio, 26-12-2026.)*
-- [ ] **Sin red.** Quita la red, escríbete y espera: avisa y encima de la lista sale «Un mensaje sin enviar». Al volver la red sale solo en unos 5 o 10 segundos. *(El 26-12-2026 el autor vio que tardaba demasiado; corregido, falta repetirlo.)*
+- [x] **Sin red.** Quita la red, escríbete y espera: avisa y encima de la lista sale «Un mensaje sin enviar». Al volver la red sale solo en unos 5 o 10 segundos. *(El 26-12-2026 el autor vio que tardaba demasiado; corregido, falta repetirlo.)* *(Comprobado por el autor el 27-12-2026.)*
 - [x] **Reenviar.** Reenvíate un mensaje con un PDF: llegan el texto y el PDF. *(El autor, en su escritorio, 26-12-2026.)*
 - [x] **Varios.** Selecciona tres con Ctrl+clic, archívalos y pulsa **Deshacer**. Arrastra uno a una carpeta: en la web está en ella. *(El autor, en su escritorio, 26-12-2026.)*
 - [x] **Buscar.** Busca una palabra que solo esté dentro de un mensaje antiguo y pulsa Intro: aparece, con el nombre de su carpeta. *(El autor, en su escritorio, 26-12-2026.)*
 - [x] **Reenvío, grupos y sin asunto (26-12-2026, pantalla virtual, servidor falso y demo).** Al volver la red, el mensaje sale en unos 4 segundos; el grupo se despliega y el aviso dice «sin el asunto».
-- [ ] **Nombres.** Escríbete desde una cuenta a la otra: en la lista y al leer sale el nombre, no el usuario. Al redactar, escribe «Jesús» y elige tu ficha: queda el nombre y, al poner el ratón encima, la dirección.
-- [ ] **Un grupo, una ficha.** Pon un grupo en Para: sale una sola ficha con su número. Púlsala, quita a alguien y mira que el grupo siga; con el aspa del grupo se van todos. Sin enviar.
-- [ ] **Sin asunto o sin texto.** Escríbete uno sin asunto y otro sin texto: el aviso lo dice y llegan los dos.
+- [x] **Nombres.** Escríbete desde una cuenta a la otra: en la lista y al leer sale el nombre, no el usuario. Al redactar, escribe «Jesús» y elige tu ficha: queda el nombre y, al poner el ratón encima, la dirección. *(Comprobado por el autor el 27-12-2026.)*
+- [x] **Un grupo, una ficha.** Pon un grupo en Para: sale una sola ficha con su número. Púlsala, quita a alguien y mira que el grupo siga; con el aspa del grupo se van todos. Sin enviar. *(Comprobado por el autor el 27-12-2026.)*
+- [x] **Sin asunto o sin texto.** Escríbete uno sin asunto y otro sin texto: el aviso lo dice y llegan los dos. *(Comprobado por el autor el 27-12-2026.)*
 - [ ] **Mensajes antiguos.** Baja hasta el final de Enviados: llega al primero que enviaste.
 - [ ] **Atajos.** F1 los enseña; prueba las flechas, A, Supr y Ctrl+Intro.
 - [ ] Deja Buzón abierto una mañana: no pide la contraseña ni dice «Demasiadas conexiones seguidas».
@@ -119,7 +119,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Varios en el móvil.** Mantén pulsado un mensaje, toca otros dos y archívalos; **Deshacer** los devuelve. *(El autor, en su móvil, 26-12-2026.)*
 - [x] **Deshacer un envío, enviar sin red y reenviar**, como en el ordenador. *(El autor, en su móvil, 26-12-2026.)*
 - [x] **Un grupo, una ficha (emulador, demo, 26-12-2026).** Elegirlo, desplegarlo, quitar a alguien y ver la dirección al tocar un nombre.
-- [ ] **Nombres, grupos y sin asunto**, como en el ordenador. En el móvil la dirección sale al tocar la ficha.
+- [x] **Nombres, grupos y sin asunto**, como en el ordenador. En el móvil la dirección sale al tocar la ficha. *(Comprobado por el autor el 27-12-2026.)*
 - [ ] **Datos y batería.** Con datos móviles no debe bajar el contenido de fondo; con wifi, hasta 300 MB por cuenta. Míralo en los ajustes de Android, en el uso de datos de Buzón.
 - [ ] En un móvil real: entrar con la cuenta, leer y recibir un mensaje.
 - [ ] Mover un mensaje a Archivo y salir enseguida de Buzón: en la web aparece movido.

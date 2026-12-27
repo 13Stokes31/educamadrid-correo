@@ -86,7 +86,13 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 
 - [x] Aplicar `docs/DISENO.md` en claro y oscuro.
 - [ ] Número de mensajes sin leer en cada carpeta. La lista ya se descarga entera, así que la cuenta puede ser exacta.
-- [ ] «Por responder», «Para leer» y «Avisos» con reglas visibles.
+- [ ] Aplicar el diseño que dictó el autor, cerrado el 27-12-2026: tres columnas, correos en tarjetas agrupadas por fecha, lectura y redacción en la tercera columna, Ajustes y Contactos nuevos, y lo mismo en el móvil. Sustituye a «Por responder», «Para leer» y «Avisos».
+- [ ] Modo claro, oscuro (azul noche) o como el sistema, desde la luna.
+- [ ] Marcas de respondido y bandera; carpetas «Sin leer» y «Marcados».
+- [ ] Conversación plegada en la lectura, solo por las cabeceras del mensaje, nunca por el asunto.
+- [ ] Adjuntos con icono por tipo, miniatura de las imágenes y «Guardar todo».
+- [ ] Menú con el botón derecho; en el móvil, al seleccionar.
+- [ ] Editar un envío programado sin cancelarlo antes: cuándo sale, de, para, asunto, texto y adjuntos (pedido por el autor el 27-12-2026).
 - [x] Vista por fecha. El botón «Grupos o Fecha» llegará con los grupos.
 
 ## Fase 6. Lo que la diferencia
