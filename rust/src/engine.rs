@@ -476,6 +476,10 @@ impl Engine {
                     ..walk
                 };
             }
+            // Ya está entera: los números de sin leer y con bandera pueden haber cambiado.
+            if first == 1 {
+                self.tell(NewsKind::Mail, folder);
+            }
             Ok(())
         })
     }
@@ -1082,6 +1086,22 @@ mod tests {
         let some = e.listing("INBOX", 60).unwrap();
         assert_eq!((some.items.len(), some.older), (60, true));
         assert_eq!(fake.state().logins, 1);
+    }
+    #[test]
+    fn al_acabar_de_bajar_lo_antiguo_se_avisa() {
+        let fake = server(WINDOW as usize + 250);
+        let e = open(&fake, None);
+        e.sync("INBOX", Who::Retry).unwrap();
+        // En segundo plano no baja nada por su cuenta: aquí se le va pidiendo.
+        e.rest(true);
+        let (tx, rx) = mpsc::channel();
+        e.listen(move |n| drop(tx.send((n.kind, n.folder))));
+        thread::sleep(Duration::from_millis(300));
+        while rx.try_recv().is_ok() {}
+        whole(&e);
+        // Una vez, y no con cada tanda: hay que volver a contar, no volver a pintar.
+        let told = rx.try_iter().filter(|n| n.1 == "INBOX").count();
+        assert_eq!(told, 1);
     }
     #[test]
     fn lo_que_cambia_en_lo_antiguo_se_ve_al_actualizar() {

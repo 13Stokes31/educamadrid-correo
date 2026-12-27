@@ -9,10 +9,10 @@ import 'package:material_ui/material_ui.dart';
 import 'fake_account.dart';
 import 'pantalla.dart';
 
-Note _note(int uid, {bool seen = false}) => Note(
+Note _note(int uid, {bool seen = false, Folder folder = inboxFolder}) => Note(
   uid,
   7,
-  inboxFolder,
+  folder,
   seen,
   'Asunto $uid',
   DateTime(2026, 12, 1).add(Duration(minutes: uid)),
@@ -76,6 +76,23 @@ void main() {
     // Quitar la aplicación quita también el número.
     await t.pumpWidget(const SizedBox());
     expect(told.last, 0);
+  });
+  testWidgets('El lateral cuenta también las carpetas sin abrir', (t) async {
+    const archive = Folder(
+      path: 'Archivo',
+      name: 'Archivo',
+      kind: FolderKind.archive,
+    );
+    final a = _Server('ana', [_note(1, seen: true)]);
+    a.folders = [...a.folders, archive];
+    await open(t, [a]);
+    int unread() => a.marks(flagged: false);
+    expect(unread(), 0);
+    // Acaba de bajar, y nadie ha entrado en Archivo.
+    a.copy['Archivo'] = [_note(9, folder: archive), _note(8, folder: archive)];
+    a.tell!(const News(kind: NewsKind.mail, folder: 'Archivo'));
+    await t.pumpAndSettle();
+    expect(unread(), 2);
   });
   testWidgets('Suma las cuentas y lo que no cabe en la lista', (t) async {
     // Los dos más antiguos están sin leer, por debajo de los 200 que se enseñan.

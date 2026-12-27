@@ -505,8 +505,10 @@ class _Home extends State<Home> {
     switch (news.kind) {
       case NewsKind.mail:
         final f = a.folders.where((f) => f.path == news.folder).firstOrNull;
-        // Las que no se han abierto se leerán al abrirlas.
-        if (f != null && a.mail.containsKey(f.path)) await a.reload(f);
+        // Las que no se han abierto se leerán al abrirlas, pero sus números ya se ven.
+        if (f != null) {
+          await (a.mail.containsKey(f.path) ? a.reload(f) : a.count());
+        }
         if (f?.kind == FolderKind.inbox && mounted) announce(a).ignore();
       case NewsKind.folders:
         await a.readFolders();
