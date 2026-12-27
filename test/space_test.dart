@@ -38,14 +38,14 @@ void main() {
     final before = t.getRect(find.byTooltip('Ajustes'));
     final height = t.getSize(find.byType(LinearProgressIndicator).first);
     await t.pumpAndSettle(const Duration(seconds: 1));
-    expect(find.text('548 MB de 5 GB'), findsOneWidget);
+    expect(find.byTooltip('${a.label}: 548 MB de 5 GB (11 %)'), findsOneWidget);
     expect(find.text('4,5 GB libres'), findsOneWidget);
     expect(bar(t).value, closeTo(.107, .001));
     expect(bar(t).color, Tones.light.blue);
     expect(t.getRect(find.byTooltip('Ajustes')), before);
     expect(t.getSize(find.byType(LinearProgressIndicator).first), height);
     expect(
-      t.getBottomLeft(find.text('548 MB de 5 GB')).dy,
+      t.getBottomLeft(find.text('4,5 GB libres')).dy,
       lessThan(before.top),
     );
   });
@@ -72,11 +72,13 @@ void main() {
     // Al llegar los datos no se mueve nada.
     expect(t.getRect(find.byType(LinearProgressIndicator).last), before);
     expect(find.byTooltip('${b.label}: 4,7 GB de 5 GB (94 %)'), findsOneWidget);
-    // Con una sola a la vista, la suya.
+    // Con una sola a la vista, la suya, y con el mismo aspecto.
+    final shape = t.getSize(find.byType(LinearProgressIndicator).first);
     await side(t, a.label);
-    expect(find.text('548 MB de 5 GB'), findsOneWidget);
+    expect(find.text('4,5 GB libres'), findsOneWidget);
     expect(find.text('320 MB libres'), findsNothing);
     expect(bar(t).color, Tones.light.blue);
+    expect(t.getSize(find.byType(LinearProgressIndicator).first), shape);
   });
 
   testWidgets('Sin límite no hay barra', (t) async {

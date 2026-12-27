@@ -202,7 +202,7 @@ class Sidebar extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    _Space(seen, all: shown == null && accounts.length > 1),
+                    _Space(seen),
                     Row(
                       children: [
                         _Foot(
@@ -371,12 +371,11 @@ class _Row extends StatelessWidget {
   }
 }
 
-// Cuánto ocupa el buzón en EducaMadrid y cuánto queda. Con todas las cuentas a la vista, el
-// de la más llena: el sitio de una no le sirve a otra.
+// Cuánto queda en el buzón de EducaMadrid, en una línea por cuenta de las que se ven: el
+// sitio de una no le sirve a otra. Lo ocupado sale en la barra y, con cifras, en su nota.
 class _Space extends StatelessWidget {
   final List<Account> accounts;
-  final bool all;
-  const _Space(this.accounts, {required this.all});
+  const _Space(this.accounts);
 
   static double _part(Account a) => switch (a.quota) {
     final q? => (q.used / q.limit).clamp(0, 1).toDouble(),
@@ -409,7 +408,6 @@ class _Space extends StatelessWidget {
     );
   }
 
-  // Con todas las cuentas, una línea para cada una: el sitio de una no le sirve a otra.
   Widget _line(BuildContext context, Account a) {
     final t = Tones.of(context);
     final big = roomy(context);
@@ -424,7 +422,6 @@ class _Space extends StatelessWidget {
           ? soft.copyWith(color: t.red, fontWeight: FontWeight.w600)
           : soft,
     );
-    final said = q == null ? '' : '${roomSize(q.used)} de ${roomSize(q.limit)}';
     // El texto ya lo dice.
     final bar = ExcludeSemantics(
       child: LinearProgressIndicator(
@@ -438,41 +435,20 @@ class _Space extends StatelessWidget {
     return Tooltip(
       message: q == null
           ? ''
-          : '${all ? a.label : 'Espacio en EducaMadrid'}: $said (${(part * 100).round()} %)',
-      child: all
-          ? Row(
-              children: [
-                Avatar.account(a, size: big ? 24 : 20),
-                const SizedBox(width: 9),
-                Expanded(child: bar),
-                // Todas las barras acaban a la misma altura.
-                Container(
-                  constraints: BoxConstraints(minWidth: big ? 104 : 92),
-                  padding: const EdgeInsets.only(left: 8),
-                  child: free,
-                ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: big ? 7 : 6,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        said,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: soft,
-                      ),
-                    ),
-                    free,
-                  ],
-                ),
-                bar,
-              ],
-            ),
+          : '${a.label}: ${roomSize(q.used)} de ${roomSize(q.limit)} (${(part * 100).round()} %)',
+      child: Row(
+        children: [
+          Avatar.account(a, size: big ? 24 : 20),
+          const SizedBox(width: 9),
+          Expanded(child: bar),
+          // Todas las barras acaban a la misma altura.
+          Container(
+            constraints: BoxConstraints(minWidth: big ? 104 : 92),
+            padding: const EdgeInsets.only(left: 8),
+            child: free,
+          ),
+        ],
+      ),
     );
   }
 }
