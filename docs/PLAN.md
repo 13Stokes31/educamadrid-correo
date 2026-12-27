@@ -4,6 +4,8 @@ Propuesta de la revisión. El autor puede cambiar el orden. No se empieza una fa
 
 Orden acordado el 26-12-2026: fase 1, fase 3, lo que falta de la fase 4, interfaz con lo que falta de la fase 5 y, por último, fase 6. Se para al terminar cada una para que el autor la pruebe.
 
+**Versión 1.0.0** (decidido por el autor el 27-12-2026): cuando esté todo, con la interfaz nueva aplicada y probada por él en el ordenador y en el móvil. Hasta entonces, 0.1.x; cada APK que se le entregue sube el número de versión.
+
 ## Fase 0. Preparar el terreno
 
 - [x] Repositorio Git con la versión 0.1.1 sin cambios como primer commit.
