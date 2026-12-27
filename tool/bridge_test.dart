@@ -165,6 +165,9 @@ Future<void> main() async {
     await engine.close(erase: false);
     await until('el fin de los avisos', () async => over);
     fake.stdin.writeln('cortar');
+    // Atiende las órdenes por turno: si contesta a la segunda, ya ha hecho la primera.
+    fake.stdin.writeln('ver');
+    await said.moveNext();
     engine = await open();
     list = await engine.listing(folder: 'INBOX', most: 200);
     check(list.items.length == 4, 'la lista sin red');
@@ -181,6 +184,8 @@ Future<void> main() async {
     );
 
     fake.stdin.writeln('volver');
+    fake.stdin.writeln('ver');
+    await said.moveNext();
     await engine.sync_(folder: 'INBOX', asked: true);
     fake.stdin.writeln('ver');
     await said.moveNext();
