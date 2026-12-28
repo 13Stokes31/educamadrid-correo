@@ -96,12 +96,12 @@ function Esconde {
   Espera 'al cerrar se esconde' { (Apuntado 'escondida true') -and -not [Mano]::IsWindowVisible($v) }
 }
 # El aviso sale abajo a la derecha, encima de la barra, con los dos botones en su parte de
-# abajo. Windows no lo deja buscar por su nombre.
-function PulsaAviso($captura, $que) {
+# abajo. Windows no lo deja buscar por su nombre. `$que` es de Espera: aqui no se puede usar.
+function PulsaAviso($captura, $boton) {
   Start-Sleep 2
   Captura $captura
   $p = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-  switch ($que) {
+  switch ($boton) {
     'abrir' { [Mano]::Pulsar($p.Right - 200, $p.Bottom - 125, $false) }
     'responder' { [Mano]::Pulsar($p.Right - 283, $p.Bottom - 44, $false) }
     'eliminar' { [Mano]::Pulsar($p.Right - 115, $p.Bottom - 44, $false) }
@@ -113,8 +113,8 @@ function PulsaAviso($captura, $que) {
     Start-Sleep -Milliseconds 50
   }
   Captura "$captura-pulsado"
-  Espera "al pulsar $que llega cual es" { Apuntado "$que uno/7" }
-  if ($que -eq 'eliminar') {
+  Espera "al pulsar $boton llega cual es" { Apuntado "$boton uno/7" }
+  if ($boton -eq 'eliminar') {
     Espera 'y la ventana sigue escondida' { -not [Mano]::IsWindowVisible($v) }
   } else {
     Espera 'y la ventana queda delante' { [Mano]::IsWindowVisible($v) -and [Mano]::GetForegroundWindow() -eq $v }
