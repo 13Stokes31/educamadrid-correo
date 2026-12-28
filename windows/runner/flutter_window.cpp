@@ -15,6 +15,8 @@
 
 namespace {
 
+constexpr UINT_PTR kFrontTimer = 1;
+
 // Un dato de texto de los que manda Dart.
 std::string Field(const flutter::EncodableValue* arguments, const char* name) {
   const auto* map = std::get_if<flutter::EncodableMap>(arguments);
@@ -89,13 +91,20 @@ void FlutterWindow::Reveal() {
   TrayHide();
   HWND window = GetHandle();
   ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
+  BringToFront();
+  // El aviso que se acaba de pulsar tarda un poco en irse y puede volver a ponerse delante.
+  front_tries_ = 5;
+  ::SetTimer(window, kFrontTimer, 150, nullptr);
+  if (flutter_controller_) flutter_controller_->ForceRedraw();
+}
+
+void FlutterWindow::BringToFront() {
   // Windows solo deja ponerse delante a quien acaba de recibir algo del ratón o del teclado, y
   // el clic en un aviso no cuenta. Basta con un movimiento del ratón que no mueve nada.
   INPUT nothing = {};
   nothing.type = INPUT_MOUSE;
   ::SendInput(1, &nothing, sizeof(nothing));
-  ::SetForegroundWindow(window);
-  if (flutter_controller_) flutter_controller_->ForceRedraw();
+  ::SetForegroundWindow(GetHandle());
 }
 
 // Lo que haría Flutter, que solo pregunta si no ve otra ventana en el programa. Cuenta también
@@ -228,6 +237,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_TIMER:
+      if (wparam != kFrontTimer) break;
+      if (!::IsWindowVisible(hwnd) || front_tries_-- <= 0) {
+        ::KillTimer(hwnd, kFrontTimer);
+      } else if (::GetForegroundWindow() != hwnd) {
+        BringToFront();
+      }
+      return 0;
     case kNoticeMessage: {
       const std::unique_ptr<std::string> id(reinterpret_cast<std::string*>(lparam));
       Reveal();

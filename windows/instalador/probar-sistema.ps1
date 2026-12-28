@@ -19,6 +19,16 @@ public static class Mano {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr v);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr v, System.Text.StringBuilder t, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr v, out uint p);
+  // Que ventana esta delante: numero, clase y programa.
+  public static string Delante() {
+    IntPtr v = GetForegroundWindow(); uint p = 0; var t = new System.Text.StringBuilder(200);
+    if (v == IntPtr.Zero) return "ninguna";
+    GetClassNameW(v, t, 200); GetWindowThreadProcessId(v, out p);
+    string n = "?"; try { n = System.Diagnostics.Process.GetProcessById((int)p).ProcessName; } catch {}
+    return v + " " + t + " " + n;
+  }
   [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr v, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr v, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
@@ -91,6 +101,13 @@ function PulsaAviso($captura) {
   Captura $captura
   $p = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   [Mano]::Pulsar($p.Right - 200, $p.Bottom - 60, $false)
+  $antes = ''
+  for ($i = 0; $i -lt 60; $i++) {
+    $ahora = [Mano]::Delante()
+    if ($ahora -ne $antes) { "  delante a los $($i * 50) ms: $ahora"; $antes = $ahora }
+    Start-Sleep -Milliseconds 50
+  }
+  Captura "$captura-pulsado"
   Espera 'al pulsar el aviso llega cual es' { Apuntado 'pulsado uno/7' }
   Espera 'y la ventana queda delante' { [Mano]::IsWindowVisible($v) -and [Mano]::GetForegroundWindow() -eq $v }
 }
