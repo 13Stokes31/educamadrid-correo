@@ -89,6 +89,11 @@ void FlutterWindow::Reveal() {
   TrayHide();
   HWND window = GetHandle();
   ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
+  // Windows solo deja ponerse delante a quien acaba de recibir algo del ratón o del teclado, y
+  // el clic en un aviso no cuenta. Basta con un movimiento del ratón que no mueve nada.
+  INPUT nothing = {};
+  nothing.type = INPUT_MOUSE;
+  ::SendInput(1, &nothing, sizeof(nothing));
   ::SetForegroundWindow(window);
   if (flutter_controller_) flutter_controller_->ForceRedraw();
 }
