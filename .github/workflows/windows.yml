@@ -49,6 +49,10 @@ jobs:
       - name: Abrir la demo
         run: .\windows\instalador\probar.ps1
 
+      - name: Avisos, icono junto al reloj, enlaces y adjuntos
+        if: "!cancelled()"
+        run: .\windows\instalador\probar-sistema.ps1
+
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

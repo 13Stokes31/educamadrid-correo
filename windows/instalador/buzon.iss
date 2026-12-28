@@ -39,5 +39,18 @@ Source: "..\..\build\buzon\*"; DestDir: "{app}"; Flags: recursesubdirs ignorever
 Name: "{autoprograms}\Buzón"; Filename: "{app}\buzon.exe"
 Name: "{autodesktop}\Buzón"; Filename: "{app}\buzon.exe"; Tasks: escritorio
 
+[Registry]
+; Lo que Buzón apunta para poder avisar: windows/runner/notices.cpp.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\org.proyectocorreo.buzon"; Flags: dontcreatekey uninsdeletekey
+
 [Run]
 Filename: "{app}\buzon.exe"; Description: "{cm:LaunchProgram,Buzón}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Abierto, aunque sea junto al reloj, no se podría borrar.
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  while Result and CheckForMutexes('org.proyectocorreo.buzon') do
+    Result := SuppressibleMsgBox('Buzón sigue abierto. Si no ves su ventana, elige «Salir» en el sobre que hay junto al reloj. Después pulsa Aceptar.', mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
+end;

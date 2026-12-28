@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
 
-// La ventana en Linux (linux/runner/my_application.cc). Escondida, deja un icono junto al
-// reloj con «Abrir Buzón» y «Salir». En los demás sistemas no hace nada.
+// La ventana en Linux (linux/runner/my_application.cc) y en Windows
+// (windows/runner/flutter_window.cpp). Escondida, deja un icono junto al reloj con «Abrir
+// Buzón» y «Salir». En Android no hace nada.
 const _channel = MethodChannel('buzon/ventana');
 
 // Dice si se ha escondido. Sin sitio para el icono no se esconde: no habría cómo volver.
@@ -22,7 +23,8 @@ Future<void> showWindow() async {
   }
 }
 
-// Los mensajes sin leer, para el número del icono junto al reloj y el de la barra de ventanas.
+// Los mensajes sin leer, para el número del icono junto al reloj y, en Linux, el de la
+// barra de ventanas.
 Future<void> showUnread(int count) async {
   try {
     await _channel.invokeMethod<void>('sinleer', count);

@@ -43,10 +43,7 @@ extension AttachmentInfo on Attachment {
   // La extensión decide con qué se abre: se enseña siempre, aunque el nombre no quepa.
   String get extension =>
       name.contains('.') ? name.split('.').last.toLowerCase() : '';
-  bool get canOpen =>
-      (Platform.isLinux || Platform.isAndroid) &&
-      !damaged &&
-      _documents.contains(extension);
+  bool get canOpen => !damaged && _documents.contains(extension);
   String get size => damaged ? 'vacío o dañado' : fileSize(data.length);
 }
 
@@ -65,6 +62,18 @@ String _imageKind(List<int> data) => switch (data) {
   _ => 'jpg',
 };
 
+// Windows guarda junto al archivo que viene de internet, como hacen los navegadores: así
+// Word y Excel lo abren protegido, sin ejecutar lo que lleve dentro.
+Future<void> markForeign(String path) async {
+  if (!Platform.isWindows) return;
+  try {
+    await File('$path:Zone.Identifier')
+        .writeAsString('[ZoneTransfer]\r\nZoneId=3\r\n');
+  } on FileSystemException {
+    // Una memoria USB no suele admitirlo.
+  }
+}
+
 // Los adjuntos abiertos viven en una carpeta temporal privada, que se borra al
 // cerrar la sesión o la aplicación.
 class AttachmentFiles {
@@ -74,11 +83,14 @@ class AttachmentFiles {
         suggestedName: name,
         confirmButtonText: 'Guardar',
       ))?.path;
-  // Si el diálogo de guardar pregunta él mismo antes de reemplazar. El del escritorio sí; el
-  // de GTK, no. Lo decide linux/runner/my_application.cc al arrancar.
-  bool asksToReplace = Platform.environment['GTK_USE_PORTAL'] == '1';
-  Future<void> Function(String path) launch = (path) =>
-      Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
+  // Si el diálogo de guardar pregunta él mismo antes de reemplazar. El de Windows y el del
+  // escritorio sí; el de GTK, no. Lo decide linux/runner/my_application.cc al arrancar.
+  bool asksToReplace =
+      Platform.isWindows || Platform.environment['GTK_USE_PORTAL'] == '1';
+  // En Windows lo hace windows/runner/flutter_window.cpp.
+  Future<void> Function(String path) launch = (path) => Platform.isWindows
+      ? _system.invokeMethod('abrir', {'path': path})
+      : Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
 
   Future<List<XFile>> Function() askFiles = () =>
       openFiles(confirmButtonText: 'Adjuntar');
@@ -115,9 +127,9 @@ class AttachmentFiles {
   }
 
   // En Android lo hace MainActivity.kt, que también tiene su propia carpeta temporal.
-  static const _android = MethodChannel('buzon/adjuntos');
+  static const _system = MethodChannel('buzon/adjuntos');
   Future<bool> saveOnAndroid(Attachment a) async =>
-      await _android.invokeMethod('guardar', {'name': a.name, 'data': a.data});
+      await _system.invokeMethod('guardar', {'name': a.name, 'data': a.data});
 
   Future<String?> Function() askFolder = () =>
       getDirectoryPath(confirmButtonText: 'Guardar aquí');
@@ -127,7 +139,7 @@ class AttachmentFiles {
   Future<String?> saveAll(List<Attachment> all) async {
     if (Platform.isAndroid) {
       // Va a Descargas sin preguntar. Antes de Android 10 no se puede, y se elige una carpeta.
-      return switch (await _android.invokeMethod<Object>('guardarTodo', {
+      return switch (await _system.invokeMethod<Object>('guardarTodo', {
         'names': [for (final a in all) a.name],
         'data': [for (final a in all) a.data],
       })) {
@@ -141,11 +153,13 @@ class AttachmentFiles {
     for (final a in all) {
       final end = a.name.contains('.') ? '.${a.name.split('.').last}' : '';
       final start = a.name.substring(0, a.name.length - end.length);
-      var file = File('$folder/${a.name}');
+      final slash = Platform.pathSeparator;
+      var file = File('$folder$slash${a.name}');
       for (var i = 2; file.existsSync(); i++) {
-        file = File('$folder/$start ($i)$end');
+        file = File('$folder$slash$start ($i)$end');
       }
       await file.writeAsBytes(a.data);
+      await markForeign(file.path);
     }
     return folder;
   }
@@ -154,25 +168,54 @@ class AttachmentFiles {
 
   Future<void> open(Attachment a) async {
     if (Platform.isAndroid) {
-      await _android.invokeMethod('abrir', {'name': a.name, 'data': a.data});
+      await _system.invokeMethod('abrir', {'name': a.name, 'data': a.data});
       return;
     }
     final dir = _dir ??= await Directory.systemTemp.createTemp('buzon-');
-    final file = File('${(await dir.createTemp()).path}/${a.name}');
+    final file = File(
+      '${(await dir.createTemp()).path}${Platform.pathSeparator}${a.name}',
+    );
     await file.writeAsBytes(a.data);
+    await markForeign(file.path);
     // Solo lectura: lo que se escribiera en esta copia se perdería al cerrar.
-    await Process.run('chmod', ['400', file.path]);
+    if (Platform.isWindows) {
+      await Process.run('attrib', ['+R', file.path]);
+    } else {
+      await Process.run('chmod', ['400', file.path]);
+    }
     await launch(file.path);
   }
 
   void clear() {
-    if (Platform.isAndroid) _android.invokeMethod('limpiar').ignore();
+    if (Platform.isAndroid) _system.invokeMethod('limpiar').ignore();
+    final dir = _dir;
+    if (dir != null && _erase(dir)) _dir = null;
+  }
+
+  // Dice si ya no queda nada. Windows no deja borrar lo que otro programa tenga abierto: se
+  // quita lo demás, y eso, la próxima vez.
+  static bool _erase(Directory dir) {
     try {
-      _dir?.deleteSync(recursive: true);
+      for (final part in [...dir.listSync(), dir]) {
+        try {
+          part.deleteSync(recursive: true);
+        } on FileSystemException {
+          // Sigue abierto.
+        }
+      }
     } on FileSystemException {
-      // Ya no está: no queda nada que limpiar.
+      // Ya no está.
     }
-    _dir = null;
+    return !dir.existsSync();
+  }
+
+  // Lo que no se pudo borrar al cerrar Buzón la última vez.
+  void clearOld() {
+    if (!Platform.isWindows) return;
+    for (final old in Directory.systemTemp.listSync()) {
+      final name = old.path.split(Platform.pathSeparator).last;
+      if (old is Directory && name.startsWith('buzon-')) _erase(old);
+    }
   }
 }
 
@@ -229,6 +272,7 @@ class AttachmentStrip extends StatelessWidget {
         return;
       }
       File(path).writeAsBytesSync(a.data);
+      await markForeign(path);
       notify('Guardado en $path');
     } catch (_) {
       notify('No se ha podido guardar. Prueba en otra carpeta.');

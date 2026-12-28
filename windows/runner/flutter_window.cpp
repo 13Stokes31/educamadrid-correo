@@ -1,13 +1,46 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+#include <shellapi.h>
+
 #include <optional>
+#include <string>
+#include <utility>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "notices.h"
+#include "tray.h"
+#include "utils.h"
+
+namespace {
+
+// Un dato de texto de los que manda Dart.
+std::string Field(const flutter::EncodableValue* arguments, const char* name) {
+  const auto* map = std::get_if<flutter::EncodableMap>(arguments);
+  if (map == nullptr) return "";
+  const auto found = map->find(flutter::EncodableValue(name));
+  if (found == map->end()) return "";
+  const auto* text = std::get_if<std::string>(&found->second);
+  return text == nullptr ? "" : *text;
+}
+
+// Abre algo con el programa predeterminado. Da más de 32 si ha podido.
+bool Open(HWND window, const std::wstring& what) {
+  return reinterpret_cast<INT_PTR>(::ShellExecuteW(window, L"open", what.c_str(), nullptr,
+                                                   nullptr, SW_SHOWNORMAL)) > 32;
+}
+
+}  // namespace
+
+UINT ShowYourself() {
+  static const UINT message = ::RegisterWindowMessageW(L"org.proyectocorreo.buzon.mostrar");
+  return message;
+}
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() { TrayHide(); }
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -27,6 +60,18 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  auto channel = [this](const char* name, void (FlutterWindow::*act)(const Call&, Result)) {
+    auto made = std::make_unique<Channel>(flutter_controller_->engine()->messenger(), name,
+                                          &flutter::StandardMethodCodec::GetInstance());
+    made->SetMethodCallHandler([this, act](const Call& call, Result result) {
+      (this->*act)(call, std::move(result));
+    });
+    return made;
+  };
+  window_ = channel("buzon/ventana", &FlutterWindow::OnWindowCall);
+  notices_ = channel("buzon/avisos", &FlutterWindow::OnNoticesCall);
+  files_ = channel("buzon/adjuntos", &FlutterWindow::OnFilesCall);
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -39,7 +84,81 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::Reveal() {
+  TrayHide();
+  HWND window = GetHandle();
+  ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
+  ::SetForegroundWindow(window);
+  if (flutter_controller_) flutter_controller_->ForceRedraw();
+}
+
+void FlutterWindow::Quit() {
+  if (window_) window_->InvokeMethod("salir", nullptr);
+}
+
+void FlutterWindow::OnWindowCall(const Call& call, Result result) {
+  if (call.method_name() == "mostrar") {
+    Reveal();
+    result->Success();
+  } else if (call.method_name() == "sinleer") {
+    TrayUnread(call.arguments()->LongValue());
+    result->Success();
+  } else if (call.method_name() == "esconder") {
+    const bool hidden = TrayShow(GetHandle());
+    if (hidden) ::ShowWindow(GetHandle(), SW_HIDE);
+    result->Success(flutter::EncodableValue(hidden));
+  } else {
+    result->NotImplemented();
+  }
+}
+
+void FlutterWindow::OnNoticesCall(const Call& call, Result result) {
+  if (call.method_name() == "permiso") {
+    if (NoticesReady(GetHandle())) {
+      result->Success(flutter::EncodableValue(true));
+    } else {
+      result->Error("avisos");
+    }
+  } else if (call.method_name() == "avisar") {
+    const auto* data = call.arguments();
+    if (NoticeShow(Field(data, "id"), Field(data, "title"), Field(data, "body"))) {
+      result->Success();
+    } else {
+      result->Error("avisos");
+    }
+  } else if (call.method_name() == "quitar") {
+    NoticesClear();
+    result->Success();
+  } else {
+    result->NotImplemented();
+  }
+}
+
+void FlutterWindow::OnFilesCall(const Call& call, Result result) {
+  std::wstring what;
+  if (call.method_name() == "enlace") {
+    what = Utf16FromUtf8(Field(call.arguments(), "url"));
+    // Cualquier otra cosa podría poner en marcha un programa.
+    if (what.rfind(L"https://", 0) != 0 && what.rfind(L"http://", 0) != 0) what.clear();
+  } else if (call.method_name() == "abrir") {
+    // Dart ya ha comprobado que es un documento.
+    what = Utf16FromUtf8(Field(call.arguments(), "path"));
+  } else {
+    result->NotImplemented();
+    return;
+  }
+  if (!what.empty() && Open(GetHandle(), what)) {
+    result->Success();
+  } else {
+    result->Error("abrir");
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  TrayHide();
+  window_.reset();
+  notices_.reset();
+  files_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -61,9 +180,37 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (message == ShowYourself()) {
+    Reveal();
+    return 0;
+  }
+  switch (TrayHandle(hwnd, message, wparam, lparam)) {
+    case TrayAct::kOpen:
+      Reveal();
+      break;
+    case TrayAct::kQuit:
+      Quit();
+      break;
+    case TrayAct::kNone:
+      break;
+  }
+
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+    case kNoticeMessage: {
+      const std::unique_ptr<std::string> id(reinterpret_cast<std::string*>(lparam));
+      Reveal();
+      if (notices_) {
+        notices_->InvokeMethod("abrir", std::make_unique<flutter::EncodableValue>(*id));
+      }
+      return 0;
+    }
+    case WM_ENDSESSION:
+      // Se apaga el equipo, o el instalador quiere poner otra versión: cerrar la ventana solo
+      // la escondería.
+      if (wparam) Quit();
       break;
   }
 

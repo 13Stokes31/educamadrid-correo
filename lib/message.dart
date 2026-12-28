@@ -38,11 +38,11 @@ bool isTrusted(Uri link) =>
 
 // Se cambia en las pruebas.
 Future<void> Function(String url) launchLink = (url) async {
-  if (Platform.isAndroid) {
+  if (Platform.isLinux) {
+    await Process.start('xdg-open', [url], mode: ProcessStartMode.detached);
+  } else {
     const channel = MethodChannel('buzon/adjuntos');
     await channel.invokeMethod('enlace', {'url': url});
-  } else {
-    await Process.start('xdg-open', [url], mode: ProcessStartMode.detached);
   }
 };
 

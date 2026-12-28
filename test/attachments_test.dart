@@ -33,7 +33,7 @@ void main() {
       expect(_file(name).canOpen, isFalse, reason: name);
     }
     expect(_file('acta.pdf', 0).canOpen, isFalse);
-  }, testOn: 'linux');
+  });
   test('El tamaño se lee bien', () {
     expect(_file('a', 0).size, 'vacío o dañado');
     expect(_file('a', 900).size, '900 bytes');

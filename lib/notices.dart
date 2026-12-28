@@ -6,8 +6,8 @@ import 'contacts.dart' show storedBook;
 import 'service.dart';
 import 'widgets.dart';
 
-// Avisos de correo nuevo del sistema. Los enseñan linux/runner/my_application.cc y, en
-// Android, Notices.kt. En Windows todavía no hay.
+// Avisos de correo nuevo del sistema. Los enseñan linux/runner/my_application.cc,
+// windows/runner/notices.cpp y, en Android, Notices.kt.
 const _channel = MethodChannel('buzon/avisos');
 
 // `count`: de cuántos correos habla.

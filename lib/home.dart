@@ -200,6 +200,7 @@ class _Home extends State<Home> {
         'Se ha cerrado la sesión tras ${Idle.limit.inMinutes} minutos sin usar Buzón.',
       ),
     );
+    attachmentFiles.clearOld();
     onQuit(() async {
       if (!await mayClose()) return;
       await settle();

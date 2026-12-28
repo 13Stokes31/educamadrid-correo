@@ -13,6 +13,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // Una sola a la vez: abrirla de nuevo enseña la que estaba en segundo plano. Dos a la vez
+  // se estorbarían en la copia de los correos.
+  const HANDLE only = ::CreateMutexW(nullptr, FALSE, L"Local\\org.proyectocorreo.buzon");
+  if (only != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    ::AllowSetForegroundWindow(ASFW_ANY);
+    ::PostMessageW(HWND_BROADCAST, ShowYourself(), 0, 0);
+    return EXIT_SUCCESS;
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
