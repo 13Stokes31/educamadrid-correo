@@ -101,6 +101,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] **Copia local.** En un equipo propio, abre unos mensajes, sal de Buzón, quita la red y ábrelo: salen la lista y esos mensajes. Al volver la red se actualiza solo.
 - [ ] **Correo nuevo.** Con Buzón abierto, escríbete desde otra cuenta: aparece en menos de medio minuto sin pulsar nada.
 - [ ] **Avisos en Linux.** En un equipo propio, cierra la ventana y escríbete desde otra cuenta: sale el aviso y, al pulsarlo, vuelve la ventana, delante de las demás, con ese mensaje.
+- [ ] **Botones del aviso, en el ordenador y en el móvil.** Escríbete desde otra cuenta. **Responder** abre Buzón con la respuesta empezada, y **Eliminar** lleva el mensaje a la papelera sin abrir la ventana. En el móvil, pruébalo también con Buzón cerrado.
 - [ ] **Avisos en el móvil.** Acepta los avisos, cierra Buzón y escríbete: llega en 15 minutos o algo más. Comprueba al día siguiente que siguen llegando: algunos móviles frenan las aplicaciones en segundo plano.
 - [ ] **Deslizar en el móvil.** Hacia la derecha archiva y hacia la izquierda manda a la papelera; **Deshacer** lo devuelve. Comprueba que no salta sin querer al subir y bajar por la lista.
 - [ ] **Eliminar.** En la papelera, abre un mensaje que no quieras y pulsa **Eliminar**: pregunta antes y desaparece también de la web. **Vaciar** hace lo mismo con todos.
@@ -131,7 +132,7 @@ Lo que Buzón le pide a Windows se prueba solo al compilar en GitHub, sin cuenta
 - [ ] **Instalador.** Se instala sin pedir administrador, encima de la versión que hubiera y aunque Buzón esté abierto junto al reloj.
 - [ ] **Con una cuenta.** Entra, lee, envíate un mensaje y guarda un adjunto.
 - [ ] **Segundo plano.** Con **Este equipo es mío**, cierra la ventana: junto al reloj, quizá tras la flecha **^**, queda el sobre con el número de mensajes sin leer. Al pulsarlo vuelve la ventana.
-- [ ] **Avisos.** Con la ventana cerrada, escríbete desde otra cuenta: sale el aviso y, al pulsarlo, se abre ese mensaje.
+- [ ] **Avisos.** Con la ventana cerrada, escríbete desde otra cuenta: sale el aviso y, al pulsarlo, se abre ese mensaje. Prueba también sus dos botones.
 - [ ] **Enlaces y adjuntos.** Un enlace se abre en tu navegador, y un PDF y un Word, en su programa.
 - [ ] **Al reiniciar el equipo**, no pide la contraseña si lo marcaste como tuyo.
 

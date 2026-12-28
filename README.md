@@ -95,10 +95,10 @@ En un equipo propio:
 
 ## Avisos
 
-En un equipo propio, Buzón avisa del correo nuevo con las notificaciones del sistema: quién escribe, el asunto y, con varias cuentas, a cuál llega. Al pulsar el aviso se abre el mensaje. Si Buzón está delante no avisa, porque el mensaje ya aparece en la lista, y al volver a la aplicación se retiran los que hubiera. En un equipo compartido no hay avisos: enseñarían a otros quién te escribe.
+En un equipo propio, Buzón avisa del correo nuevo con las notificaciones del sistema: quién escribe, el asunto y, con varias cuentas, a cuál llega. Al pulsar el aviso se abre el mensaje. Lleva dos botones: **Responder** abre Buzón con la respuesta empezada y **Eliminar** manda el mensaje a la papelera sin abrir la ventana. Si no se puede eliminar, lo dice otro aviso. Cuando llegan más de tres mensajes a la vez sale un solo aviso, sin botones. Si Buzón está delante no avisa, porque el mensaje ya aparece en la lista, y al volver a la aplicación se retiran los que hubiera. En un equipo compartido no hay avisos: enseñarían a otros quién te escribe.
 
 - **Linux y Windows:** en cuanto llega, con un margen de unos 20 segundos, mientras Buzón esté abierto o en segundo plano.
-- **Android:** también con Buzón cerrado. Mira el correo cada 15 minutos, solo con red y sin batería baja, y Android puede retrasarlo con el móvil en reposo. La primera vez pregunta si se quieren avisos. Con la pantalla bloqueada, que se vea quién escribe o solo «Correo nuevo» lo decide el ajuste del móvil sobre contenido privado.
+- **Android:** también con Buzón cerrado. Mira el correo cada 15 minutos, solo con red y sin batería baja, y Android puede retrasarlo con el móvil en reposo. La primera vez pregunta si se quieren avisos. **Eliminar** espera a que haya red y, con el móvil bloqueado, pide desbloquearlo antes. Con la pantalla bloqueada, que se vea quién escribe o solo «Correo nuevo» lo decide el ajuste del móvil sobre contenido privado.
 
 En **Ajustes** se apagan y se elige qué enseñan: nombre y asunto, solo el nombre o solo «Correo nuevo». Si EducaMadrid rechaza la contraseña guardada, Android deja de mirar y lo dice, para no bloquear la cuenta, hasta que se abra Buzón.
 
