@@ -33,12 +33,14 @@ function Captura($nombre) {
 }
 
 function Probar($programa, $nombre) {
-  # La demo no usa el motor: se comprueba aparte que se puede cargar.
-  $motor = Join-Path (Split-Path $programa) 'correo_core.dll'
-  if ([Raton]::LoadLibraryW($motor) -eq [IntPtr]::Zero) { throw "No se carga $motor" }
-  $buzon = Start-Process $programa -PassThru
+  Start-Process $programa
   Start-Sleep 12
-  $buzon.Refresh()
+  # La portable abre otro programa, el que lleva dentro.
+  $buzon = Get-Process buzon -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $buzon) { throw "$nombre no se abre" }
+  # La demo no usa el motor: se comprueba aparte que se puede cargar.
+  $motor = Join-Path (Split-Path $buzon.Path) 'correo_core.dll'
+  if ([Raton]::LoadLibraryW($motor) -eq [IntPtr]::Zero) { throw "No se carga $motor" }
   if ($buzon.HasExited) { throw "$nombre se ha cerrado solo: $($buzon.ExitCode)" }
   "$nombre abierta: '$($buzon.MainWindowTitle)'"
   $v = $buzon.MainWindowHandle
@@ -63,10 +65,23 @@ function Probar($programa, $nombre) {
   "$nombre se cierra bien"
 }
 
-$zip = Get-Item build\entrega\*-portable.zip
-$carpeta = Join-Path $env:RUNNER_TEMP "Buz$([char]0xF3)n de prueba"
-Expand-Archive $zip $carpeta
-Probar (Join-Path $carpeta 'buzon\buzon.exe') 'portable'
+# Desde una carpeta con espacios y acentos, y con una version anterior que debe quitar.
+$carpeta = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP "Buz$([char]0xF3)n de prueba")
+Copy-Item build\entrega\*-portable.exe $carpeta
+$portable = (Get-Item "$carpeta\*-portable.exe").FullName
+$dentro = "$env:LOCALAPPDATA\Buzon portable"
+New-Item -ItemType Directory "$dentro\anterior\data" | Out-Null
+Set-Content "$dentro\anterior\buzon.exe" 'x'
+Probar $portable 'portable'
+$quedan = @(Get-ChildItem $dentro)
+if ($quedan.Count -ne 1) { throw "En la carpeta de la portable quedan: $($quedan.Name)" }
+$antes = @(Get-ChildItem build\buzon -Recurse -File).Count
+$ahora = @(Get-ChildItem $quedan[0].FullName -Recurse -File).Count
+if ($antes -ne $ahora) { throw "La portable lleva $ahora archivos de $antes" }
+$hecha = $quedan[0].CreationTime
+Probar $portable 'portable-otra-vez'
+if ((Get-Item $quedan[0].FullName).CreationTime -ne $hecha) { throw 'Se prepara cada vez' }
+'La portable se prepara una sola vez'
 
 $instalador = Get-Item build\entrega\*-instalador.exe
 $i = Start-Process $instalador '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
