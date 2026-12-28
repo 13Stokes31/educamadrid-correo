@@ -102,12 +102,13 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 
 Pedida por el autor el 27-12-2026, mientras usa unos días la 1.0.2. Sobre todo, que Windows haga lo mismo que Linux.
 
-- [ ] Windows: abrir los enlaces de los mensajes en el navegador predeterminado (M20).
-- [ ] Windows: abrir los adjuntos con el programa del sistema, solo los tipos que ya se abren en Linux.
+- [x] Windows: abrir los enlaces de los mensajes en el navegador predeterminado (M20).
+- [x] Windows: abrir los adjuntos con el programa del sistema, solo los tipos que ya se abren en Linux.
 - [ ] Windows: avisos de correo nuevo, al momento y con el mismo ajuste de cuánto enseñan.
-- [ ] Windows: icono junto al reloj, con el número de mensajes sin leer, para seguir en segundo plano al cerrar la ventana.
+- [x] Windows: icono junto al reloj, con el número de mensajes sin leer, para seguir en segundo plano al cerrar la ventana.
+- [x] Windows: la versión portable, en un solo archivo (pedido por el autor el 27-12-2026).
 - [ ] Windows: probarlo con una cuenta real, el instalador y la portable, también en un equipo que no deje instalar programas. Lo tiene que hacer el autor.
-- [ ] Linux: añadir `xdg-utils` a lo que necesita el paquete de AUR. Sin él no se abren enlaces ni adjuntos.
+- [x] Linux: añadir `xdg-utils` a lo que necesita el paquete de AUR. Sin él no se abren enlaces ni adjuntos.
 - [ ] Corregir lo que el autor encuentre estos días con la 1.0.2.
 
 Terminada cuando la demo de Windows abra enlaces y adjuntos, avise y siga en segundo plano, y el autor la dé por buena.
