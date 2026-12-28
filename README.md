@@ -10,12 +10,44 @@ Cliente de correo libre para EducaMadrid, en Linux, Android y Windows. Junta var
 
 ## Instalar
 
-Los archivos están en [la última versión](https://github.com/13Stokes31/educamadrid-correo/releases/latest).
+| Sistema | Versión 1.1.0 |
+|---|---|
+| Windows, instalable | [buzon-1.1.0-windows-instalador.exe](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.1.0/buzon-1.1.0-windows-instalador.exe) |
+| Windows, portable | [buzon-1.1.0-windows-portable.exe](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.1.0/buzon-1.1.0-windows-portable.exe) |
+| Android | [buzon-1.1.0.apk](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.1.0/buzon-1.1.0.apk) |
+| Arch Linux y derivados, desde AUR | [educamadrid-correo-bin](https://aur.archlinux.org/packages/educamadrid-correo-bin) |
+| Otro Linux, a mano | [buzon-1.1.0-linux-x86_64.tar.gz](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.1.0/buzon-1.1.0-linux-x86_64.tar.gz) |
 
-- **Arch y derivados:** está en AUR como [`educamadrid-correo-bin`](https://aur.archlinux.org/packages/educamadrid-correo-bin); por ejemplo, `paru -S educamadrid-correo-bin`. Queda en el menú de aplicaciones y como `buzon` en el terminal, y se actualiza con el resto del sistema.
-- **Otro Linux x86-64:** descomprime el `.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.34 o posterior, como en Ubuntu 22.04 o Debian 12.
-- **Android 7 o posterior, de 64 bits:** abre el `.apk` en el móvil. Para actualizar, instálalo encima, sin desinstalar: así no se pierden las cuentas.
-- **Windows 10 y 11, de 64 bits:** hay dos versiones. La que acaba en `-instalador.exe` se instala solo para tu usuario y no pide administrador. La que acaba en `-portable.exe` no se instala: es un único archivo que se abre desde donde esté. La primera vez deja lo que necesita en `%LOCALAPPDATA%\Buzon portable`; para quitarla, borra esa carpeta y el archivo. Windows puede avisar de que no conoce la aplicación, porque no está firmada: **Más información** y **Ejecutar de todas formas**. Si el equipo tiene bloqueados los programas, puede que no deje abrir ninguna de las dos. No se ha probado con una cuenta real.
+Todas las versiones y sus cambios están en [la página de descargas](https://github.com/13Stokes31/educamadrid-correo/releases).
+
+### Windows 10 y 11, de 64 bits
+
+- **Instalable:** abre el archivo y sigue los pasos. Se instala solo para tu usuario, no pide administrador y queda en el menú Inicio. Para quitarlo, usa **Aplicaciones instaladas** en la configuración de Windows.
+- **Portable:** no se instala. Es un único archivo que se abre desde donde esté, también desde un USB. La primera vez deja lo que necesita en `%LOCALAPPDATA%\Buzon portable`; para quitarla, borra esa carpeta y el archivo.
+
+Windows puede avisar de que no conoce la aplicación, porque no está firmada: pulsa **Más información** y **Ejecutar de todas formas**. Si el equipo tiene bloqueados los programas, puede que no deje abrir ninguna de las dos. Buzón no se actualiza solo en Windows: descarga la versión nueva y ábrela. Aún no se ha probado con una cuenta real.
+
+### Android 7 o posterior, ARM de 64 bits
+
+Sirve en casi todos los móviles actuales. Abre el `.apk` en el móvil; si Android lo pide, permite instalar aplicaciones desde el navegador o el gestor de archivos. Para actualizar, instala el nuevo encima, sin desinstalar: así no se pierden las cuentas.
+
+### Arch Linux y derivados, desde AUR
+
+```sh
+paru -S educamadrid-correo-bin
+```
+
+Vale cualquier otro ayudante de AUR, como `yay`. Queda en el menú de aplicaciones y como `buzon` en el terminal, y se actualiza con el resto del sistema.
+
+### Otro Linux x86-64, a mano
+
+```sh
+tar -xzf buzon-1.1.0-linux-x86_64.tar.gz
+cd buzon-1.1.0-linux-x86_64
+./buzon
+```
+
+No separes `lib` y `data` del programa. Hacen falta GTK 3, libsecret, `xdg-utils` (para abrir enlaces y adjuntos) y glibc 2.34 o posterior, como en Ubuntu 22.04 o Debian 12. Para actualizar, descarga la versión nueva; las cuentas se conservan.
 
 ## Primer recorrido
 
