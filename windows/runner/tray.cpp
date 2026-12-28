@@ -28,8 +28,8 @@ namespace {
 
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kOpen = 1, kQuit = 2;
-// Los dibujos van en una cuadrícula de 22 x 22.
-constexpr float kGrid = 22;
+// Los dibujos van en una cuadrícula de 16 x 16.
+constexpr float kGrid = 16;
 
 struct Tray {
   HWND window = nullptr;
@@ -56,7 +56,7 @@ bool PanelIsLight() {
 // El trazo del SVG del número de mensajes. El último, el 100, pone «99+».
 std::string Drawing() {
   const int number = static_cast<int>(std::clamp<int64_t>(unread, 0, 100));
-  const std::wstring name = ProgramFolder() + L"\\data\\bandeja\\icons\\buzon-panel-" +
+  const std::wstring name = ProgramFolder() + L"\\data\\bandeja\\buzon-panel-" +
                             std::to_wstring(number) + L".svg";
   FILE* file = nullptr;
   if (_wfopen_s(&file, name.c_str(), L"rb") != 0 || file == nullptr) return "";

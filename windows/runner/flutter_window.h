@@ -34,6 +34,8 @@ class FlutterWindow : public Win32Window {
 
   // Vuelve a enseñar la ventana y la pone delante.
   void Reveal();
+  // Pregunta a Dart si se puede cerrar.
+  void AskToClose();
   // «Salir»: Dart termina lo que tenga a medias y cierra la aplicación.
   void Quit();
 
@@ -49,6 +51,9 @@ class FlutterWindow : public Win32Window {
 
   // Con lib/tray.dart, lib/notices.dart y lib/attachments.dart.
   std::unique_ptr<Channel> window_, notices_, files_;
+
+  // Dart ya ha dicho que sí.
+  bool closing_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

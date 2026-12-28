@@ -5,6 +5,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -92,6 +93,23 @@ void FlutterWindow::Reveal() {
   if (flutter_controller_) flutter_controller_->ForceRedraw();
 }
 
+// Lo que haría Flutter, que solo pregunta si no ve otra ventana en el programa. Cuenta también
+// las escondidas que crean los diálogos y las bibliotecas de Windows, y entonces cierra sin
+// más: se perdería lo que se esté escribiendo.
+void FlutterWindow::AskToClose() {
+  static constexpr std::string_view kQuestion =
+      R"({"method":"System.requestAppExit","args":{"type":"cancelable"}})";
+  flutter_controller_->engine()->messenger()->Send(
+      "flutter/platform", reinterpret_cast<const uint8_t*>(kQuestion.data()), kQuestion.size(),
+      [this](const uint8_t* reply, size_t size) {
+        const std::string_view answer(reinterpret_cast<const char*>(reply), size);
+        if (answer.find("cancel") != std::string_view::npos) return;
+        // No se puede cerrar desde aquí, dentro de Flutter.
+        closing_ = true;
+        ::PostMessageW(GetHandle(), WM_CLOSE, 0, 0);
+      });
+}
+
 void FlutterWindow::Quit() {
   if (window_) window_->InvokeMethod("salir", nullptr);
 }
@@ -170,6 +188,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE && flutter_controller_) {
+    if (closing_) return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+    AskToClose();
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

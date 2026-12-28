@@ -79,6 +79,22 @@ function Icono {
   $e
 }
 
+# Cierra la ventana: se esconde y Dart se entera.
+function Esconde {
+  Olvida
+  [Mano]::PostMessageW($v, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+  Espera 'al cerrar se esconde' { (Apuntado 'escondida true') -and -not [Mano]::IsWindowVisible($v) }
+}
+# El aviso sale abajo a la derecha, encima de la barra. Windows no lo deja buscar por su nombre.
+function PulsaAviso($captura) {
+  Start-Sleep 2
+  Captura $captura
+  $p = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  [Mano]::Pulsar($p.Right - 200, $p.Bottom - 60, $false)
+  Espera 'al pulsar el aviso llega cual es' { Apuntado 'pulsado uno/7' }
+  Espera 'y la ventana queda delante' { [Mano]::IsWindowVisible($v) -and [Mano]::GetForegroundWindow() -eq $v }
+}
+
 $buzon = Start-Process $programa -PassThru
 Espera 'se abre' { Apuntado 'listo' } 30
 Start-Sleep 2
@@ -88,17 +104,12 @@ $v = $buzon.MainWindowHandle
 # Avisos.
 Orden 'avisar'
 Espera 'Windows deja avisar' { Apuntado 'permiso true' }
-Start-Sleep 2
-Captura '1-aviso'
-$aviso = Busca 'Reuni.n & .actas'
-if ($aviso) { Pulsa $aviso } else { $fallos += 'no se ve el aviso'; 'FALLA: no se ve el aviso' }
-Espera 'al pulsar el aviso llega cual es' { Apuntado 'pulsado uno/7' }
+PulsaAviso '1-aviso'
 Orden 'quitar'
 
 # Icono junto al reloj.
 Orden 'sinleer'
-[Mano]::PostMessageW($v, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-Espera 'al cerrar se esconde' { (Apuntado 'escondida true') -and -not [Mano]::IsWindowVisible($v) }
+Esconde
 if ($buzon.HasExited) { throw 'Se ha cerrado del todo' }
 $icono = Icono
 Start-Sleep 1
@@ -110,19 +121,13 @@ Start-Sleep 1
 Captura '3-vuelve'
 
 # Un aviso con la ventana escondida.
-Olvida
-[Mano]::PostMessageW($v, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-Espera 'se esconde otra vez' { -not [Mano]::IsWindowVisible($v) }
+Esconde
 Orden 'avisar'
-Start-Sleep 2
-$aviso = Busca 'Reuni.n & .actas'
-if ($aviso) { Pulsa $aviso }
-Espera 'el aviso abre la ventana escondida' { (Apuntado 'pulsado uno/7') -and [Mano]::IsWindowVisible($v) }
+PulsaAviso '6-aviso-escondida'
 Orden 'quitar'
 
 # Abrir Buzon otra vez.
-[Mano]::PostMessageW($v, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-Espera 'se esconde por tercera vez' { -not [Mano]::IsWindowVisible($v) }
+Esconde
 $otro = Start-Process $programa -PassThru
 Espera 'el segundo se cierra solo' { $otro.HasExited }
 Espera 'y sale el primero' { [Mano]::IsWindowVisible($v) }
@@ -144,8 +149,7 @@ Orden 'limpiar'
 Espera 'la copia se borra' { -not (Test-Path $copia.FullName) }
 
 # El menu del icono.
-[Mano]::PostMessageW($v, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-Espera 'se esconde por cuarta vez' { -not [Mano]::IsWindowVisible($v) }
+Esconde
 $icono = Icono
 if ($icono) { Pulsa $icono $true; Start-Sleep 2; Captura '5-menu'; [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
 

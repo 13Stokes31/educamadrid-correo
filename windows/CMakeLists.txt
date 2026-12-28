@@ -110,8 +110,8 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../rust/target/release/correo_core.dll"
         DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 
-# Los dibujos de junto al reloj y el de los avisos, que son los de Linux.
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../linux/bandeja"
+# Los dibujos de junto al reloj y el de los avisos, que es el de Linux.
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bandeja"
         DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../linux/share/icons/hicolor/128x128/apps/org.proyectocorreo.buzon.png"
         DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" RENAME buzon.png COMPONENT Runtime)

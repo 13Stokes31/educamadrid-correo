@@ -5,8 +5,8 @@
 
 #include <cstdint>
 
-// Icono junto al reloj mientras la ventana está escondida, con los mismos dibujos que en
-// Linux: los de tool/icono/bandeja.py.
+// Icono junto al reloj mientras la ventana está escondida, como en Linux. Los dibujos los
+// hace tool/icono/bandeja.py.
 
 // Falso si no se ha podido poner: sin él no habría cómo volver a la ventana.
 bool TrayShow(HWND window);
