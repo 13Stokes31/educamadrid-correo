@@ -150,7 +150,7 @@ HICON Draw() {
   const int side = ::GetSystemMetricsForDpi(SM_CXSMICON, ::GetDpiForSystem());
   Gdiplus::Bitmap bitmap(side, side, PixelFormat32bppARGB);
   Gdiplus::Graphics canvas(&bitmap);
-  canvas.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias8x8);
+  canvas.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
   canvas.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
   canvas.ScaleTransform(side / kGrid, side / kGrid);
   const Gdiplus::SolidBrush ink(PanelIsLight() ? Gdiplus::Color(27, 27, 27)

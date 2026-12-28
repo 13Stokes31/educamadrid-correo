@@ -33,11 +33,11 @@ jobs:
           7z x -y -bso0 -bsp0 -o"$(cygpath -w "$RUNNER_TEMP")" "$RUNNER_TEMP/flutter.zip"
           cygpath -w "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
-      - name: Pruebas del motor
-        run: cargo test --manifest-path rust/Cargo.toml --release --locked
-
       - name: Compilar
         run: .\compilar.ps1
+
+      - name: Pruebas del motor
+        run: cargo test --manifest-path rust/Cargo.toml --release --locked
 
       # El motor de verdad, abierto desde Dart, contra el servidor falso.
       - name: Prueba del puente
