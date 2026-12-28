@@ -104,11 +104,11 @@ Pedida por el autor el 27-12-2026, mientras usa unos días la 1.0.2. Sobre todo,
 
 - [x] Windows: abrir los enlaces de los mensajes en el navegador predeterminado (M20).
 - [x] Windows: abrir los adjuntos con el programa del sistema, solo los tipos que ya se abren en Linux.
-- [ ] Windows: avisos de correo nuevo, al momento y con el mismo ajuste de cuánto enseñan.
+- [x] Windows: avisos de correo nuevo, al momento y con el mismo ajuste de cuánto enseñan.
 - [x] Windows: icono junto al reloj, con el número de mensajes sin leer, para seguir en segundo plano al cerrar la ventana.
 - [x] Windows: la versión portable, en un solo archivo (pedido por el autor el 27-12-2026).
 - [ ] Windows: probarlo con una cuenta real, el instalador y la portable, también en un equipo que no deje instalar programas. Lo tiene que hacer el autor.
-- [ ] En todas: botones **Responder** y **Eliminar** en el aviso de correo nuevo (pedido por el autor el 28-12-2026). Responder abre Buzón con la respuesta empezada; Eliminar lo manda a la papelera sin abrir la ventana.
+- [x] En todas: botones **Responder** y **Eliminar** en el aviso de correo nuevo (pedido por el autor el 28-12-2026). Responder abre Buzón con la respuesta empezada; Eliminar lo manda a la papelera sin abrir la ventana.
 - [x] Linux: añadir `xdg-utils` a lo que necesita el paquete de AUR. Sin él no se abren enlaces ni adjuntos.
 - [ ] Corregir lo que el autor encuentre estos días con la 1.0.2.
 

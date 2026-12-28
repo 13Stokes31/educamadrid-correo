@@ -132,6 +132,7 @@ Lo que Buzón le pide a Windows se prueba solo al compilar en GitHub, sin cuenta
 - [ ] **Instalador.** Se instala sin pedir administrador, encima de la versión que hubiera y aunque Buzón esté abierto junto al reloj.
 - [ ] **Con una cuenta.** Entra, lee, envíate un mensaje y guarda un adjunto.
 - [ ] **Segundo plano.** Con **Este equipo es mío**, cierra la ventana: junto al reloj, quizá tras la flecha **^**, queda el sobre con el número de mensajes sin leer. Al pulsarlo vuelve la ventana.
+- [x] **Windows sin cuenta (Windows Server 2022 en GitHub, 28-12-2026).** Instalar, abrir la portable dos veces, desinstalar, avisos con sus dos botones, icono junto al reloj, enlaces, adjuntos y cierre al apagar. No es Windows 10 ni 11, ni usa una cuenta de correo.
 - [ ] **Avisos.** Con la ventana cerrada, escríbete desde otra cuenta: sale el aviso y, al pulsarlo, se abre ese mensaje. Prueba también sus dos botones.
 - [ ] **Enlaces y adjuntos.** Un enlace se abre en tu navegador, y un PDF y un Word, en su programa.
 - [ ] **Al reiniciar el equipo**, no pide la contraseña si lo marcaste como tuyo.
@@ -141,6 +142,8 @@ Lo que Buzón le pide a Windows se prueba solo al compilar en GitHub, sin cuenta
 - [x] **Borradores (emulador, 26-12-2026).** En la demo: seguir uno, que se guarde solo, volver atrás y descartar. Con el servidor falso: se guarda al salir con el botón de inicio, al volver sigue escrito y no se repite.
 - [x] **Avisos (emulador y pantalla virtual, servidor falso, 26-12-2026).** Android: pregunta la primera vez, avisa en segundo plano y cerrado, no repite, abre el mensaje, respeta el ajuste de la pantalla bloqueada y para si se rechaza la contraseña. Linux: no avisa con la ventana delante, avisa escondida y al pulsar abre el mensaje.
 - [x] **Avisos (emulador, cuenta real, 26-12-2026).** Con Buzón cerrado llega el aviso de un mensaje a uno mismo y al pulsarlo se abre. La consulta se adelantó a mano, sin esperar los 15 minutos.
+- [x] **Botones del aviso (emulador y pantalla virtual, servidor falso, 28-12-2026).** Linux: con la ventana escondida, Eliminar no la enseña y Responder sí. Android: Eliminar con Buzón cerrado y de fondo, dos seguidos sin red, que se eliminan al volver, y el aviso de que no se ha podido; Responder abre la respuesta.
+- [x] **Versión 1.1.0 (emulador, demo, 28-12-2026).** Un enlace se abre en el navegador tras preguntar y un adjunto ofrece con qué abrirlo.
 - [x] **Deslizar (emulador, servidor falso y cuenta real, 26-12-2026).** Papelera, archivar y Deshacer; a medias no mueve nada.
 - [x] **Motor nuevo (emulador, servidor falso, 26-12-2026).** Aparece el correo nuevo sin pedirlo, reabre sin red con lo último, relee un mensaje sin red, lo marcado sin red llega después al servidor, y al cerrar la sesión no queda ninguna copia.
 - [x] **Motor nuevo (emulador, cuenta del autor, 26-12-2026).** Entra, lee, reabre en modo avión con lo último, se pone al día al volver la red y no deja copia al cerrar la sesión.
