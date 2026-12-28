@@ -123,6 +123,18 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [ ] Deja Buzón abierto una mañana: no pide la contraseña ni dice «Demasiadas conexiones seguidas».
 - [ ] **Almacén bloqueado (Linux).** Con KWallet cerrado, abre Buzón y cancela la ventana de su contraseña: Buzón debe seguir abierto y pedir la del correo, sin borrar tus cuentas.
 
+## En Windows
+
+Lo que Buzón le pide a Windows se prueba solo al compilar en GitHub, sin cuenta (`windows/instalador/probar-sistema.ps1`). Falta en un equipo de verdad:
+
+- [ ] **Portable.** Copia el único archivo a un equipo del centro y ábrelo: tarda unos segundos la primera vez y después se abre enseguida. Si el equipo no lo deja, apunta qué dice.
+- [ ] **Instalador.** Se instala sin pedir administrador, encima de la versión que hubiera y aunque Buzón esté abierto junto al reloj.
+- [ ] **Con una cuenta.** Entra, lee, envíate un mensaje y guarda un adjunto.
+- [ ] **Segundo plano.** Con **Este equipo es mío**, cierra la ventana: junto al reloj, quizá tras la flecha **^**, queda el sobre con el número de mensajes sin leer. Al pulsarlo vuelve la ventana.
+- [ ] **Avisos.** Con la ventana cerrada, escríbete desde otra cuenta: sale el aviso y, al pulsarlo, se abre ese mensaje.
+- [ ] **Enlaces y adjuntos.** Un enlace se abre en tu navegador, y un PDF y un Word, en su programa.
+- [ ] **Al reiniciar el equipo**, no pide la contraseña si lo marcaste como tuyo.
+
 ## En el móvil Android
 
 - [x] **Borradores (emulador, 26-12-2026).** En la demo: seguir uno, que se guarde solo, volver atrás y descartar. Con el servidor falso: se guarda al salir con el botón de inicio, al volver sigue escrito y no se repite.

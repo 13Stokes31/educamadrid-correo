@@ -1,4 +1,4 @@
-# Buzón · 1.0.2
+# Buzón · 1.1.0
 
 Cliente de correo libre para EducaMadrid, en Linux, Android y Windows. Junta varias cuentas, trae los contactos y los grupos de la web, programa envíos, avisa del correo nuevo y busca al instante, porque guarda una copia cifrada en el equipo.
 
@@ -15,7 +15,7 @@ Los archivos están en [la última versión](https://github.com/13Stokes31/educa
 - **Arch y derivados:** está en AUR como [`educamadrid-correo-bin`](https://aur.archlinux.org/packages/educamadrid-correo-bin); por ejemplo, `paru -S educamadrid-correo-bin`. Queda en el menú de aplicaciones y como `buzon` en el terminal, y se actualiza con el resto del sistema.
 - **Otro Linux x86-64:** descomprime el `.tar.gz` y ejecuta `./buzon` dentro de la carpeta, sin separar `lib` y `data` del programa. Hacen falta GTK 3, libsecret y glibc 2.34 o posterior, como en Ubuntu 22.04 o Debian 12.
 - **Android 7 o posterior, de 64 bits:** abre el `.apk` en el móvil. Para actualizar, instálalo encima, sin desinstalar: así no se pierden las cuentas.
-- **Windows 10 y 11, de 64 bits:** hay dos versiones. La que acaba en `-instalador.exe` se instala solo para tu usuario y no pide administrador. La que acaba en `-portable.zip` no se instala: descomprímela y abre `buzon.exe`. Windows puede avisar de que no conoce la aplicación, porque no está firmada: **Más información** y **Ejecutar de todas formas**. Si el equipo tiene bloqueados los programas, puede que no la deje abrir. Aún no tiene avisos de correo nuevo ni icono junto al reloj, y no se ha probado con una cuenta real.
+- **Windows 10 y 11, de 64 bits:** hay dos versiones. La que acaba en `-instalador.exe` se instala solo para tu usuario y no pide administrador. La que acaba en `-portable.exe` no se instala: es un único archivo que se abre desde donde esté. La primera vez deja lo que necesita en `%LOCALAPPDATA%\Buzon portable`; para quitarla, borra esa carpeta y el archivo. Windows puede avisar de que no conoce la aplicación, porque no está firmada: **Más información** y **Ejecutar de todas formas**. Si el equipo tiene bloqueados los programas, puede que no deje abrir ninguna de las dos. No se ha probado con una cuenta real.
 
 ## Primer recorrido
 
@@ -68,11 +68,11 @@ En cada ordenador o móvil se dice si es tuyo, con la casilla **Este equipo es m
 
 | | Es mío | Es compartido (lo normal si no se marca) |
 |---|---|---|
-| Al cerrar la ventana | En Linux sigue en segundo plano, con un icono junto al reloj | Se cierra la sesión |
+| Al cerrar la ventana | En Linux y Windows sigue en segundo plano, con un icono junto al reloj | Se cierra la sesión |
 | Tras 5 minutos sin usarlo | Sigue abierta | Se cierra la sesión, con un aviso un minuto antes |
 | Contraseña, correos, contactos y ajustes | Guardados en el equipo | Solo en la memoria |
 
-- **Segundo plano (Linux):** el icono enseña cuántos mensajes hay sin leer en Entrada, sumando todas las cuentas. Al pulsarlo abre la ventana, y su menú tiene **Abrir Buzón** y **Salir**. Abrir Buzón otra vez enseña la ventana que ya había. Si el escritorio no tiene bandeja del sistema, cerrar la ventana cierra Buzón.
+- **Segundo plano (Linux y Windows):** el icono enseña cuántos mensajes hay sin leer en Entrada, sumando todas las cuentas. Al pulsarlo abre la ventana, y su menú tiene **Abrir Buzón** y **Salir**. Abrir Buzón otra vez enseña la ventana que ya había. Si el escritorio no tiene bandeja del sistema, cerrar la ventana cierra Buzón. Windows suele guardar los iconos nuevos tras la flecha **^**: arrástralo a la barra para tenerlo siempre a la vista.
 - **En Android** no hay icono: el sistema para las aplicaciones que no se ven. En un móvil propio Buzón vuelve a abrirse sin pedir la contraseña.
 - **Al cerrarse la sesión, lo que se estuviera escribiendo queda en Borradores** (ver **Borradores**).
 - Al pasar de propio a compartido se borra lo guardado en ese equipo, sin cerrar la sesión. Con varias cuentas, el cambio vale para todas.
@@ -97,9 +97,8 @@ En un equipo propio:
 
 En un equipo propio, Buzón avisa del correo nuevo con las notificaciones del sistema: quién escribe, el asunto y, con varias cuentas, a cuál llega. Al pulsar el aviso se abre el mensaje. Si Buzón está delante no avisa, porque el mensaje ya aparece en la lista, y al volver a la aplicación se retiran los que hubiera. En un equipo compartido no hay avisos: enseñarían a otros quién te escribe.
 
-- **Linux:** en cuanto llega, con un margen de unos 20 segundos, mientras Buzón esté abierto o en segundo plano.
+- **Linux y Windows:** en cuanto llega, con un margen de unos 20 segundos, mientras Buzón esté abierto o en segundo plano.
 - **Android:** también con Buzón cerrado. Mira el correo cada 15 minutos, solo con red y sin batería baja, y Android puede retrasarlo con el móvil en reposo. La primera vez pregunta si se quieren avisos. Con la pantalla bloqueada, que se vea quién escribe o solo «Correo nuevo» lo decide el ajuste del móvil sobre contenido privado.
-- **Windows:** todavía no hay. Buzón tiene que estar abierto para ver el correo nuevo.
 
 En **Ajustes** se apagan y se elige qué enseñan: nombre y asunto, solo el nombre o solo «Correo nuevo». Si EducaMadrid rechaza la contraseña guardada, Android deja de mirar y lo dice, para no bloquear la cuenta, hasta que se abra Buzón.
 
@@ -119,7 +118,7 @@ Lo que escribes se guarda solo en la carpeta Borradores de tu cuenta, en el serv
 La lista y los mensajes se leen siempre de una copia en el equipo, y el motor la pone al día por detrás. Por eso Buzón abre al momento, aunque no haya red, y un mensaje ya leído se reabre sin conexión.
 
 - **Qué guarda:** la lista de todos los mensajes (remitente, asunto y fecha). Primero trae los 200 más recientes de cada carpeta y el resto llega solo, poco a poco. En un equipo tuyo baja también el contenido con sus adjuntos, empezando por Entrada y por lo más nuevo: hasta 2 GB por cuenta en el ordenador y hasta 300 MB en el móvil, y ahí solo con wifi. Lo de la papelera y el correo no deseado se baja al abrirlo. En un equipo compartido, el contenido solo se baja al abrir cada mensaje.
-- **Dónde:** solo en disco si el equipo es tuyo. El archivo va cifrado entero, con una clave al azar que está en el almacén seguro. En Linux, en `~/.local/share/org.proyectocorreo.buzon/`; en Android, en una carpeta privada que no entra en las copias de seguridad.
+- **Dónde:** solo en disco si el equipo es tuyo. El archivo va cifrado entero, con una clave al azar que está en el almacén seguro. En Linux, en `~/.local/share/org.proyectocorreo.buzon/`; en Windows, en `%LOCALAPPDATA%\Buzon`; en Android, en una carpeta privada que no entra en las copias de seguridad.
 - **Correo nuevo:** el motor pregunta cada 20 segundos si hay algo en Entrada. EducaMadrid no avisa antes, aunque se le pida, y corta las conexiones que pasan 30 segundos calladas. En Android solo mientras Buzón está a la vista.
 - **Sin red** se puede leer y marcar como leído; se comunica al servidor al volver la conexión. Mover necesita red. Un mensaje enviado sin red espera y sale solo al volver.
 - **Entradas al servidor:** Buzón mantiene la sesión abierta y limita cuántas veces entra, para que EducaMadrid no lo tome por un ataque. Una contraseña rechazada no se vuelve a probar sola.
@@ -184,7 +183,7 @@ Usa el usuario o correo y la contraseña en la aplicación. La contraseña se ma
 
 Un mensaje se puede archivar, mover a la papelera o a cualquier otra carpeta. Durante seis segundos se puede deshacer, y hasta entonces no se cambia nada en el servidor. Al cerrar la sesión o la ventana se completa el movimiento pendiente. Eliminar del todo solo se puede en la **Papelera**: un mensaje, al abrirlo, o todos con **Vaciar**. Pregunta siempre antes, porque desaparecen también de la web y no se puede deshacer. Al vaciarla se quedan los que hayan llegado después de verla. Si el servidor no permite mover un mensaje sin riesgo para los demás, lo avisa y no hace nada.
 
-Los adjuntos se pueden guardar y, en Linux y Android, abrir con el programa del sistema. Solo se abren documentos, imágenes, audio y vídeo de tipos conocidos; los programas y las páginas web solo se guardan. La copia que se abre es de solo lectura y se borra al cerrar la sesión o la aplicación: para modificar un documento, guárdalo antes. Si la aplicación se interrumpe de golpe, la copia queda en la carpeta temporal del sistema, donde solo puede leerla tu usuario.
+Los adjuntos se pueden guardar y abrir con el programa del sistema. Solo se abren documentos, imágenes, audio y vídeo de tipos conocidos; los programas y las páginas web solo se guardan. La copia que se abre es de solo lectura y se borra al cerrar la sesión o la aplicación: para modificar un documento, guárdalo antes. Si la aplicación se interrumpe de golpe, la copia queda en la carpeta temporal del sistema, donde solo puede leerla tu usuario. En Windows, Word y Excel los abren en su vista protegida, porque vienen de internet, y si otro programa tiene abierta la copia al salir de Buzón, se borra la próxima vez que lo abras.
 
 El envío va en texto plano. Admite varios destinatarios, CC y CCO: la copia oculta no aparece en el mensaje que reciben los demás, solo en tu copia de Enviados. Si el servidor rechaza una dirección, no se envía a nadie. Se pueden adjuntar archivos, hasta 10 MB en total: EducaMadrid admite 15 MB por mensaje, y al enviarlos los adjuntos ocupan un tercio más. «Responder» prepara un mensaje con asunto Re: dentro de la misma conversación, y «Responder a todos» añade a los demás de Para y CC, sin tu propia dirección. No cita el texto original. Si el remitente pide respuesta en otra dirección (Reply-To), se usa esa y se avisa antes de responder. Verifica siempre la dirección antes de enviar. Si el envío falla, el aviso empieza por «No se ha enviado» cuando se puede repetir sin riesgo. Tras la aceptación SMTP se intenta guardar una copia IMAP en Enviados. Si la copia falla, no repitas el envío.
 

@@ -8,7 +8,7 @@ pkgdesc="Buzón: unofficial email client for EducaMadrid (prebuilt binary)"
 arch=('x86_64')
 url="https://github.com/13Stokes31/educamadrid-correo"
 license=('GPL-3.0-only' 'OFL-1.1')
-depends=('gtk3' 'libsecret' 'glibc' 'libgcc' 'libstdc++')
+depends=('gtk3' 'libsecret' 'xdg-utils' 'glibc' 'libgcc' 'libstdc++')
 optdepends=('org.freedesktop.secrets: remember the session (KWallet or GNOME Keyring)'
             'xdg-desktop-portal: native file dialogs')
 provides=("$_pkgname=$pkgver")
