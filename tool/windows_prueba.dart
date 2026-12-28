@@ -14,9 +14,9 @@ import 'package:flutter/widgets.dart';
 // un archivo y mira lo que queda apuntado en otro.
 final folder = Directory(Platform.environment['BUZON_PRUEBA']!);
 
-void say(String text) => File(
-  '${folder.path}\\apuntes.txt',
-).writeAsStringSync('$text\n', mode: FileMode.append, flush: true);
+void say(String text) =>
+    File('${folder.path}\\apuntes.txt')
+        .writeAsStringSync('$text\n', mode: FileMode.append, flush: true);
 
 Future<void> obey(String order) async {
   switch (order) {
@@ -66,7 +66,10 @@ Future<void> main() async {
     say('salir');
     await WidgetsBinding.instance.exitApplication(AppExitType.required);
   });
-  onNotices((open: (id) => say('pulsado $id'), check: () async {}));
+  onNotices((
+    press: (what, id) async => say('${what.method} $id'),
+    check: () async {},
+  ));
   runApp(
     const ColoredBox(
       color: Color(0xFFE1EBF5),

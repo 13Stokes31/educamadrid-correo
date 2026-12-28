@@ -99,16 +99,16 @@ class MainActivity : FlutterActivity() {
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
-    // El mensaje del aviso que se ha pulsado. Solo una vez.
-    private fun opened(intent: Intent?): String? {
-        val id = intent?.getStringExtra(Notices.OPENED)
-        intent?.removeExtra(Notices.OPENED)
-        return id
+    // Qué se ha pulsado en un aviso, y de qué mensaje era. Solo una vez.
+    private fun opened(intent: Intent?): List<String>? {
+        val id = intent?.getStringExtra(Notices.OPENED) ?: return null
+        intent.removeExtra(Notices.OPENED)
+        return intent.action?.let { listOf(it, id) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        opened(intent)?.let { notices?.invokeMethod("abrir", it) }
+        opened(intent)?.let { (what, id) -> notices?.invokeMethod(what, id) }
     }
 
     // Desde Android 13 hay que pedir permiso para avisar.

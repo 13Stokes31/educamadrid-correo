@@ -89,13 +89,15 @@ static void channel_cb(FlMethodChannel* channel, FlMethodCall* call,
   fl_method_call_respond_success(call, result, nullptr);
 }
 
-// Se ha pulsado un aviso: se enseña la ventana y Dart abre el mensaje.
-static void open_notice_cb(GSimpleAction*, GVariant* id, gpointer data) {
+// Se ha pulsado un aviso o uno de sus botones. La acción se llama como lo que se le pide a
+// Dart, y solo «Eliminar» no enseña la ventana.
+static void press_notice_cb(GSimpleAction* action, GVariant* id, gpointer data) {
   MyApplication* self = MY_APPLICATION(data);
   if (self->notices == nullptr) return;
-  show_window(self, nullptr);
+  const gchar* name = g_action_get_name(G_ACTION(action));
+  if (g_strcmp0(name, "eliminar") != 0) show_window(self, nullptr);
   g_autoptr(FlValue) value = fl_value_new_string(g_variant_get_string(id, nullptr));
-  fl_method_channel_invoke_method(self->notices, "abrir", value, nullptr,
+  fl_method_channel_invoke_method(self->notices, name, value, nullptr,
                                   nullptr, nullptr);
 }
 
@@ -124,6 +126,11 @@ static void notices_cb(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     g_notification_set_icon(notice, icon);
     g_notification_set_category(notice, "email.arrived");
     g_notification_set_default_action_and_target(notice, "app.abrir", "s", id);
+    // Con varios mensajes a la vez no se sabría a cuál.
+    if (fl_value_get_int(fl_value_lookup_string(args, "count")) == 1) {
+      g_notification_add_button_with_target(notice, "Responder", "app.responder", "s", id);
+      g_notification_add_button_with_target(notice, "Eliminar", "app.eliminar", "s", id);
+    }
     g_application_send_notification(application, id, notice);
   } else if (g_strcmp0(name, "quitar") == 0) {
     for (size_t i = 0; i < fl_value_get_length(args); i++) {
@@ -194,8 +201,11 @@ static void my_application_activate(GApplication* application) {
       FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->notices, notices_cb, self,
                                             nullptr);
-  const GActionEntry open_notice = {"abrir", open_notice_cb, "s"};
-  g_action_map_add_action_entries(G_ACTION_MAP(self), &open_notice, 1, self);
+  const GActionEntry presses[] = {{"abrir", press_notice_cb, "s"},
+                                  {"responder", press_notice_cb, "s"},
+                                  {"eliminar", press_notice_cb, "s"}};
+  g_action_map_add_action_entries(G_ACTION_MAP(self), presses, G_N_ELEMENTS(presses),
+                                  self);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

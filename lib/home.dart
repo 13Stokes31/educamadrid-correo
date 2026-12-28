@@ -248,10 +248,12 @@ class _Home extends State<Home> {
     for (final (i, a) in accounts.indexed) {
       prepare(a, i);
     }
-    onNotices((open: openNotice, check: checkInboxes));
+    onNotices((press: pressNotice, check: checkInboxes));
     startNotices();
-    openedNotice().then((id) {
-      if (id != null && mounted) openNotice(id);
+    openedNotice().then((opened) {
+      if (opened case (final what, final id) when mounted) {
+        pressNotice(what, id);
+      }
     });
   }
 
@@ -365,12 +367,13 @@ class _Home extends State<Home> {
     if (mounted) setState(() {});
   }
 
-  // Al pulsar un aviso se abre su mensaje. Si se está escribiendo, solo se vuelve a Buzón.
-  Future<void> openNotice(String id) async {
-    clearNotices();
+  // Al pulsar un aviso se abre su mensaje y, con «Responder», también la respuesta. Si se
+  // está escribiendo, solo se vuelve a Buzón. «Eliminar» no enseña la ventana.
+  Future<void> pressNotice(Press what, String id) async {
+    if (what != Press.trash) clearNotices();
     final [user, uid] = id.split('/');
     final a = accounts.where((a) => a.user == user).firstOrNull;
-    if (a == null || editor != null) return;
+    if (a == null || (what != Press.trash && editor != null)) return;
     if (!a.mail.containsKey(a.inbox.path)) {
       // Recién abierto, todavía no se ha leído ni la copia.
       try {
@@ -380,11 +383,42 @@ class _Home extends State<Home> {
       }
     }
     if (!mounted) return;
+    final n = a.notes(a.inbox).where((n) => '${n.uid}' == uid).firstOrNull;
+    if (what == Press.trash) {
+      if (n != null) await trashNoticed(a, n, id);
+      return;
+    }
     Navigator.popUntil(context, (route) => route.isFirst);
     change(a, a.inbox);
-    final n = a.notes(a.inbox).where((n) => '${n.uid}' == uid).firstOrNull;
     if (n == null) return;
     await pick((a: a, n: n));
+    if (what == Press.reply && mounted && targetOf(n) != null) {
+      reply((a: a, n: n), all: false);
+    }
+  }
+
+  // Sin tiempo para deshacer: con la ventana escondida no se vería. Queda en la papelera.
+  Future<void> trashNoticed(Account a, Note n, String id) async {
+    final to = trashFor(a, n);
+    if (to == null) return trashFailed(id, noTrash);
+    setState(() {
+      a.hidden.add(n);
+      if (selected case final m? when m.a == a && m.n.same(n)) selected = null;
+    });
+    Future<void> send() async {
+      try {
+        await a.move([n], to);
+      } catch (e) {
+        await trashFailed(id, failure(e));
+      }
+      a.hidden.remove(n);
+      if (mounted) setState(() {});
+    }
+
+    // Antes de cerrar Buzón se espera a que termine.
+    final sending = send();
+    working = Future.wait([working, sending]).then((_) {});
+    await sending;
   }
 
   // Borra las copias abiertas y termina lo que se estuviera moviendo.

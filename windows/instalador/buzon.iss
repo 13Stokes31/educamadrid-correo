@@ -42,6 +42,7 @@ Name: "{autodesktop}\Buzón"; Filename: "{app}\buzon.exe"; Tasks: escritorio
 [Registry]
 ; Lo que Buzón apunta para poder avisar: windows/runner/notices.cpp.
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\org.proyectocorreo.buzon"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{8B8BB53C-581F-4E97-A316-6748360C5DAB}"; Flags: dontcreatekey uninsdeletekey
 
 [Run]
 Filename: "{app}\buzon.exe"; Description: "{cm:LaunchProgram,Buzón}"; Flags: nowait postinstall skipifsilent

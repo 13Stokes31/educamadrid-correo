@@ -15,16 +15,21 @@
 
 namespace {
 
-constexpr UINT_PTR kFrontTimer = 1;
-
-// Un dato de texto de los que manda Dart.
-std::string Field(const flutter::EncodableValue* arguments, const char* name) {
+// Un dato de los que manda Dart.
+template <typename T>
+const T* Find(const flutter::EncodableValue* arguments, const char* name) {
   const auto* map = std::get_if<flutter::EncodableMap>(arguments);
-  if (map == nullptr) return "";
+  if (map == nullptr) return nullptr;
   const auto found = map->find(flutter::EncodableValue(name));
-  if (found == map->end()) return "";
-  const auto* text = std::get_if<std::string>(&found->second);
+  return found == map->end() ? nullptr : std::get_if<T>(&found->second);
+}
+std::string Field(const flutter::EncodableValue* arguments, const char* name) {
+  const auto* text = Find<std::string>(arguments, name);
   return text == nullptr ? "" : *text;
+}
+int32_t Number(const flutter::EncodableValue* arguments, const char* name) {
+  const auto* number = Find<int32_t>(arguments, name);
+  return number == nullptr ? 0 : *number;
 }
 
 // Abre algo con el programa predeterminado. Da más de 32 si ha podido.
@@ -91,20 +96,8 @@ void FlutterWindow::Reveal() {
   TrayHide();
   HWND window = GetHandle();
   ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
-  BringToFront();
-  // El aviso que se acaba de pulsar tarda un poco en irse y puede volver a ponerse delante.
-  front_tries_ = 5;
-  ::SetTimer(window, kFrontTimer, 150, nullptr);
+  ::SetForegroundWindow(window);
   if (flutter_controller_) flutter_controller_->ForceRedraw();
-}
-
-void FlutterWindow::BringToFront() {
-  // Windows solo deja ponerse delante a quien acaba de recibir algo del ratón o del teclado, y
-  // el clic en un aviso no cuenta. Basta con un movimiento del ratón que no mueve nada.
-  INPUT nothing = {};
-  nothing.type = INPUT_MOUSE;
-  ::SendInput(1, &nothing, sizeof(nothing));
-  ::SetForegroundWindow(GetHandle());
 }
 
 // Lo que haría Flutter, que solo pregunta si no ve otra ventana en el programa. Cuenta también
@@ -153,7 +146,9 @@ void FlutterWindow::OnNoticesCall(const Call& call, Result result) {
     }
   } else if (call.method_name() == "avisar") {
     const auto* data = call.arguments();
-    if (NoticeShow(Field(data, "id"), Field(data, "title"), Field(data, "body"))) {
+    // Con varios mensajes a la vez no se sabría a cuál responder.
+    const bool buttons = Number(data, "count") == 1;
+    if (NoticeShow(Field(data, "id"), Field(data, "title"), Field(data, "body"), buttons)) {
       result->Success();
     } else {
       result->Error("avisos");
@@ -237,19 +232,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
-    case WM_TIMER:
-      if (wparam != kFrontTimer) break;
-      if (!::IsWindowVisible(hwnd) || front_tries_-- <= 0) {
-        ::KillTimer(hwnd, kFrontTimer);
-      } else if (::GetForegroundWindow() != hwnd) {
-        BringToFront();
-      }
-      return 0;
     case kNoticeMessage: {
-      const std::unique_ptr<std::string> id(reinterpret_cast<std::string*>(lparam));
-      Reveal();
+      const std::unique_ptr<NoticePress> press(reinterpret_cast<NoticePress*>(lparam));
+      if (press->what != "eliminar") Reveal();
       if (notices_) {
-        notices_->InvokeMethod("abrir", std::make_unique<flutter::EncodableValue>(*id));
+        notices_->InvokeMethod(press->what,
+                               std::make_unique<flutter::EncodableValue>(press->id));
       }
       return 0;
     }

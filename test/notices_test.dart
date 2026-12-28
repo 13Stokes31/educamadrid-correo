@@ -32,10 +32,20 @@ Note _note(
 class _Server extends FakeAccount {
   _Server([super.user = 'ana']) {
     remembered = true;
+    folders = const [
+      inboxFolder,
+      Folder(path: 'Trash', name: 'Trash', kind: FolderKind.trash),
+    ];
   }
   List<Note> has = [_note(1, seen: true)];
-  String? fails;
+  String? fails, stays;
   bool left = false;
+  @override
+  Future<void> moveOnServer(List<Note> all, Folder to) async {
+    if (stays case final error?) throw error;
+    await super.moveOnServer(all, to);
+  }
+
   @override
   Future<List<Note>> fetch(Folder f) async {
     if (fails case final error?) throw error;
@@ -246,6 +256,59 @@ void main() {
       expect(b.done, ['leer 7']);
     });
   }
+  for (final width in [1250.0, 420.0]) {
+    testWidgets('«Responder» abre la respuesta a $width', (t) async {
+      final a = _Server(), b = _Server('tic');
+      b.has = [_note(7), _note(1, seen: true)];
+      await open(t, [a, b], width: width);
+      await system('responder', 'tic/7');
+      await t.pumpAndSettle();
+      expect(find.byType(Compose), findsOneWidget);
+      expect(find.text('Responder'), findsWidgets);
+      expect(find.text('Inés Soler'), findsWidgets);
+      expect(find.widgetWithText(TextField, 'Re: Asunto 7'), findsOneWidget);
+    });
+  }
+  testWidgets('«Eliminar» lo lleva a la papelera y no abre nada', (t) async {
+    final a = _Server()..has = [_note(7), _note(6)];
+    await open(t, [a]);
+    await press(t, 'Redactar');
+    calls.clear();
+    await system('eliminar', 'ana/7');
+    await t.pumpAndSettle();
+    expect(a.done, ['mover 7 a Trash']);
+    // Ni se toca lo que se escribe ni se retiran los demás avisos.
+    expect(find.byType(Compose), findsOneWidget);
+    expect(calls.where((c) => c.$1 == 'quitar'), isEmpty);
+    // Uno que ya no está en Entrada no se vuelve a mover.
+    await system('eliminar', 'ana/99');
+    await t.pumpAndSettle();
+    expect(a.done, hasLength(1));
+  });
+  testWidgets('Si no se puede eliminar, lo dice otro aviso', (t) async {
+    final a = _Server()
+      ..has = [_note(7)]
+      ..stays = 'Se ha cortado la conexión.';
+    await open(t, [a]);
+    calls.clear();
+    await system('eliminar', 'ana/7');
+    await t.pumpAndSettle();
+    expect(notices().single, contains('No se ha podido eliminar'));
+    expect(notices().single, contains('Se ha cortado la conexión.'));
+    expect(find.text('Asunto 7'), findsOneWidget);
+  });
+  test('«Eliminar» también con Buzón cerrado, en Android', () async {
+    final a = _Server(), b = _Server('tic');
+    b.copy[inboxFolder.path] = [_note(7)];
+    await trashClosed([a, b], 'tic/7');
+    expect(a.done, isEmpty);
+    expect(b.done, ['mover 7 a Trash']);
+    expect((b.left, b.closed), (true, false));
+    b.copy[inboxFolder.path] = [_note(7)];
+    b.stays = 'Se ha cortado la conexión.';
+    await trashClosed([a, b], 'tic/7');
+    expect(notices().single, contains('Se ha cortado la conexión.'));
+  });
   testWidgets('Pulsar el aviso no quita lo que se está escribiendo', (t) async {
     final a = _Server()..has = [_note(7)];
     await open(t, [a]);

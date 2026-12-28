@@ -95,12 +95,17 @@ function Esconde {
   [Mano]::PostMessageW($v, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   Espera 'al cerrar se esconde' { (Apuntado 'escondida true') -and -not [Mano]::IsWindowVisible($v) }
 }
-# El aviso sale abajo a la derecha, encima de la barra. Windows no lo deja buscar por su nombre.
-function PulsaAviso($captura) {
+# El aviso sale abajo a la derecha, encima de la barra, con los dos botones en su parte de
+# abajo. Windows no lo deja buscar por su nombre.
+function PulsaAviso($captura, $que) {
   Start-Sleep 2
   Captura $captura
   $p = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-  [Mano]::Pulsar($p.Right - 200, $p.Bottom - 60, $false)
+  switch ($que) {
+    'abrir' { [Mano]::Pulsar($p.Right - 200, $p.Bottom - 125, $false) }
+    'responder' { [Mano]::Pulsar($p.Right - 283, $p.Bottom - 44, $false) }
+    'eliminar' { [Mano]::Pulsar($p.Right - 115, $p.Bottom - 44, $false) }
+  }
   $antes = ''
   for ($i = 0; $i -lt 60; $i++) {
     $ahora = [Mano]::Delante()
@@ -108,8 +113,12 @@ function PulsaAviso($captura) {
     Start-Sleep -Milliseconds 50
   }
   Captura "$captura-pulsado"
-  Espera 'al pulsar el aviso llega cual es' { Apuntado 'pulsado uno/7' }
-  Espera 'y la ventana queda delante' { [Mano]::IsWindowVisible($v) -and [Mano]::GetForegroundWindow() -eq $v }
+  Espera "al pulsar $que llega cual es" { Apuntado "$que uno/7" }
+  if ($que -eq 'eliminar') {
+    Espera 'y la ventana sigue escondida' { -not [Mano]::IsWindowVisible($v) }
+  } else {
+    Espera 'y la ventana queda delante' { [Mano]::IsWindowVisible($v) -and [Mano]::GetForegroundWindow() -eq $v }
+  }
 }
 
 $buzon = Start-Process $programa -PassThru
@@ -121,7 +130,7 @@ $v = $buzon.MainWindowHandle
 # Avisos.
 Orden 'avisar'
 Espera 'Windows deja avisar' { Apuntado 'permiso true' }
-PulsaAviso '1-aviso'
+PulsaAviso '1-aviso' 'abrir'
 Orden 'quitar'
 
 # Icono junto al reloj.
@@ -137,10 +146,12 @@ Espera 'y queda delante' { [Mano]::GetForegroundWindow() -eq $v }
 Start-Sleep 1
 Captura '3-vuelve'
 
-# Un aviso con la ventana escondida.
+# Los botones del aviso, con la ventana escondida.
 Esconde
 Orden 'avisar'
-PulsaAviso '6-aviso-escondida'
+PulsaAviso '6-eliminar' 'eliminar'
+Orden 'avisar'
+PulsaAviso '7-responder' 'responder'
 Orden 'quitar'
 
 # Abrir Buzon otra vez.

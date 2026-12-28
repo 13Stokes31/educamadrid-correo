@@ -34,7 +34,6 @@ class FlutterWindow : public Win32Window {
 
   // Vuelve a enseñar la ventana y la pone delante.
   void Reveal();
-  void BringToFront();
   // Pregunta a Dart si se puede cerrar.
   void AskToClose();
   // «Salir»: Dart termina lo que tenga a medias y cierra la aplicación.
@@ -53,8 +52,6 @@ class FlutterWindow : public Win32Window {
   // Con lib/tray.dart, lib/notices.dart y lib/attachments.dart.
   std::unique_ptr<Channel> window_, notices_, files_;
 
-  // Cuántas veces más se intenta poner la ventana delante.
-  int front_tries_ = 0;
   // Dart ya ha dicho que sí.
   bool closing_ = false;
 };

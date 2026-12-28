@@ -10,8 +10,20 @@ import 'widgets.dart';
 // windows/runner/notices.cpp y, en Android, Notices.kt.
 const _channel = MethodChannel('buzon/avisos');
 
-// `count`: de cuántos correos habla.
+// `count`: de cuántos correos habla. Con uno solo, el aviso lleva los botones de `Press`.
 typedef Notice = ({String id, String title, String body, int count});
+
+// Lo que se ha pulsado: el aviso, «Responder» o «Eliminar». Los nombres son los del canal.
+enum Press {
+  open('abrir'),
+  reply('responder'),
+  trash('eliminar');
+
+  const Press(this.method);
+  final String method;
+  static Press? of(String method) =>
+      values.where((p) => p.method == method).firstOrNull;
+}
 
 // Lo que enseña cada aviso.
 enum NoticeDetail {
@@ -107,21 +119,74 @@ Future<bool?> allowNotices({required bool ask}) => _call('permiso', ask);
 // En Android, mirar el correo cada cierto tiempo aunque Buzón esté cerrado.
 Future<void> watchMail(bool on) => _call<void>('vigilar', on);
 
-// El aviso con el que se ha abierto Buzón, si estaba cerrado.
-Future<String?> openedNotice() => _call('pulsado');
+// El aviso con el que se ha abierto Buzón, si estaba cerrado, y qué se pulsó en él.
+Future<(Press, String)?> openedNotice() async =>
+    switch (await _call<List<Object?>>('pulsado')) {
+      [final String method, final String id] => (Press.of(method)!, id),
+      _ => null,
+    };
 
-// `open`: se ha pulsado un aviso. `check`: Android pide que se mire el correo.
+// `press`: se ha pulsado un aviso. `check`: Android pide que se mire el correo.
 void onNotices(
-  ({void Function(String id) open, Future<void> Function() check})? act,
+  ({
+    Future<void> Function(Press what, String id) press,
+    Future<void> Function() check,
+  })?
+  act,
 ) => _channel.setMethodCallHandler(
   act == null
       ? null
-      : (call) async => switch (call.method) {
-          'abrir' => act.open(call.arguments as String),
-          'revisar' => await act.check(),
-          _ => null,
+      : (call) async {
+          if (call.method == 'revisar') return act.check();
+          if (Press.of(call.method) case final what?) {
+            return act.press(what, call.arguments as String);
+          }
         },
 );
+
+// No se ha podido eliminar. Como la ventana puede estar escondida, se dice con otro aviso,
+// que permite intentarlo de nuevo.
+Future<void> trashFailed(String id, String why) => showNotices([
+  (
+    id: id,
+    title: 'No se ha podido eliminar el mensaje',
+    body: 'Sigue en Entrada. $why',
+    count: 1,
+  ),
+]);
+
+const noTrash = 'La cuenta no tiene papelera.';
+
+// «Eliminar» en un aviso de Android con Buzón cerrado, sin pantalla (MailJob.kt).
+@pragma('vm:entry-point')
+Future<void> trashMail(List<String> ids) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  for (final id in ids) {
+    try {
+      await trashClosed(await Account.saved(), id);
+    } catch (_) {
+      await trashFailed(id, 'Abre Buzón para intentarlo de nuevo.');
+    }
+  }
+  await _call<void>('listo');
+}
+
+Future<void> trashClosed(List<Account> accounts, String id) async {
+  final [user, uid] = id.split('/');
+  final a = accounts.where((a) => a.user == user).firstOrNull;
+  if (a == null) return;
+  try {
+    await a.openCopy();
+    final n = a.notes(a.inbox).where((n) => '${n.uid}' == uid).firstOrNull;
+    final to = a.folderFor(FolderKind.trash);
+    if (to == null) throw noTrash;
+    // Si ya no está en Entrada, se ha movido desde otro sitio.
+    if (n != null) await a.move([n], to);
+  } catch (e) {
+    await trashFailed(id, failure(e));
+  }
+  await a.leave();
+}
 
 // Lo que hace Android cada cierto tiempo con Buzón cerrado, sin pantalla (MailJob.kt).
 @pragma('vm:entry-point')
