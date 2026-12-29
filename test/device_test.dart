@@ -10,6 +10,7 @@ import 'package:buzon/home.dart';
 import 'package:buzon/login.dart';
 import 'package:buzon/main.dart';
 import 'package:buzon/service.dart';
+import 'package:buzon/tray.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_account.dart';
@@ -186,6 +187,160 @@ void main() {
         ),
       );
       expect(asked, isEmpty);
+    });
+  });
+
+  group('Al encender el equipo', () {
+    // El escritorio ha abierto Buzón sin ventana. El sitio para el icono aparece tras `after`
+    // intentos; `opens`: en cuál abre la ventana quien lo usa.
+    void login({int after = 0, int? opens}) {
+      asked.clear();
+      var hidden = true;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(_window, (call) async {
+        asked.add(call.method);
+        switch (call.method) {
+          case 'callado':
+            return hidden;
+          case 'mostrar':
+            hidden = false;
+          case 'esconder':
+            final tries = asked.where((m) => m == 'esconder').length;
+            if (tries == opens) hidden = false;
+            return tries > after;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(_window, null));
+    }
+
+    int times(String method) => asked.where((m) => m == method).length;
+    Future<void> settle(WidgetTester t) => t.pump(const Duration(seconds: 30));
+
+    testWidgets('Se queda junto al reloj', (t) async {
+      login();
+      stayHidden(ready: true);
+      await settle(t);
+      expect((times('esconder'), times('mostrar')), (1, 0));
+    });
+    testWidgets('Espera a que el escritorio tenga sitio para el icono', (
+      t,
+    ) async {
+      login(after: 4);
+      stayHidden(ready: true);
+      for (var i = 0; i < 10; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect((times('esconder'), times('mostrar')), (5, 0));
+    });
+    testWidgets('Si no hay sitio, sale la ventana', (t) async {
+      login(after: 1000);
+      stayHidden(ready: true);
+      for (var i = 0; i < 40; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(times('mostrar'), 1);
+    });
+    testWidgets('Si se abre mientras tanto, ya no se esconde', (t) async {
+      login(after: 1000, opens: 3);
+      stayHidden(ready: true);
+      for (var i = 0; i < 40; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect((times('esconder'), times('mostrar')), (3, 0));
+    });
+    testWidgets('Sin cuentas, sale para poder entrar', (t) async {
+      login();
+      await t.pumpWidget(const Buzon());
+      await t.pumpAndSettle();
+      expect((times('esconder'), times('mostrar')), (0, 1));
+      expect(find.byType(Login), findsOneWidget);
+    });
+    testWidgets('Si falla el almacén de contraseñas, también sale', (t) async {
+      FlutterSecureStorage.setMockInitialValues({'buzon.accounts.v1': 'roto'});
+      login();
+      await t.pumpWidget(const Buzon());
+      await t.pumpAndSettle();
+      expect((times('esconder'), times('mostrar')), (0, 1));
+    });
+    testWidgets('Si hace falta la contraseña, sale', (t) async {
+      login();
+      final a = _own('ana');
+      await _Clock(t).open([a]);
+      a.tell!(const News(kind: NewsKind.offline, folder: ''));
+      await t.pumpAndSettle();
+      expect(times('mostrar'), 0);
+      a.tell!(const News(kind: NewsKind.denied, folder: ''));
+      await t.pumpAndSettle();
+      expect(times('mostrar'), 1);
+      // Y dice por qué ha salido.
+      expect(find.textContaining(deniedText), findsOneWidget);
+    });
+    testWidgets('Abierto a mano, la ventana no se toca', (t) async {
+      desktop(tray: false);
+      await t.pumpWidget(const Buzon());
+      await t.pumpAndSettle();
+      expect(asked, ['callado']);
+    });
+
+    group('El interruptor', () {
+      const label = 'Abrir al encender el equipo';
+      late bool on, works;
+      setUp(() {
+        (on, works) = (true, true);
+        asked.clear();
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(_window, (call) async {
+          if (call.method == 'inicio') return on;
+          if (call.method != 'ponerinicio') return null;
+          asked.add('${call.arguments}');
+          if (works) on = call.arguments as bool;
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(_window, null));
+      });
+      bool shown(WidgetTester t) => t
+          .widgetList<Semantics>(find.byType(Semantics))
+          .firstWhere((s) => s.properties.label == label)
+          .properties
+          .toggled!;
+
+      testWidgets('Dice lo que hay y lo cambia', (t) async {
+        await _Clock(t).open([_own('ana')]);
+        await side(t, 'Ajustes');
+        expect(shown(t), isTrue);
+        await press(t, label);
+        expect((on, shown(t)), (false, false));
+        await press(t, label);
+        expect((on, shown(t)), (true, true));
+      });
+      testWidgets('Si el sistema no deja, no dice que sí', (t) async {
+        (on, works) = (false, false);
+        await _Clock(t).open([_own('ana')]);
+        await side(t, 'Ajustes');
+        await press(t, label);
+        expect(asked, ['true']);
+        expect(shown(t), isFalse);
+        expect(find.textContaining('no ha dejado'), findsOneWidget);
+      });
+      testWidgets(
+        'Solo está en un equipo propio, y al dejar de serlo se quita',
+        (t) async {
+          await _Clock(t).open([_own('ana')]);
+          await side(t, 'Ajustes');
+          await press(t, 'Este móvil es mío');
+          expect(find.text(label), findsNothing);
+          expect(on, isFalse);
+        },
+      );
+    });
+    testWidgets('En el móvil no hay interruptor', (t) async {
+      await _Clock(t).open([_own('ana')]);
+      await side(t, 'Ajustes');
+      expect(find.text('Este móvil es mío'), findsOneWidget);
+      expect(find.text('Abrir al encender el equipo'), findsNothing);
     });
   });
 

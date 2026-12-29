@@ -32,12 +32,15 @@ function Captura($nombre) {
   $b.Save((Join-Path $capturas "$nombre.png"))
 }
 
-function Probar($programa, $nombre) {
-  Start-Process $programa
+function Probar($programa, $nombre, $orden = '') {
+  if ($orden) { Start-Process $programa $orden } else { Start-Process $programa }
   Start-Sleep 12
   # La portable abre otro programa, el que lleva dentro.
   $buzon = Get-Process buzon -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $buzon) { throw "$nombre no se abre" }
+  # Con esta orden no se ve la ventana, salvo que no haya cuentas: aqui no las hay y debe salir.
+  $suya = (Get-CimInstance Win32_Process -Filter "ProcessId = $($buzon.Id)").CommandLine
+  if ($orden -and $suya -notmatch $orden) { throw "La orden no llega: $suya" }
   # La demo no usa el motor: se comprueba aparte que se puede cargar.
   $motor = Join-Path (Split-Path $buzon.Path) 'correo_core.dll'
   if ([Raton]::LoadLibraryW($motor) -eq [IntPtr]::Zero) { throw "No se carga $motor" }
@@ -79,7 +82,7 @@ $antes = @(Get-ChildItem build\buzon -Recurse -File).Count
 $ahora = @(Get-ChildItem $quedan[0].FullName -Recurse -File).Count
 if ($antes -ne $ahora) { throw "La portable lleva $ahora archivos de $antes" }
 $hecha = $quedan[0].CreationTime
-Probar $portable 'portable-otra-vez'
+Probar $portable 'portable-otra-vez' '--segundo-plano'
 if ((Get-Item $quedan[0].FullName).CreationTime -ne $hecha) { throw 'Se prepara cada vez' }
 'La portable se prepara una sola vez'
 
@@ -89,7 +92,10 @@ if ($i.ExitCode -ne 0) { throw "El instalador ha dado $($i.ExitCode)" }
 $destino = "$env:LOCALAPPDATA\Programs\Buzon"
 Probar "$destino\buzon.exe" 'instalada'
 Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter 'Buz*' | ForEach-Object Name
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+Set-ItemProperty $run 'org.proyectocorreo.buzon' 'x'
 $d = Start-Process "$destino\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait -PassThru
 Start-Sleep 3
 if (Test-Path "$destino\buzon.exe") { throw 'No se ha desinstalado' }
+if ((Get-ItemProperty $run).'org.proyectocorreo.buzon') { throw 'Se seguiria abriendo al iniciar sesion' }
 'Se desinstala bien'

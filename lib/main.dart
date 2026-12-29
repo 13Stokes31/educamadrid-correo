@@ -5,6 +5,7 @@ import 'home.dart';
 import 'login.dart';
 import 'service.dart';
 import 'theme.dart';
+import 'tray.dart';
 
 void main() => runApp(const Buzon());
 
@@ -37,6 +38,18 @@ class Start extends StatefulWidget {
 
 class _Start extends State<Start> {
   late final saved = start();
+
+  @override
+  void initState() {
+    super.initState();
+    saved
+        .then(
+          (accounts) => stayHidden(ready: accounts.isNotEmpty),
+          onError: (_) => stayHidden(ready: false),
+        )
+        .ignore();
+  }
+
   Future<List<Account>> start() async {
     // Lo claro u oscuro se lee antes de pintar nada, para que no cambie nada más entrar.
     try {

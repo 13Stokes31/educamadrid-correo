@@ -547,6 +547,12 @@ class _Home extends State<Home> {
     if (mounted) await update(a, inboxFolder);
   }
 
+  // Si Buzón se ha abierto con el equipo no hay ventana, y no se sabría que hace falta la
+  // contraseña.
+  Future<void> showIfDenied(Account a) async {
+    if (a.denied && await stillHidden()) await showWindow();
+  }
+
   // El motor avisa de que ha cambiado la copia, la conexión o la contraseña.
   Future<void> hear(Account a, News news) async {
     if (!mounted || !accounts.contains(a)) return;
@@ -562,6 +568,8 @@ class _Home extends State<Home> {
         await a.readFolders();
       case NewsKind.denied:
         a.denied = true;
+        errors[(a, a.inbox.path)] = 'El servidor $deniedText.';
+        showIfDenied(a).ignore();
       case NewsKind.online || NewsKind.offline:
         // Al volver la red se pone al día. Al perderla, la lista pasa a decirlo.
         for (final (b, f) in boxes) {
@@ -783,6 +791,8 @@ class _Home extends State<Home> {
       setMode(themeMode.value);
     } else {
       store.delete(key: modeKey).ignore();
+      // Solo se abriría para pedir la contraseña.
+      openAtLogin(false).ignore();
     }
     toast(context, switch ((mine, done)) {
       (true, true) => 'Este equipo mantendrá la sesión.',
@@ -837,6 +847,7 @@ class _Home extends State<Home> {
     } catch (e) {
       final error = errors[box] = failure(e);
       a.denied = error.contains(deniedText);
+      showIfDenied(a).ignore();
     }
     loading.remove(box);
     if (!mounted) return;
@@ -928,6 +939,7 @@ class _Home extends State<Home> {
       final error = failure(e);
       a.denied = error.contains(deniedText);
       if (mounted) toast(context, about(a, 'Carpetas · $error'));
+      showIfDenied(a).ignore();
     }
     if (!mounted || a.denied) return;
     setState(() {});

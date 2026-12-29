@@ -2,7 +2,10 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <cwchar>
+
 #include "flutter_window.h"
+#include "login.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -13,10 +16,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  const bool quiet = std::wcsstr(command_line, kQuietOrder) != nullptr;
+
   // Una sola a la vez: abrirla de nuevo enseña la que estaba en segundo plano. Dos a la vez
   // se estorbarían en la copia de los correos.
   const HANDLE only = ::CreateMutexW(nullptr, FALSE, L"Local\\org.proyectocorreo.buzon");
   if (only != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    if (quiet) return EXIT_SUCCESS;
     ::AllowSetForegroundWindow(ASFW_ANY);
     ::PostMessageW(HWND_BROADCAST, ShowYourself(), 0, 0);
     return EXIT_SUCCESS;
@@ -33,7 +39,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
+  FlutterWindow window(project, quiet);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
   if (!window.Create(L"Buz\u00f3n", origin, size)) {

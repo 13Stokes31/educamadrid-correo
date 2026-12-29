@@ -98,7 +98,7 @@ Pedido por el autor tras la primera prueba con su cuenta (25-12-2026), sin orden
 - [x] Al mover, explicar por qué un mensaje no puede ir a la carpeta de otra cuenta. Si se eligen de varias, van los que pueden y los demás siguen seleccionados (27-12-2026).
 - [x] Visto bueno del autor en el ordenador y en el móvil (27-12-2026). Con él, versión 1.0.0.
 
-## Siguiente versión: 1.1.0
+## Versión 1.1.0 (publicada el 28-12-2026)
 
 Pedida por el autor el 27-12-2026, mientras usa unos días la 1.0.2. Sobre todo, que Windows haga lo mismo que Linux.
 
@@ -113,6 +113,14 @@ Pedida por el autor el 27-12-2026, mientras usa unos días la 1.0.2. Sobre todo,
 - [ ] Corregir lo que el autor encuentre estos días con la 1.0.2.
 
 Terminada cuando la demo de Windows abra enlaces y adjuntos, avise y siga en segundo plano, y el autor la dé por buena.
+
+## Versión 1.2.0: abrirse al encender el equipo
+
+Pedida por el autor el 29-12-2026.
+
+- [x] Linux y Windows: al iniciar sesión en el equipo, Buzón se queda junto al reloj, sin ventana. Abierto desde el menú, sale con ella. En Plasma lo distingue solo, aunque la entrada se haya puesto a mano; en lo demás, por la orden `--segundo-plano`.
+- [x] Linux y Windows: interruptor en Ajustes para ponerlo y quitarlo, solo en un equipo propio.
+- [ ] Confirmarlo reiniciando un equipo de verdad. Lo tiene que hacer el autor.
 
 ## Fase 6. Lo que la diferencia
 

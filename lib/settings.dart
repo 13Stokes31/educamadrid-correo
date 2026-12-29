@@ -6,10 +6,11 @@ import 'idle.dart';
 import 'notices.dart';
 import 'service.dart';
 import 'theme.dart';
+import 'tray.dart';
 import 'widgets.dart';
 
 // La misma que en pubspec.yaml: una prueba lo comprueba.
-const version = '1.1.0';
+const version = '1.2.0';
 
 class SettingsPage extends StatefulWidget {
   final List<Account> accounts;
@@ -55,11 +56,23 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPage extends State<SettingsPage> {
   int? used;
   bool changing = false;
+  // Si Buzón se abre con el equipo. Es nulo si aquí no se elige.
+  bool? atLogin;
 
   @override
   void initState() {
     super.initState();
     measure();
+    opensAtLogin().then((on) {
+      if (mounted) setState(() => atLogin = on);
+    }).ignore();
+  }
+
+  Future<void> setAtLogin(bool on) async {
+    final now = await openAtLogin(on);
+    if (!mounted) return;
+    setState(() => atLogin = now);
+    if (now != on) toast(context, 'El sistema no ha dejado cambiarlo.');
   }
 
   Future<void> measure() async {
@@ -111,6 +124,13 @@ class _SettingsPage extends State<SettingsPage> {
             end: _Switch(mine, 'Este $what es mío', changing ? null : flip),
             onTap: changing ? null : () => flip(!mine),
           ),
+          if (atLogin case final on? when mine)
+            _Line(
+              'Abrir al encender el equipo',
+              sub: 'Se queda junto al reloj, sin enseñar la ventana.',
+              end: _Switch(on, 'Abrir al encender el equipo', setAtLogin),
+              onTap: () => setAtLogin(!on),
+            ),
           if (mine && used != null)
             _Line(
               'Correos guardados',

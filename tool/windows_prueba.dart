@@ -32,6 +32,13 @@ Future<void> obey(String order) async {
       ]);
     case 'quitar':
       await clearNotices();
+    case 'estado':
+      // Con «resumed» Buzón se creería delante, y no avisaría.
+      say('estado ${WidgetsBinding.instance.lifecycleState?.name}');
+    case 'inicio si' || 'inicio no':
+      say('inicio ${await openAtLogin(order.endsWith('si'))}');
+    case 'inicio':
+      say('inicio ${await opensAtLogin()}');
     case 'sinleer':
       await showUnread(12);
     case 'enlace':
@@ -83,6 +90,8 @@ Future<void> main() async {
     ),
   );
   say('listo');
+  await stayHidden(ready: true);
+  say('callado ${await stillHidden()}');
   final orders = File('${folder.path}\\orden.txt');
   while (true) {
     await Future<void>.delayed(const Duration(milliseconds: 200));

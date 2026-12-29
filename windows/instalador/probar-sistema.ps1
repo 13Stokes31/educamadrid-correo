@@ -121,11 +121,48 @@ function PulsaAviso($captura, $boton) {
   }
 }
 
-$buzon = Start-Process $programa -PassThru
-Espera 'se abre' { Apuntado 'listo' } 30
+# Como lo abre Windows al iniciar sesion: sin ventana hasta que se pida.
+$buzon = Start-Process $programa '--segundo-plano' -PassThru
+Espera 'al iniciar sesion se queda sin ventana' { Apuntado 'callado true' } 30
+Orden 'estado'
+Espera 'y no se cree delante' { -not (Apuntado 'estado resumed') }
 Start-Sleep 2
+Captura '0-callado'
 $buzon.Refresh()
+Espera 'no se ve ninguna ventana' { $buzon.MainWindowHandle -eq 0 }
+$otro = Start-Process $programa '--segundo-plano' -PassThru
+Espera 'otra vez al iniciar sesion, se cierra sola' { $otro.HasExited }
+Start-Sleep 1
+$buzon.Refresh()
+Espera 'y sigue sin ventana' { $buzon.MainWindowHandle -eq 0 }
+$otro = Start-Process $programa -PassThru
+Espera 'al abrirlo a mano sale' { $buzon.Refresh(); $buzon.MainWindowHandle -ne 0 }
 $v = $buzon.MainWindowHandle
+Espera 'delante' { [Mano]::GetForegroundWindow() -eq $v }
+Olvida
+Orden 'estado'
+Espera 'y se sabe delante' { Apuntado 'estado resumed' }
+Start-Sleep 1
+Captura '0-abierto'
+
+# El interruptor de Ajustes.
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$aprobado = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+$clave = 'org.proyectocorreo.buzon'
+function Inicio($orden, $sale) {
+  Olvida
+  Orden $orden
+  Espera "$orden da $sale" { Apuntado "inicio $sale" }
+}
+Inicio 'inicio' 'false'
+Inicio 'inicio si' 'true'
+Espera 'se apunta en Windows' { (Get-ItemProperty $run).$clave -eq "`"$programa`" --segundo-plano" }
+if (-not (Test-Path $aprobado)) { New-Item $aprobado -Force | Out-Null }
+Set-ItemProperty $aprobado $clave ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) -Type Binary
+Inicio 'inicio' 'false'
+Inicio 'inicio si' 'true'
+Inicio 'inicio no' 'false'
+Espera 'y se quita' { -not (Get-ItemProperty $run).$clave }
 
 # Avisos.
 Orden 'avisar'

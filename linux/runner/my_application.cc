@@ -1,6 +1,9 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <glib/gstdio.h>
+
+#include <cstring>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "tray.h"
@@ -11,12 +14,70 @@ struct _MyApplication {
   // Con lib/tray.dart y con lib/notices.dart.
   FlMethodChannel* channel;
   FlMethodChannel* notices;
+  // Lo ha abierto el escritorio al iniciar sesión, y la ventana aún no se ha enseñado.
+  gboolean quiet;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// Al iniciar sesión en el equipo no se enseña la ventana. Se sabe por la orden que pone Buzón
+// o, si la entrada se ha puesto a mano, porque systemd apunta qué arranca el escritorio.
+static gboolean opened_at_login(gchar** arguments) {
+  if (g_strv_contains(arguments, "--segundo-plano")) return TRUE;
+  g_autofree gchar* unit = nullptr;
+  return g_file_get_contents("/proc/self/cgroup", &unit, nullptr, nullptr) &&
+         strstr(unit, "/app-" APPLICATION_ID "@autostart.service") != nullptr;
+}
+
+static gchar* login_entry() {
+  return g_build_filename(g_get_user_config_dir(), "autostart",
+                          APPLICATION_ID ".desktop", nullptr);
+}
+
+static gboolean opens_at_login() {
+  g_autofree gchar* path = login_entry();
+  g_autoptr(GKeyFile) entry = g_key_file_new();
+  return g_key_file_load_from_file(entry, path, G_KEY_FILE_NONE, nullptr) &&
+         !g_key_file_get_boolean(entry, G_KEY_FILE_DESKTOP_GROUP,
+                                 G_KEY_FILE_DESKTOP_KEY_HIDDEN, nullptr);
+}
+
+// La ruta va entre comillas, como pide la norma de los accesos: puede llevar espacios.
+static gchar* login_command() {
+  g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
+  GString* command = g_string_new("\"");
+  for (const gchar* c = program ? program : "buzon"; *c != '\0'; c++) {
+    if (strchr("\"`$\\", *c) != nullptr) g_string_append_c(command, '\\');
+    if (*c == '%') g_string_append_c(command, '%');
+    g_string_append_c(command, *c);
+  }
+  g_string_append(command, "\" --segundo-plano");
+  return g_string_free(command, FALSE);
+}
+
+static void set_opens_at_login(gboolean on) {
+  g_autofree gchar* path = login_entry();
+  if (!on) {
+    g_unlink(path);
+    return;
+  }
+  g_autofree gchar* folder = g_path_get_dirname(path);
+  g_mkdir_with_parents(folder, 0700);
+  g_autofree gchar* command = login_command();
+  g_autoptr(GKeyFile) entry = g_key_file_new();
+  const gchar* const lines[][2] = {{G_KEY_FILE_DESKTOP_KEY_TYPE, "Application"},
+                                   {G_KEY_FILE_DESKTOP_KEY_NAME, "Buzón"},
+                                   {G_KEY_FILE_DESKTOP_KEY_ICON, APPLICATION_ID},
+                                   {G_KEY_FILE_DESKTOP_KEY_EXEC, command}};
+  for (const auto& line : lines) {
+    g_key_file_set_string(entry, G_KEY_FILE_DESKTOP_GROUP, line[0], line[1]);
+  }
+  g_key_file_save_to_file(entry, path, nullptr);
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
+  if (self->quiet) return;
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
@@ -34,6 +95,7 @@ static void show_window(gpointer data, const gchar* token) {
   GList* windows = gtk_application_get_windows(GTK_APPLICATION(data));
   if (windows == nullptr) return;
   tray_hide();
+  MY_APPLICATION(data)->quiet = FALSE;
   GtkWindow* window = GTK_WINDOW(windows->data);
   gtk_widget_show(GTK_WIDGET(window));
   place_again(GTK_WIDGET(window), nullptr);
@@ -75,6 +137,21 @@ static void channel_cb(FlMethodChannel* channel, FlMethodCall* call,
     gint64 count = fl_value_get_int(fl_method_call_get_args(call));
     tray_unread(count);
     badge(G_APPLICATION(data), count);
+    fl_method_call_respond_success(call, nullptr, nullptr);
+    return;
+  }
+  if (g_strcmp0(fl_method_call_get_name(call), "callado") == 0) {
+    g_autoptr(FlValue) quiet = fl_value_new_bool(MY_APPLICATION(data)->quiet);
+    fl_method_call_respond_success(call, quiet, nullptr);
+    return;
+  }
+  if (g_strcmp0(fl_method_call_get_name(call), "inicio") == 0) {
+    g_autoptr(FlValue) on = fl_value_new_bool(opens_at_login());
+    fl_method_call_respond_success(call, on, nullptr);
+    return;
+  }
+  if (g_strcmp0(fl_method_call_get_name(call), "ponerinicio") == 0) {
+    set_opens_at_login(fl_value_get_bool(fl_method_call_get_args(call)));
     fl_method_call_respond_success(call, nullptr, nullptr);
     return;
   }
@@ -187,6 +264,12 @@ static void my_application_activate(GApplication* application) {
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
+  if (self->quiet) {
+    // Sin ventana nadie le da su tamaño, y todo se colocaría en un solo punto.
+    GtkAllocation size = {0, 0, 1280, 720};
+    gtk_widget_get_preferred_size(GTK_WIDGET(view), nullptr, nullptr);
+    gtk_widget_size_allocate(GTK_WIDGET(view), &size);
+  }
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
@@ -222,6 +305,13 @@ static gboolean my_application_local_command_line(GApplication* application,
   if (!g_application_register(application, nullptr, &error)) {
     g_warning("Failed to register: %s", error->message);
     *exit_status = 1;
+    return TRUE;
+  }
+
+  self->quiet = opened_at_login(self->dart_entrypoint_arguments);
+  if (self->quiet && g_application_get_is_remote(application)) {
+    // Ya está abierto: el escritorio no tiene por qué ponerlo delante.
+    *exit_status = 0;
     return TRUE;
   }
 

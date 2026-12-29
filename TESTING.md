@@ -78,6 +78,7 @@ Ese mismo día, con permiso expreso del autor y solo por esa vez, un programa ma
 - [x] **Fijado como compartido (Linux, entorno aislado sin red, 26-12-2026).** Con el archivo, al abrir se borran la contraseña y la copia de los correos que hubiera; sin él, no cambia nada.
 - [ ] **Fijado como compartido.** Con `/etc/buzon/compartido` creado (ver README), al entrar no sale la casilla ni, en **Ajustes**, «Este equipo es mío». Al borrar el archivo vuelven.
 - [x] **Equipo propio (pantalla virtual en X11 y Wayland, panel y servidor falsos, 26-12-2026).** Esconder la ventana, volver con el icono o abriendo Buzón otra vez, correo recibido mientras tanto, reinicio del panel y **Salir**. Falta verlo en el Plasma de verdad.
+- [ ] **Al encender el equipo.** Con Buzón en el inicio automático, reinicia: queda el sobre junto al reloj, sin ventana, y los avisos llegan. Al abrirlo desde el menú de aplicaciones sale la ventana. En **Ajustes → Sesión**, **Abrir al encender el equipo** está activado; al apagarlo ya no se abre solo.
 - [ ] **Equipo propio.** Cierra la ventana: queda un icono junto al reloj. Al pulsarlo vuelve la ventana, al momento y al día. En su menú, **Salir** lo cierra del todo.
 - [ ] **Equipo propio.** En **Ajustes**, apaga **Este equipo es mío**: al cerrar y volver a abrir pide la contraseña. Vuelve a encenderlo.
 - [x] **Borradores con la cuenta del autor, en la pantalla (26-12-2026).** Escrito en Linux, guardado solo y al cerrar la ventana; la web lo abre para seguirlo; terminado y enviado desde el emulador: llega una vez, queda en Enviados y desaparece de Borradores. Uno con formato: al cambiarlo, el original va a la papelera; **Descartar** lleva allí el nuevo.
@@ -133,6 +134,7 @@ Lo que Buzón le pide a Windows se prueba solo al compilar en GitHub, sin cuenta
 - [ ] **Con una cuenta.** Entra, lee, envíate un mensaje y guarda un adjunto.
 - [ ] **Segundo plano.** Con **Este equipo es mío**, cierra la ventana: junto al reloj, quizá tras la flecha **^**, queda el sobre con el número de mensajes sin leer. Al pulsarlo vuelve la ventana.
 - [x] **Windows sin cuenta (Windows Server 2022 en GitHub, 28-12-2026).** Instalar, abrir la portable dos veces, desinstalar, avisos con sus dos botones, icono junto al reloj, enlaces, adjuntos y cierre al apagar. No es Windows 10 ni 11, ni usa una cuenta de correo.
+- [ ] **Al encender el equipo.** En **Ajustes → Sesión**, activa **Abrir al encender el equipo** y reinicia: queda el sobre junto al reloj, sin ventana. Abierto desde el menú Inicio, sale la ventana.
 - [ ] **Avisos.** Con la ventana cerrada, escríbete desde otra cuenta: sale el aviso y, al pulsarlo, se abre ese mensaje. Prueba también sus dos botones.
 - [ ] **Enlaces y adjuntos.** Un enlace se abre en tu navegador, y un PDF y un Word, en su programa.
 - [ ] **Al reiniciar el equipo**, no pide la contraseña si lo marcaste como tuyo.

@@ -1,4 +1,4 @@
-# Buzón · 1.1.0
+# Buzón · 1.2.0
 
 Cliente de correo libre para EducaMadrid, en Linux, Android y Windows. Junta varias cuentas, trae los contactos y los grupos de la web, programa envíos, avisa del correo nuevo y busca al instante, porque guarda una copia cifrada en el equipo.
 
@@ -10,13 +10,13 @@ Cliente de correo libre para EducaMadrid, en Linux, Android y Windows. Junta var
 
 ## Instalar
 
-| Sistema | Versión 1.1.0 |
+| Sistema | Versión 1.2.0 |
 |---|---|
-| Windows, instalable | [buzon-1.1.0-windows-instalador.exe](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.1.0/buzon-1.1.0-windows-instalador.exe) |
-| Windows, portable | [buzon-1.1.0-windows-portable.exe](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.1.0/buzon-1.1.0-windows-portable.exe) |
-| Android | [buzon-1.1.0.apk](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.1.0/buzon-1.1.0.apk) |
+| Windows, instalable | [buzon-1.2.0-windows-instalador.exe](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.2.0/buzon-1.2.0-windows-instalador.exe) |
+| Windows, portable | [buzon-1.2.0-windows-portable.exe](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.2.0/buzon-1.2.0-windows-portable.exe) |
+| Android | [buzon-1.2.0.apk](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.2.0/buzon-1.2.0.apk) |
 | Arch Linux y derivados, desde AUR | [educamadrid-correo-bin](https://aur.archlinux.org/packages/educamadrid-correo-bin) |
-| Otro Linux, a mano | [buzon-1.1.0-linux-x86_64.tar.gz](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.1.0/buzon-1.1.0-linux-x86_64.tar.gz) |
+| Otro Linux, a mano | [buzon-1.2.0-linux-x86_64.tar.gz](https://github.com/13Stokes31/educamadrid-correo/releases/download/v1.2.0/buzon-1.2.0-linux-x86_64.tar.gz) |
 
 Todas las versiones y sus cambios están en [la página de descargas](https://github.com/13Stokes31/educamadrid-correo/releases).
 
@@ -42,8 +42,8 @@ Vale cualquier otro ayudante de AUR, como `yay`. Queda en el menú de aplicacion
 ### Otro Linux x86-64, a mano
 
 ```sh
-tar -xzf buzon-1.1.0-linux-x86_64.tar.gz
-cd buzon-1.1.0-linux-x86_64
+tar -xzf buzon-1.2.0-linux-x86_64.tar.gz
+cd buzon-1.2.0-linux-x86_64
 ./buzon
 ```
 
@@ -105,6 +105,7 @@ En cada ordenador o móvil se dice si es tuyo, con la casilla **Este equipo es m
 | Contraseña, correos, contactos y ajustes | Guardados en el equipo | Solo en la memoria |
 
 - **Segundo plano (Linux y Windows):** el icono enseña cuántos mensajes hay sin leer en Entrada, sumando todas las cuentas. Al pulsarlo abre la ventana, y su menú tiene **Abrir Buzón** y **Salir**. Abrir Buzón otra vez enseña la ventana que ya había. Si el escritorio no tiene bandeja del sistema, cerrar la ventana cierra Buzón. Windows suele guardar los iconos nuevos tras la flecha **^**: arrástralo a la barra para tenerlo siempre a la vista.
+- **Al encender el equipo (Linux y Windows):** en **Ajustes → Sesión**, **Abrir al encender el equipo** pone Buzón en marcha al iniciar sesión, directo junto al reloj y sin enseñar la ventana. La ventana solo sale si no hay cuentas guardadas, si hace falta la contraseña o si en medio minuto el escritorio no tiene sitio para el icono. Abierto desde el menú, sale siempre. Si lo añades desde los ajustes de Plasma hace lo mismo; en otro escritorio que no lo ponga en marcha con systemd, usa la orden `buzon --segundo-plano`.
 - **En Android** no hay icono: el sistema para las aplicaciones que no se ven. En un móvil propio Buzón vuelve a abrirse sin pedir la contraseña.
 - **Al cerrarse la sesión, lo que se estuviera escribiendo queda en Borradores** (ver **Borradores**).
 - Al pasar de propio a compartido se borra lo guardado en ese equipo, sin cerrar la sesión. Con varias cuentas, el cambio vale para todas.

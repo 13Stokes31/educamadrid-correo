@@ -16,8 +16,9 @@ UINT ShowYourself();
 // La ventana de Buzón: enseña la interfaz y hace lo que esta le pide a Windows.
 class FlutterWindow : public Win32Window {
  public:
-  // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  // Creates a new FlutterWindow hosting a Flutter view running |project|. Con |quiet| no se
+  // enseña hasta que lo pida Dart o quien usa Buzón.
+  FlutterWindow(const flutter::DartProject& project, bool quiet);
   virtual ~FlutterWindow();
 
  protected:
@@ -54,6 +55,8 @@ class FlutterWindow : public Win32Window {
 
   // Dart ya ha dicho que sí.
   bool closing_ = false;
+  // Se ha abierto al iniciar sesión, y la ventana aún no se ha enseñado.
+  bool quiet_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "login.h"
 #include "notices.h"
 #include "tray.h"
 #include "utils.h"
@@ -45,8 +46,8 @@ UINT ShowYourself() {
   return message;
 }
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, bool quiet)
+    : project_(project), quiet_(quiet) {}
 
 FlutterWindow::~FlutterWindow() { TrayHide(); }
 
@@ -81,8 +82,10 @@ bool FlutterWindow::OnCreate() {
   files_ = channel("buzon/adjuntos", &FlutterWindow::OnFilesCall);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (!quiet_) this->Show();
   });
+  // Con el teclado, Flutter la daría por delante, y con Buzón delante no se avisa.
+  if (quiet_) ::SetFocus(nullptr);
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -94,6 +97,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::Reveal() {
   TrayHide();
+  quiet_ = false;
   HWND window = GetHandle();
   ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
   ::SetForegroundWindow(window);
@@ -132,6 +136,14 @@ void FlutterWindow::OnWindowCall(const Call& call, Result result) {
     const bool hidden = TrayShow(GetHandle());
     if (hidden) ::ShowWindow(GetHandle(), SW_HIDE);
     result->Success(flutter::EncodableValue(hidden));
+  } else if (call.method_name() == "callado") {
+    result->Success(flutter::EncodableValue(quiet_));
+  } else if (call.method_name() == "inicio") {
+    result->Success(flutter::EncodableValue(OpensAtLogin()));
+  } else if (call.method_name() == "ponerinicio") {
+    const auto* on = std::get_if<bool>(call.arguments());
+    SetOpensAtLogin(on != nullptr && *on);
+    result->Success();
   } else {
     result->NotImplemented();
   }

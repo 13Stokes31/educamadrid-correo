@@ -107,7 +107,7 @@ int Fail(const std::wstring& text) {
 
 }  // namespace
 
-int APIENTRY wWinMain(HINSTANCE, HINSTANCE, wchar_t*, int) {
+int APIENTRY wWinMain(HINSTANCE, HINSTANCE, wchar_t* arguments, int) {
   wchar_t* local = nullptr;
   const Payload payload = Inside();
   if (payload.data == nullptr ||
@@ -125,10 +125,16 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, wchar_t*, int) {
   }
   EraseOld(root, mark);
 
+  // Para que lo que se abra al iniciar sesión sea este archivo: windows/runner/login.cpp.
+  wchar_t self[MAX_PATH * 4] = L"";
+  if (::GetModuleFileNameW(nullptr, self, ARRAYSIZE(self)) < ARRAYSIZE(self)) {
+    ::SetEnvironmentVariableW(L"BUZON_PORTABLE", self);
+  }
+  std::wstring command = L"\"" + program + L"\" " + arguments;
   STARTUPINFOW start = {};
   start.cb = sizeof(start);
   PROCESS_INFORMATION process = {};
-  if (!::CreateProcessW(program.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr,
+  if (!::CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
                         folder.c_str(), &start, &process)) {
     return Fail(L"Este equipo no deja abrir Buzón (error " + std::to_wstring(::GetLastError()) +
                 L"). Puede que tenga bloqueados los programas que no ha instalado un "
