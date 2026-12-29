@@ -67,7 +67,9 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  // Escondida no toma el teclado: Windows la daría ya por activa, no avisaría al enseñarla, y
+  // Flutter la creería delante, donde no se avisa del correo.
+  SetChildContent(flutter_controller_->view()->GetNativeWindow(), !quiet_);
 
   auto channel = [this](const char* name, void (FlutterWindow::*act)(const Call&, Result)) {
     auto made = std::make_unique<Channel>(flutter_controller_->engine()->messenger(), name,
@@ -84,8 +86,6 @@ bool FlutterWindow::OnCreate() {
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     if (!quiet_) this->Show();
   });
-  // Con el teclado, Flutter la daría por delante, y con Buzón delante no se avisa.
-  if (quiet_) ::SetFocus(nullptr);
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -101,7 +101,10 @@ void FlutterWindow::Reveal() {
   HWND window = GetHandle();
   ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
   ::SetForegroundWindow(window);
-  if (flutter_controller_) flutter_controller_->ForceRedraw();
+  if (flutter_controller_) {
+    ::SetFocus(flutter_controller_->view()->GetNativeWindow());
+    flutter_controller_->ForceRedraw();
+  }
 }
 
 // Lo que haría Flutter, que solo pregunta si no ve otra ventana en el programa. Cuenta también

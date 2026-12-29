@@ -63,6 +63,16 @@ function Orden($orden) {
   Espera "orden $orden" { Apuntado "hecho $orden" }
 }
 function Olvida { Clear-Content $apuntes }
+# Si Flutter cree que la ventana esta delante. Tarda un poco en enterarse: se le pregunta otra vez.
+function SeSabeDelante($cuando) {
+  Espera "$cuando se sabe delante" {
+    Olvida
+    Set-Content (Join-Path $zona 'orden.txt') 'estado' -Encoding ascii
+    Start-Sleep -Milliseconds 600
+    Apuntado 'estado resumed'
+  }
+  "  dice: $((Get-Content $apuntes -Encoding utf8) -join ', ')"
+}
 # Un elemento de la pantalla por su nombre, y donde esta.
 function Busca($patron) {
   $raiz = [System.Windows.Automation.AutomationElement]::RootElement
@@ -139,9 +149,7 @@ $otro = Start-Process $programa -PassThru
 Espera 'al abrirlo a mano sale' { $buzon.Refresh(); $buzon.MainWindowHandle -ne 0 }
 $v = $buzon.MainWindowHandle
 Espera 'delante' { [Mano]::GetForegroundWindow() -eq $v }
-Olvida
-Orden 'estado'
-Espera 'y se sabe delante' { Apuntado 'estado resumed' }
+SeSabeDelante 'abierta a mano,'
 Start-Sleep 1
 Captura '0-abierto'
 
@@ -180,6 +188,7 @@ Captura '2-icono'
 if ($icono) { Pulsa $icono } else { $fallos += 'no se ve el icono'; 'FALLA: no se ve el icono' }
 Espera 'al pulsar el icono vuelve' { [Mano]::IsWindowVisible($v) }
 Espera 'y queda delante' { [Mano]::GetForegroundWindow() -eq $v }
+SeSabeDelante 'al volver del icono,'
 Start-Sleep 1
 Captura '3-vuelve'
 
