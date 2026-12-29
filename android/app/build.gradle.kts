@@ -30,6 +30,14 @@ android {
         versionName = flutter.versionName
     }
 
+    // El motor solo se compila para ARM de 64 bits. Un complemento trae además su biblioteca para
+    // otros procesadores, y con ella Android dejaría instalar en ellos algo que no se abre.
+    packaging {
+        jniLibs {
+            excludes += listOf("armeabi-v7a", "x86", "x86_64").map { "lib/$it/**" }
+        }
+    }
+
     // La clave propia vive fuera de git, en android/key.properties. Quien compile por su
     // cuenta no la tiene, y firma con la de pruebas de su equipo.
     val keyFile = rootProject.file("key.properties")
